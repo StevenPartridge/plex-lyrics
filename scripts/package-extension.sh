@@ -5,7 +5,9 @@ target="${1:-all}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 version="$(node -e "console.log(require('${root}/manifest.json').version)")"
 stamp="$(date -u +%Y%m%d%H%M%S)"
-build_root="${root}/build/marketplace/${stamp}"
+build_root="${PLEX_LYRICS_BUILD_ROOT:-${root}/build/marketplace/${stamp}}"
+export LC_ALL=C
+export TZ=UTC
 
 case "${target}" in
   all|chrome|firefox) ;;
@@ -59,10 +61,15 @@ if (browser === 'chrome') {
 fs.writeFileSync(outputPath, `${JSON.stringify(manifest, null, 2)}\n`);
 NODE
 
-  (cd "${out_dir}" && zip -qr "${zip_path}" .)
+  find "${out_dir}" -exec touch -t 200001010000 {} +
+  (cd "${out_dir}" && find . -type f -print | sort | zip -X -q "${zip_path}" -@)
   echo "${zip_path}"
 }
 
+if [[ -e "${build_root}" ]]; then
+  echo "Build directory already exists: ${build_root}" >&2
+  exit 1
+fi
 mkdir -p "${build_root}"
 
 if [[ "${target}" == "all" || "${target}" == "chrome" ]]; then

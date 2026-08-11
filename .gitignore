@@ -1,3 +1,4 @@
 build/
 .debug-profile/
 web-ext-artifacts/
+node_modules/
