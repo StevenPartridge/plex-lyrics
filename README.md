@@ -42,6 +42,7 @@ The public marketplace build injects only on `https://app.plex.tv/*`. Self-hoste
 2. Click `This Firefox`.
 3. Click `Load Temporary Add-on`.
 4. Select this repository's `manifest.json`.
+5. If Firefox or Zen does not enable it automatically, open the extension's permissions and enable `Access your data for https://app.plex.tv`.
 
 ### Temporary Chrome Load
 
@@ -85,10 +86,18 @@ Plex Lyrics PiP does not fetch lyrics, call external APIs, run analytics, or tra
 
 ## Packaging
 
-Run:
+Install the pinned developer tooling with `npm ci`, then run the complete verification workflow:
 
 ```sh
-scripts/package-extension.sh all
+npm run verify
 ```
 
-The script writes Chrome and Firefox review zips under `build/marketplace/` and includes only the runtime files, icons, README, and license.
+For packaging without the full verification pass, run:
+
+```sh
+npm run build
+```
+
+The script writes deterministic Chrome and Firefox review ZIPs under `build/marketplace/` and includes only the intended runtime files, icons, README, and license. `manifest.json` is the only release-version source.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), and [docs/release-checklist.md](docs/release-checklist.md) for the development and release process.
