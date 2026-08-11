@@ -17,6 +17,34 @@
     return String(text || '').replace(/\s+/g, ' ').trim();
   }
 
+  function formatTime(seconds) {
+    if (!Number.isFinite(seconds) || seconds <= 0) {
+      return '0:00';
+    }
+    const wholeSeconds = Math.floor(seconds);
+    const minutes = Math.floor(wholeSeconds / 60);
+    const remainingSeconds = wholeSeconds % 60;
+    return `${minutes}:${String(remainingSeconds).padStart(2, '0')}`;
+  }
+
+  function hashText(text) {
+    let hash = 0;
+    for (let index = 0; index < text.length; index += 1) {
+      hash = ((hash << 5) - hash + text.charCodeAt(index)) | 0;
+    }
+    return hash >>> 0;
+  }
+
+  function getLyricsSnapshotSignature(snapshot) {
+    return [
+      snapshot.mode,
+      snapshot.emptyState || '',
+      snapshot.activeIndex,
+      snapshot.lines.length,
+      snapshot.lines.map((line) => `${line.active ? 1 : 0}:${line.empty ? 1 : 0}:${line.seekable ? 1 : 0}:${Number.isFinite(line.startTime) ? Math.round(line.startTime * 1000) : ''}:${hashText(line.text)}`).join(','),
+    ].join('|');
+  }
+
   function normalizePreferences(value) {
     const source = value && typeof value === 'object' ? value : {};
     const parsedFontSize = Number(source.fontSize);
@@ -85,9 +113,13 @@
     FONT_SIZE_STEP,
     LYRIC_SEEK_LEAD_SECONDS,
     adjustFontSize,
+    clamp,
     cleanText,
+    formatTime,
+    getLyricsSnapshotSignature,
     getLyricSeekTime,
     hasTrackChanged,
+    hashText,
     normalizePreferences,
     shouldHideLyrics,
   });

@@ -1,8 +1,9 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
+
+const pipControllerModule = require('../pip-controller.js');
+const pipCore = require('../pip-core.js');
+const plexAdapterModule = require('../plex-adapter.js');
 
 class FakeClock {
   constructor() {
@@ -54,7 +55,7 @@ class FakeClock {
   }
 }
 
-function runSchedulerScenario(scriptPath, transformSource = (source) => source) {
+function runSchedulerScenario() {
   const clock = new FakeClock();
   let observerCallback = null;
   let observerOptions = null;
@@ -85,30 +86,29 @@ function runSchedulerScenario(scriptPath, transformSource = (source) => source) 
     },
   };
   const window = {
-    PlexLyricsPipCore: {
-      normalizePreferences() {
-        return { fontSize: 20, lyricsMode: 'open' };
-      },
-    },
+    MutationObserver: FakeMutationObserver,
+    PlexLyricsPipController: pipControllerModule,
+    PlexLyricsPipCore: pipCore,
+    PlexLyricsPipPlexAdapter: plexAdapterModule,
+    PlexLyricsPipView: { create() { throw new Error('PiP should not open in this scenario'); } },
     addEventListener() {},
+    clearInterval: clock.clearTimeout.bind(clock),
     clearTimeout: clock.clearTimeout.bind(clock),
+    document,
+    location: { hostname: 'example.test' },
     localStorage: {
       getItem() {
         return null;
       },
+      removeItem() {},
       setItem() {},
     },
+    navigator: {},
     setInterval: clock.setInterval.bind(clock),
     setTimeout: clock.setTimeout.bind(clock),
   };
 
-  vm.runInNewContext(transformSource(fs.readFileSync(scriptPath, 'utf8')), {
-    console,
-    document,
-    location: { hostname: 'example.test' },
-    MutationObserver: FakeMutationObserver,
-    window,
-  }, { filename: scriptPath });
+  pipControllerModule.create(window).start();
 
   const emitAttributeMutation = (attributeName) => {
     if (observerOptions.attributeFilter.includes(attributeName)) {
@@ -131,8 +131,7 @@ function runSchedulerScenario(scriptPath, transformSource = (source) => source) 
 }
 
 test('continuous playback value mutations do not starve lyrics updates', () => {
-  const projectRoot = path.resolve(__dirname, '..');
-  const current = runSchedulerScenario(path.join(projectRoot, 'pip-page.js'));
+  const current = runSchedulerScenario();
 
   assert.ok(
     !current.observedAttributes.includes('aria-valuenow'),

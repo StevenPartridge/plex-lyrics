@@ -9,7 +9,14 @@
       "matches": [
         "https://app.plex.tv/*"
       ],
-      "js": ["lyrics-status.js", "pip-core.js", "pip-page.js"],
+      "js": [
+        "lyrics-status.js",
+        "pip-core.js",
+        "plex-adapter.js",
+        "pip-view.js",
+        "pip-controller.js",
+        "pip-page.js"
+      ],
       "world": "MAIN"
     }
   ],

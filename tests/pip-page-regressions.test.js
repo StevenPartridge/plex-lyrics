@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
 
 const pipCore = require('../pip-core.js');
+const plexAdapterModule = require('../plex-adapter.js');
+globalThis.PlexLyricsPipCore = pipCore;
+const pipViewModule = require('../pip-view.js');
 
 class FakeClock {
   constructor() {
@@ -96,29 +96,20 @@ function createElement(rect = { left: 0, top: 0, width: 0, height: 0 }) {
   };
 }
 
-function loadPipPage(document, navigator = {}) {
+function createAdapterHarness(document, navigator = {}) {
   const clock = new FakeClock();
-  const sourcePath = path.resolve(__dirname, '..', 'pip-page.js');
-  const source = fs.readFileSync(sourcePath, 'utf8');
-  const instrumentedSource = source.replace(/\n\}\)\(\);\s*$/, `
-  window.__plexLyricsPipTestHooks = {
-    getPlexRatingSnapshot,
-    hashText,
-    renderPip,
-    setPipWindow(value) { pipWindow = value; },
-    setPlexRating,
-  };
-})();
-`);
-  assert.notEqual(instrumentedSource, source, 'test instrumentation should attach inside the page closure');
-
-  const window = {
+  class FakeMutationObserver {
+    observe() {}
+  }
+  const hostWindow = {
     PlexLyricsPipCore: pipCore,
     PointerEvent: FakeEvent,
     MouseEvent: FakeEvent,
+    MutationObserver: FakeMutationObserver,
     addEventListener() {},
-    cancelAnimationFrame() {},
     clearTimeout: clock.clearTimeout.bind(clock),
+    document,
+    location: { hostname: 'app.plex.tv' },
     localStorage: {
       getItem() {
         return null;
@@ -126,6 +117,7 @@ function loadPipPage(document, navigator = {}) {
       removeItem() {},
       setItem() {},
     },
+    navigator,
     requestAnimationFrame(callback) {
       callback(0);
       return 1;
@@ -135,22 +127,7 @@ function loadPipPage(document, navigator = {}) {
     },
     setTimeout: clock.setTimeout.bind(clock),
   };
-
-  class FakeMutationObserver {
-    observe() {}
-  }
-
-  vm.runInNewContext(instrumentedSource, {
-    console,
-    document,
-    location: { hostname: 'app.plex.tv' },
-    MouseEvent: FakeEvent,
-    MutationObserver: FakeMutationObserver,
-    navigator,
-    window,
-  }, { filename: sourcePath });
-
-  return { clock, hooks: window.__plexLyricsPipTestHooks };
+  return { clock, source: plexAdapterModule.create(hostWindow) };
 }
 
 function createRatingDocument(initialRawValue = 6) {
@@ -202,26 +179,26 @@ function createRatingDocument(initialRawValue = 6) {
   };
 }
 
-async function selectRating(hooks, clock, rating) {
-  const result = hooks.setPlexRating(rating);
+async function selectRating(source, clock, rating) {
+  const result = source.setRating(rating);
   clock.runAll();
   assert.equal(await result, true);
 }
 
 test('rating uses visible Plex geometry and preserves exact half-star raw values', async () => {
   const fixture = createRatingDocument();
-  const { clock, hooks } = loadPipPage(fixture.document);
+  const { clock, source } = createAdapterHarness(fixture.document);
 
-  assert.equal(hooks.getPlexRatingSnapshot().value, 3, 'raw 6 should read as 3 stars');
+  assert.equal(source.getRatingSnapshot().value, 3, 'raw 6 should read as 3 stars');
 
   for (const [stars, rawValue] of [[0.5, 1], [2.5, 5], [4.5, 9], [5, 10]]) {
-    await selectRating(hooks, clock, stars);
+    await selectRating(source, clock, stars);
     assert.equal(
       Number(fixture.transformedThumb.getAttribute('aria-valuenow')),
       rawValue,
       `${stars} stars should reach Plex as raw ${rawValue}`,
     );
-    assert.equal(hooks.getPlexRatingSnapshot().value, stars);
+    assert.equal(source.getRatingSnapshot().value, stars);
   }
 
   assert.deepEqual(
@@ -230,10 +207,10 @@ test('rating uses visible Plex geometry and preserves exact half-star raw values
     'coordinates should come from the visible 100px container, not the transformed thumb',
   );
 
-  await selectRating(hooks, clock, 2.5);
-  assert.equal(hooks.getPlexRatingSnapshot().value, 2.5);
-  await selectRating(hooks, clock, 2.5);
-  assert.equal(hooks.getPlexRatingSnapshot().value, 0, 'selecting the same half-star should clear it');
+  await selectRating(source, clock, 2.5);
+  assert.equal(source.getRatingSnapshot().value, 2.5);
+  await selectRating(source, clock, 2.5);
+  assert.equal(source.getRatingSnapshot().value, 0, 'selecting the same half-star should clear it');
 });
 
 function createPipDocument() {
@@ -306,7 +283,7 @@ test('song changes reset lyrics to the top before later active-line tracking res
       return [];
     },
   };
-  const { hooks } = loadPipPage(hostDocument, { mediaSession: { metadata } });
+  const { source } = createAdapterHarness(hostDocument, { mediaSession: { metadata } });
   const { linesRoot, pipDocument, viewport } = createPipDocument();
   const pipWindow = {
     cancelAnimationFrame() {},
@@ -320,17 +297,17 @@ test('song changes reset lyrics to the top before later active-line tracking res
       return 1;
     },
   };
-  hooks.setPipWindow(pipWindow);
+  const view = pipViewModule.create(pipWindow, source, {}, pipCore.DEFAULT_PREFERENCES);
 
-  hooks.renderPip(lyricSnapshot(0));
+  view.render(lyricSnapshot(0));
   assert.equal(linesRoot.children[0].getAttribute('aria-current'), 'true');
 
   viewport.scrollTop = 384;
   metadata.title = 'Second track';
-  hooks.renderPip(lyricSnapshot(-1));
+  view.render(lyricSnapshot(-1));
   assert.equal(viewport.scrollTop, 0, 'new now-playing identity should win over stale lyric scroll');
 
-  hooks.renderPip(lyricSnapshot(1));
+  view.render(lyricSnapshot(1));
   assert.equal(linesRoot.children[1].getAttribute('aria-current'), 'true');
   assert.ok(viewport.scrollTop > 0, 'a later active timed line should resume viewport tracking');
 });

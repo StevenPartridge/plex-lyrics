@@ -51,3 +51,26 @@ test('detects a new track identity without treating initial render as a change',
     { title: 'First', artist: 'Artist' },
   ), false);
 });
+
+test('formats playback time and signatures deterministically', () => {
+  assert.equal(pipCore.formatTime(76.9), '1:16');
+  assert.equal(pipCore.formatTime(0), '0:00');
+  assert.equal(pipCore.hashText('same line'), pipCore.hashText('same line'));
+  assert.notEqual(pipCore.hashText('same line'), pipCore.hashText('changed line'));
+
+  const snapshot = {
+    mode: 'timed',
+    emptyState: 'waiting',
+    activeIndex: 0,
+    lines: [{ active: true, empty: false, seekable: true, startTime: 12, text: 'Line' }],
+  };
+  const changedActiveLine = {
+    ...snapshot,
+    activeIndex: -1,
+    lines: [{ ...snapshot.lines[0], active: false }],
+  };
+  assert.notEqual(
+    pipCore.getLyricsSnapshotSignature(snapshot),
+    pipCore.getLyricsSnapshotSignature(changedActiveLine),
+  );
+});
