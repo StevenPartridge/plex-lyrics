@@ -686,8 +686,17 @@
     progress.setAttribute('aria-label', 'Seek track');
     progress.setAttribute('aria-valuemin', '0');
     progress.setAttribute('aria-valuemax', '100');
-    progress.addEventListener('click', source.seekPlaybackFromEvent);
-    progress.addEventListener('keydown', source.seekPlaybackFromKeyboard);
+    progress.addEventListener('click', (event) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      source.seekPlaybackToFraction((event.clientX - rect.left) / rect.width);
+    });
+    progress.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+        return;
+      }
+      event.preventDefault();
+      source.seekPlaybackByKey(event.key);
+    });
     const progressFill = pipDocument.createElement('span');
     progressFill.className = 'plc-progress-fill';
     progress.appendChild(progressFill);
@@ -1039,15 +1048,15 @@
       playPauseButton.dataset.state = playing ? 'playing' : 'paused';
       playPauseButton.setAttribute('aria-label', playing ? 'Pause' : 'Play');
       playPauseButton.title = playing ? 'Pause' : 'Play';
-      playPauseButton.disabled = !source.findPlayerControl(playing ? 'pause' : 'play');
+      playPauseButton.disabled = !source.hasPlayerControl(playing ? 'pause' : 'play');
     }
     const previousButton = pipDocument.querySelector('.plc-transport-button[data-action="previous"]');
     if (previousButton) {
-      previousButton.disabled = !source.findPlayerControl('previous');
+      previousButton.disabled = !source.hasPlayerControl('previous');
     }
     const nextButton = pipDocument.querySelector('.plc-transport-button[data-action="next"]');
     if (nextButton) {
-      nextButton.disabled = !source.findPlayerControl('next');
+      nextButton.disabled = !source.hasPlayerControl('next');
     }
   }
 
@@ -1259,8 +1268,10 @@
     return Object.freeze({
       applyPreferences(nextPreferences, options = {}) {
         preferences = core.normalizePreferences(nextPreferences);
-        setRatingPickerOpen(getPipDocument(), false);
         applyPresentationState(getPipDocument(), options);
+      },
+      closeRatingPicker() {
+        setRatingPickerOpen(getPipDocument(), false);
       },
       measureCompactControllerHeight,
       mount: setupPipDocument,

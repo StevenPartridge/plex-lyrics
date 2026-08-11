@@ -276,33 +276,29 @@
     return true;
   }
 
-  function seekPlaybackFromEvent(event) {
+  function seekPlaybackToFraction(fraction) {
     const mediaElement = getPrimaryMediaElement();
     if (!mediaElement || !Number.isFinite(mediaElement.duration) || mediaElement.duration <= 0) {
       return;
     }
-    const rect = event.currentTarget.getBoundingClientRect();
-    const fraction = clamp((event.clientX - rect.left) / rect.width, 0, 1);
-    mediaElement.currentTime = mediaElement.duration * fraction;
+    mediaElement.currentTime = mediaElement.duration * clamp(Number(fraction) || 0, 0, 1);
     scheduleUpdate(40);
   }
 
-  function seekPlaybackFromKeyboard(event) {
+  function seekPlaybackByKey(key) {
     const mediaElement = getPrimaryMediaElement();
     if (!mediaElement || !Number.isFinite(mediaElement.duration) || mediaElement.duration <= 0) {
       return;
     }
-    const seekKeys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
-    if (!seekKeys.includes(event.key)) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) {
       return;
     }
-    event.preventDefault();
-    if (event.key === 'Home') {
+    if (key === 'Home') {
       mediaElement.currentTime = 0;
-    } else if (event.key === 'End') {
+    } else if (key === 'End') {
       mediaElement.currentTime = mediaElement.duration;
     } else {
-      const change = event.key === 'ArrowLeft' ? -5 : 5;
+      const change = key === 'ArrowLeft' ? -5 : 5;
       mediaElement.currentTime = clamp(mediaElement.currentTime + change, 0, mediaElement.duration);
     }
     scheduleUpdate(40);
@@ -401,6 +397,11 @@
         ? clamp((rawValue / maximum) * 5, 0, 5)
         : 0,
     };
+  }
+
+  function getRatingSnapshot() {
+    const snapshot = getPlexRatingSnapshot();
+    return { available: snapshot.available, value: snapshot.value };
   }
 
   function dispatchPointerEvent(target, type, x, y, buttons) {
@@ -752,21 +753,24 @@
     return () => observer.disconnect();
   }
 
+  function hasPlayerControl(type) {
+    return Boolean(findPlayerControl(type));
+  }
+
     return Object.freeze({
       clickPlayerControl,
       createLyricsSnapshot: createSnapshot,
       ensureLauncher: ensureButton,
       ensureLyricsVisible: ensureLyricsVisibleForPip,
-      findPlayerControl,
       getNowPlayingSnapshot,
-      getRatingSnapshot: getPlexRatingSnapshot,
+      getRatingSnapshot,
       getVolumeSnapshot,
-      isLikelyPlexPage,
+      hasPlayerControl,
       isPlaybackPlaying,
       observeRelevantMutations,
       requestLyricsPanelVisible,
-      seekPlaybackFromEvent,
-      seekPlaybackFromKeyboard,
+      seekPlaybackByKey,
+      seekPlaybackToFraction,
       seekToLyricLine,
       setRating: setPlexRating,
       setVolume: setPlexVolume,

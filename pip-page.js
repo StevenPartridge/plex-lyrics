@@ -5,7 +5,8 @@
   window.__plexLyricsPipPageLoaded = true;
 
   const controllerModule = window.PlexLyricsPipController;
-  if (!controllerModule) {
+  if (!controllerModule || !window.PlexLyricsPipCore
+    || !window.PlexLyricsPipPlexAdapter || !window.PlexLyricsPipView) {
     return;
   }
 

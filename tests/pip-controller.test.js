@@ -13,6 +13,7 @@ function createControllerHarness() {
   const viewCalls = [];
   const sourceCalls = [];
   let nextTimerId = 1;
+  let createdView = null;
 
   const pipWindow = {
     closed: false,
@@ -67,9 +68,12 @@ function createControllerHarness() {
     create(_pipWindow, receivedSource, handlers, preferences) {
       assert.equal(receivedSource, source);
       viewCalls.push(['create', preferences]);
-      return {
+      createdView = {
         applyPreferences(nextPreferences, options) {
           viewCalls.push(['applyPreferences', nextPreferences, options]);
+        },
+        closeRatingPicker() {
+          viewCalls.push(['closeRatingPicker']);
         },
         measureCompactControllerHeight() {
           return 212;
@@ -86,6 +90,7 @@ function createControllerHarness() {
         },
         handlers,
       };
+      return createdView;
     },
   };
 
@@ -127,6 +132,9 @@ function createControllerHarness() {
     pipWindow,
     sourceCalls,
     storage,
+    get view() {
+      return createdView;
+    },
     viewCalls,
   };
 }
@@ -153,6 +161,26 @@ test('controller owns preference migration, sizing, and PiP teardown', async () 
   const createdView = harness.viewCalls.find(([name]) => name === 'create');
   assert.deepEqual(createdView[1], { fontSize: 24, lyricsMode: 'hidden' });
 
+  harness.view.handlers.toggleLyrics();
+  assert.ok(harness.viewCalls.some(([name, width, height]) => (
+    name === 'resizeTo' && width === 400 && height === 700
+  )));
+  harness.view.handlers.changeFontSize(-1);
+  harness.view.handlers.toggleLyrics();
+  assert.deepEqual(
+    JSON.parse(harness.storage.get('plexLyricsPipPreferences')),
+    { fontSize: 22, lyricsMode: 'hidden' },
+  );
+  assert.deepEqual(
+    JSON.parse(harness.storage.get('plexLyricsPipSize')),
+    { width: 400, height: 700 },
+  );
+  assert.equal(harness.storage.has('plexLyricsCompanionPipSize'), false);
+  assert.ok(harness.viewCalls.some(([name, width, height]) => (
+    name === 'resizeTo' && width === 400 && height === 212
+  )));
+  assert.ok(harness.viewCalls.some(([name]) => name === 'closeRatingPicker'));
+
   const view = harness.pipListeners;
   assert.ok(view.has('resize'));
   assert.ok(view.has('pagehide'));
@@ -162,4 +190,7 @@ test('controller owns preference migration, sizing, and PiP teardown', async () 
   assert.ok(harness.viewCalls.some(([name]) => name === 'teardown'));
   harness.controller.stop();
   assert.ok(harness.sourceCalls.some(([name]) => name === 'disconnect'));
+  const disconnectCount = harness.sourceCalls.filter(([name]) => name === 'disconnect').length;
+  harness.controller.stop();
+  assert.equal(harness.sourceCalls.filter(([name]) => name === 'disconnect').length, disconnectCount);
 });

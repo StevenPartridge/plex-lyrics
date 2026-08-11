@@ -130,11 +130,12 @@ function createAdapterHarness(document, navigator = {}) {
   return { clock, source: plexAdapterModule.create(hostWindow) };
 }
 
-function createRatingDocument(initialRawValue = 6) {
+function createRatingDocument(initialRawValue = 6, options = {}) {
   const container = createElement({ left: -1000, top: 100, width: 100, height: 24 });
   const gestureSurface = createElement({ left: -1000, top: 100, width: 100, height: 24 });
   const transformedThumb = createElement({ left: -1490, top: -388, width: 1000, height: 1000 });
   const pointerCoordinates = [];
+  let activeControl = transformedThumb;
 
   transformedThumb.parentElement = gestureSurface;
   transformedThumb.setAttribute('role', 'slider');
@@ -146,15 +147,28 @@ function createRatingDocument(initialRawValue = 6) {
     selector.includes('PlayerControlsMetadata-ratingContainer') ? container : null
   );
 
+  if (options.replaceOnHover) {
+    const replacement = createElement({ left: -1490, top: -388, width: 1000, height: 1000 });
+    replacement.parentElement = gestureSurface;
+    for (const [name, value] of transformedThumb.attributes) {
+      replacement.setAttribute(name, value);
+    }
+    replacement.closest = transformedThumb.closest;
+    gestureSurface.addEventListener('pointerover', () => {
+      transformedThumb.isConnected = false;
+      activeControl = replacement;
+    });
+  }
+
   gestureSurface.addEventListener('pointerup', (event) => {
     const rect = container.getBoundingClientRect();
-    const maximum = Number(transformedThumb.getAttribute('aria-valuemax'));
+    const maximum = Number(activeControl.getAttribute('aria-valuemax'));
     const rawValue = Math.max(0, Math.min(
       maximum,
       Math.round(((event.clientX - rect.left) / rect.width) * maximum),
     ));
-    const currentValue = Number(transformedThumb.getAttribute('aria-valuenow'));
-    transformedThumb.setAttribute('aria-valuenow', rawValue === currentValue ? 0 : rawValue);
+    const currentValue = Number(activeControl.getAttribute('aria-valuenow'));
+    activeControl.setAttribute('aria-valuenow', rawValue === currentValue ? 0 : rawValue);
     pointerCoordinates.push(event.clientX);
   });
 
@@ -170,12 +184,15 @@ function createRatingDocument(initialRawValue = 6) {
       },
       querySelectorAll(selector) {
         return selector.includes('rating') || selector.includes('aria-label="Rate"')
-          ? [transformedThumb]
+          ? [activeControl]
           : [];
       },
     },
     pointerCoordinates,
     transformedThumb,
+    getActiveControl() {
+      return activeControl;
+    },
   };
 }
 
@@ -211,6 +228,18 @@ test('rating uses visible Plex geometry and preserves exact half-star raw values
   assert.equal(source.getRatingSnapshot().value, 2.5);
   await selectRating(source, clock, 2.5);
   assert.equal(source.getRatingSnapshot().value, 0, 'selecting the same half-star should clear it');
+});
+
+test('rating reacquires the Plex control after hover-triggered rerenders', async () => {
+  const fixture = createRatingDocument(0, { replaceOnHover: true });
+  const { clock, source } = createAdapterHarness(fixture.document);
+
+  assert.equal('findPlayerControl' in source, false, 'the Adapter should not expose Plex DOM controls');
+  await selectRating(source, clock, 4.5);
+
+  assert.equal(fixture.transformedThumb.isConnected, false);
+  assert.equal(fixture.getActiveControl().getAttribute('aria-valuenow'), '9');
+  assert.equal(source.getRatingSnapshot().value, 4.5);
 });
 
 function createPipDocument() {

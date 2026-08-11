@@ -22,6 +22,7 @@
     let pipSizeSaveTimer = null;
     let stopObserving = null;
     let updateInterval = null;
+    let started = false;
     let preferences = readPreferences();
     let expandedPipSize = readSavedPipSize();
 
@@ -161,6 +162,7 @@
         lyricsMode: currentlyHidden ? 'open' : 'hidden',
       };
       savePreferences();
+      pipView?.closeRatingPicker();
       pipView?.applyPreferences(preferences, { force: true });
       resizePipForLyrics(!currentlyHidden);
     }
@@ -231,6 +233,9 @@
             openedPipWindow.requestAnimationFrame(() => pipView?.syncVolumeRangeLength());
           });
           openedPipWindow.addEventListener('pagehide', () => {
+            if (pipWindow !== openedPipWindow) {
+              return;
+            }
             savePipSize(openedPipWindow);
             clearPipState(openedPipWindow);
           }, { once: true });
@@ -262,6 +267,10 @@
     }
 
     function start() {
+      if (started) {
+        return;
+      }
+      started = true;
       source.ensureLauncher();
       stopObserving = source.observeRelevantMutations(() => scheduleUpdate());
       updateInterval = window.setInterval(scheduleUpdate, 500);
@@ -270,6 +279,10 @@
     }
 
     function stop() {
+      if (!started) {
+        return;
+      }
+      started = false;
       closePip();
       stopObserving?.();
       stopObserving = null;
@@ -277,6 +290,7 @@
       updateInterval = null;
       window.clearTimeout(updateTimer);
       updateTimer = null;
+      window.removeEventListener?.('pagehide', closePip);
     }
 
     return Object.freeze({ close: closePip, open: openPip, start, stop });
