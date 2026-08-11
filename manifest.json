@@ -1,15 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Plex Lyrics PiP",
-  "version": "2.1",
-  "description": "Shows Plex Web lyrics in a local Picture-in-Picture window.",
+  "version": "2.13",
+  "description": "A touch-first Plex Web lyrics, artwork, and media controller in Picture-in-Picture.",
   "minimum_chrome_version": "116",
   "content_scripts": [
     {
       "matches": [
         "https://app.plex.tv/*"
       ],
-      "js": ["lyrics-status.js", "pip-page.js"],
+      "js": ["lyrics-status.js", "pip-core.js", "pip-page.js"],
       "world": "MAIN"
     }
   ],

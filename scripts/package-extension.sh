@@ -22,6 +22,7 @@ build_target() {
 
   mkdir -p "${out_dir}/icons"
   cp "${root}/lyrics-status.js" "${out_dir}/"
+  cp "${root}/pip-core.js" "${out_dir}/"
   cp "${root}/pip-page.js" "${out_dir}/"
   cp "${root}/README.md" "${out_dir}/"
   cp "${root}/LICENSE" "${out_dir}/"
