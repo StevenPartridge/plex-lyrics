@@ -138,6 +138,11 @@ test('continuous playback value mutations do not starve lyrics updates', () => {
     !current.observedAttributes.includes('aria-valuenow'),
     'the global observer should ignore Plex playback-position changes',
   );
+  assert.deepEqual(
+    Array.from(current.observedAttributes),
+    ['class', 'aria-pressed', 'aria-selected', 'data-selected'],
+    'only state changes that can alter controls or lyrics should trigger global mutation updates',
+  );
   assert.ok(current.checksDuringPlayback > 0, 'current build should keep updating during playback');
   assert.ok(
     current.checksAfterPlaybackSettles >= current.checksDuringPlayback,
