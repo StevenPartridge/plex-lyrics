@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.15 · 2026-09-04
 
 - Yield Plex's lyrics panel to the listener while browsing, then resume on tab departure or PiP focus. Keep media controls updating throughout.
 - Refine the controller's typography, playback emphasis, lyric contrast, empty states, and full-width progress hit target.
