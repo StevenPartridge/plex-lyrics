@@ -4,13 +4,13 @@
       status: 'lyrics-unavailable',
       shortLabel: 'No lyrics',
       pipStatus: 'No lyrics for this song',
-      pipEmptyText: 'Plex does not have lyrics for this track. I will keep watching the next song.',
+      pipEmptyDetail: 'Plex has no lyrics for this track. The next song will update automatically.',
     },
     'lyrics-load-error': {
       status: 'lyrics-load-error',
       shortLabel: 'Plex error',
       pipStatus: 'Plex could not load lyrics',
-      pipEmptyText: 'Plex reported an error loading lyrics. This is coming from Plex, not the extension.',
+      pipEmptyDetail: 'Try reopening lyrics in Plex, or choose another song. Playback controls remain available.',
     },
   };
 

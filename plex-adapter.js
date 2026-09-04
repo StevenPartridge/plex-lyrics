@@ -615,7 +615,16 @@
     });
   }
 
-  function createSnapshot() {
+  function createSnapshot({ browsing = false } = {}) {
+    if (browsing && !isLyricsVisible()) {
+      return {
+        mode: 'browsing', lines: [], activeIndex: -1, hasLyrics: false,
+        emptyState: 'browsing',
+        emptyText: 'Browsing Plex',
+        emptyDetail: 'Lyrics resume when you leave the Plex tab. Your playback controls still work here.',
+        statusText: 'Lyrics paused while you browse Plex',
+      };
+    }
     const scroller = findLyricsScroller();
     const rows = scroller ? Array.from(scroller.querySelectorAll(LYRICS_LINE_SELECTOR)) : [];
     const startTimes = getTimedLyricStartTimes(scroller, rows);
@@ -648,9 +657,12 @@
       hasLyrics: textLineCount > 0,
       emptyState: lyricsSurfaceStatus ? lyricsSurfaceStatus.status : 'waiting',
       emptyText: statusCopy
-        ? statusCopy.pipEmptyText
-        : 'Waiting for Plex to make lyrics available.',
-      statusText: statusCopy ? statusCopy.pipStatus : 'Waiting for Plex lyrics',
+        ? statusCopy.pipStatus
+        : 'Waiting for lyrics',
+      emptyDetail: statusCopy ? statusCopy.pipEmptyDetail : 'Play a song with lyrics in Plex to follow along here.',
+      statusText: textLineCount > 0
+        ? (mode === 'timed' ? 'Timed lyrics from Plex' : 'Plain lyrics from Plex')
+        : (statusCopy ? statusCopy.pipStatus : 'Waiting for Plex lyrics'),
     };
   }
 

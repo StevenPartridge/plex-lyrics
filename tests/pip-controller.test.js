@@ -3,8 +3,13 @@ const test = require('node:test');
 
 const pipControllerModule = require('../pip-controller.js');
 const pipCore = require('../pip-core.js');
+const FakeClock = require('./helpers/fake-clock.js');
 
 function createControllerHarness() {
+  const clock = new FakeClock();
+  const hostListeners = new Map();
+  const documentListeners = new Map();
+  let mutationCallback;
   const storage = new Map([
     ['plexLyricsCompanionPipSize', JSON.stringify({ width: 400, height: 700 })],
     ['plexLyricsPipPreferences', JSON.stringify({ fontSize: 24, lyricsCollapsed: true })],
@@ -12,7 +17,6 @@ function createControllerHarness() {
   const pipListeners = new Map();
   const viewCalls = [];
   const sourceCalls = [];
-  let nextTimerId = 1;
   let createdView = null;
 
   const pipWindow = {
@@ -25,6 +29,7 @@ function createControllerHarness() {
     addEventListener(type, listener) {
       pipListeners.set(type, listener);
     },
+    removeEventListener(type) { pipListeners.delete(type); },
     close() {
       this.closed = true;
     },
@@ -42,7 +47,8 @@ function createControllerHarness() {
   };
 
   const source = {
-    createLyricsSnapshot() {
+    createLyricsSnapshot(options) {
+      sourceCalls.push(['createLyricsSnapshot', options]);
       return { activeIndex: -1, emptyState: 'waiting', hasLyrics: false, lines: [], mode: 'empty' };
     },
     ensureLauncher() {
@@ -51,7 +57,8 @@ function createControllerHarness() {
     ensureLyricsVisible() {
       sourceCalls.push(['ensureLyricsVisible']);
     },
-    observeRelevantMutations() {
+    observeRelevantMutations(callback) {
+      mutationCallback = callback;
       sourceCalls.push(['observe']);
       return () => sourceCalls.push(['disconnect']);
     },
@@ -98,9 +105,16 @@ function createControllerHarness() {
     PlexLyricsPipCore: pipCore,
     PlexLyricsPipPlexAdapter: { create: () => source },
     PlexLyricsPipView: viewModule,
-    addEventListener() {},
-    clearInterval() {},
-    clearTimeout() {},
+    addEventListener(type, listener) { hostListeners.set(type, listener); },
+    removeEventListener(type) { hostListeners.delete(type); },
+    clearInterval: clock.clearTimeout.bind(clock),
+    clearTimeout: clock.clearTimeout.bind(clock),
+    document: {
+      visibilityState: 'visible',
+      hasFocus: () => true,
+      addEventListener(type, listener) { documentListeners.set(type, listener); },
+      removeEventListener(type) { documentListeners.delete(type); },
+    },
     documentPictureInPicture: {
       async requestWindow(options) {
         viewCalls.push(['requestWindow', options]);
@@ -118,15 +132,16 @@ function createControllerHarness() {
         storage.set(key, value);
       },
     },
-    setInterval() {
-      return nextTimerId++;
-    },
-    setTimeout() {
-      return nextTimerId++;
-    },
+    setInterval: clock.setInterval.bind(clock),
+    setTimeout: clock.setTimeout.bind(clock),
   };
 
   return {
+    clock,
+    hostWindow,
+    hostListeners,
+    documentListeners,
+    mutate: () => mutationCallback(),
     controller: pipControllerModule.create(hostWindow),
     pipListeners,
     pipWindow,
@@ -187,10 +202,137 @@ test('controller owns preference migration, sizing, and PiP teardown', async () 
 
   harness.controller.close();
   assert.equal(harness.pipWindow.closed, true);
+  assert.equal(harness.pipListeners.size, 0);
   assert.ok(harness.viewCalls.some(([name]) => name === 'teardown'));
   harness.controller.stop();
   assert.ok(harness.sourceCalls.some(([name]) => name === 'disconnect'));
   const disconnectCount = harness.sourceCalls.filter(([name]) => name === 'disconnect').length;
   harness.controller.stop();
   assert.equal(harness.sourceCalls.filter(([name]) => name === 'disconnect').length, disconnectCount);
+});
+
+const countCalls = (calls, name) => calls.filter(([call]) => call === name).length;
+
+for (const eventType of ['pointerdown', 'keydown', 'wheel']) {
+  test(`trusted ${eventType} gives the Plex tab control until blur`, async () => {
+    const h = createControllerHarness();
+    h.controller.start();
+    await h.controller.open();
+    const before = countCalls(h.sourceCalls, 'ensureLyricsVisible');
+    h.documentListeners.get(eventType)?.({ isTrusted: true });
+    h.clock.tick(10_000);
+    assert.equal(countCalls(h.sourceCalls, 'ensureLyricsVisible'), before,
+      'refresh must not reopen lyrics while the user browses Plex, even after ten seconds');
+    assert.ok(countCalls(h.viewCalls, 'render') > 2, 'media controls must keep refreshing');
+    h.hostListeners.get('blur')?.();
+    h.clock.tick(500);
+    assert.ok(countCalls(h.sourceCalls, 'ensureLyricsVisible') > before);
+  });
+}
+
+test('focus yields, hidden tabs resume, and synthetic input cannot suspend lyrics', async () => {
+  const h = createControllerHarness();
+  h.controller.start();
+  await h.controller.open();
+  h.documentListeners.get('pointerdown')?.({ isTrusted: false });
+  const before = countCalls(h.sourceCalls, 'ensureLyricsVisible');
+  h.clock.tick(1000);
+  assert.ok(countCalls(h.sourceCalls, 'ensureLyricsVisible') > before);
+  h.hostListeners.get('focus')?.();
+  const focused = countCalls(h.sourceCalls, 'ensureLyricsVisible');
+  h.clock.tick(2000);
+  assert.equal(countCalls(h.sourceCalls, 'ensureLyricsVisible'), focused);
+  h.hostWindow.document.visibilityState = 'hidden';
+  h.documentListeners.get('visibilitychange')?.();
+  h.clock.tick(500);
+  assert.ok(countCalls(h.sourceCalls, 'ensureLyricsVisible') > focused);
+});
+
+test('periodic refresh cannot be starved by continuous relevant mutations', async () => {
+  const h = createControllerHarness();
+  h.controller.start();
+  await h.controller.open();
+  const before = countCalls(h.viewCalls, 'render');
+  for (let elapsed = 0; elapsed < 2000; elapsed += 20) {
+    h.mutate();
+    h.clock.tick(20);
+  }
+  assert.ok(countCalls(h.viewCalls, 'render') >= before + 4);
+});
+
+test('stop removes all host listeners and scheduled work, including startup work', () => {
+  const h = createControllerHarness();
+  h.controller.start();
+  h.controller.stop();
+  const before = h.sourceCalls.length;
+  h.clock.tick(2000);
+  assert.equal(h.sourceCalls.length, before);
+  assert.equal(h.clock.timers.size, 0);
+  assert.equal(h.hostListeners.size, 0);
+  assert.equal(h.documentListeners.size, 0);
+});
+
+test('concurrent opens request one window and close cancels a pending open', async () => {
+  const h = createControllerHarness();
+  let resolveRequest;
+  let requests = 0;
+  h.hostWindow.documentPictureInPicture.requestWindow = () => {
+    requests += 1;
+    return new Promise((resolve) => { resolveRequest = resolve; });
+  };
+  h.controller.start();
+  const first = h.controller.open();
+  const second = h.controller.open();
+  assert.equal(requests, 1);
+  h.controller.close();
+  resolveRequest(h.pipWindow);
+  await Promise.all([first, second]);
+  assert.equal(h.pipWindow.closed, true);
+  assert.equal(countCalls(h.viewCalls, 'mount'), 0);
+});
+
+test('rejected PiP requests leave the Plex panel alone and allow retry', async () => {
+  const h = createControllerHarness();
+  h.controller.start();
+  const requestWindow = h.hostWindow.documentPictureInPicture.requestWindow;
+  h.hostWindow.documentPictureInPicture.requestWindow = async () => { throw new Error('Rejected'); };
+  await h.controller.open();
+  assert.equal(countCalls(h.sourceCalls, 'requestLyricsPanelVisible'), 0);
+  h.hostWindow.documentPictureInPicture.requestWindow = requestWindow;
+  await h.controller.open();
+  assert.equal(countCalls(h.viewCalls, 'mount'), 1);
+});
+
+test('browsing during a pending open is preserved when the window arrives', async () => {
+  const h = createControllerHarness();
+  let resolveRequest;
+  h.hostWindow.documentPictureInPicture.requestWindow = () => new Promise((resolve) => { resolveRequest = resolve; });
+  h.controller.start();
+  const opening = h.controller.open();
+  h.documentListeners.get('pointerdown')({ isTrusted: true });
+  resolveRequest(h.pipWindow);
+  await opening;
+  h.clock.tick(1000);
+  assert.equal(countCalls(h.sourceCalls, 'requestLyricsPanelVisible'), 0);
+  assert.equal(countCalls(h.sourceCalls, 'ensureLyricsVisible'), 0);
+  assert.deepEqual(h.sourceCalls.find(([name]) => name === 'createLyricsSnapshot')[1], { browsing: true });
+  h.pipListeners.get('focus')();
+  h.clock.tick(500);
+  assert.ok(countCalls(h.sourceCalls, 'ensureLyricsVisible') > 0);
+});
+
+test('old PiP pagehide callbacks cannot clear a replacement session', async () => {
+  const h = createControllerHarness();
+  h.controller.start();
+  await h.controller.open();
+  const oldPageHide = h.pipListeners.get('pagehide');
+  h.controller.close();
+  const replacement = { ...h.pipWindow, closed: false };
+  h.hostWindow.documentPictureInPicture.requestWindow = async () => replacement;
+  await h.controller.open();
+  const before = countCalls(h.viewCalls, 'teardown');
+  oldPageHide();
+  assert.equal(countCalls(h.viewCalls, 'teardown'), before);
+  h.controller.close();
+  assert.equal(replacement.closed, true);
 });

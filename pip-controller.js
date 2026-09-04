@@ -23,6 +23,9 @@
     let stopObserving = null;
     let updateInterval = null;
     let started = false;
+    let browsingPlex = false;
+    let pendingOpen = null;
+    let removePipListeners = null;
     let preferences = readPreferences();
     let expandedPipSize = readSavedPipSize();
 
@@ -182,16 +185,49 @@
       if (!isPipOpen() || !pipView) {
         return;
       }
-      source.ensureLyricsVisible();
-      pipView.render(source.createLyricsSnapshot(), options);
+      if (!browsingPlex) {
+        source.ensureLyricsVisible();
+      }
+      pipView.render(source.createLyricsSnapshot({ browsing: browsingPlex }), options);
+    }
+
+    function refresh() {
+      window.clearTimeout(updateTimer);
+      updateTimer = null;
+      source.ensureLauncher();
+      render();
     }
 
     function scheduleUpdate(delay = 100) {
+      if (!started) return;
       window.clearTimeout(updateTimer);
-      updateTimer = window.setTimeout(() => {
-        source.ensureLauncher();
-        render();
-      }, delay);
+      updateTimer = window.setTimeout(refresh, delay);
+    }
+
+    function yieldToPlex() {
+      if (!isPipOpen() && !pendingOpen) return;
+      browsingPlex = true;
+      scheduleUpdate(0);
+    }
+
+    function handleHostInput(event) {
+      // Plex gestures dispatched by this extension must never count as user activity.
+      if (event.isTrusted && window.document.visibilityState !== 'hidden') {
+        yieldToPlex();
+      }
+    }
+
+    function resumeLyrics() {
+      browsingPlex = false;
+      scheduleUpdate(0);
+    }
+
+    function handleVisibilityChange() {
+      if (window.document.visibilityState === 'hidden') {
+        resumeLyrics();
+      } else if (window.document.hasFocus()) {
+        yieldToPlex();
+      }
     }
 
     function clearPipState(openedPipWindow) {
@@ -200,23 +236,33 @@
       }
       window.clearTimeout(pipSizeSaveTimer);
       pipSizeSaveTimer = null;
+      removePipListeners?.();
+      removePipListeners = null;
       pipView?.teardown();
       pipView = null;
       pipWindow = null;
       pipWindowChromeSize = null;
+      browsingPlex = false;
     }
 
     async function openPip() {
+      if (pendingOpen) return;
       source.ensureLauncher();
       if (!source.supportsDocumentPip()) {
         source.showToast('Lyrics PiP unavailable', 'This browser does not expose Document Picture-in-Picture on Plex Web.');
         return;
       }
-      source.requestLyricsPanelVisible({ force: true });
+      const request = {};
+      pendingOpen = request;
+      browsingPlex = false;
       try {
         if (!isPipOpen()) {
-          pipWindow = await window.documentPictureInPicture.requestWindow(getPipRequestOptions());
-          const openedPipWindow = pipWindow;
+          const openedPipWindow = await window.documentPictureInPicture.requestWindow(getPipRequestOptions());
+          if (pendingOpen !== request) {
+            openedPipWindow.close();
+            return;
+          }
+          pipWindow = openedPipWindow;
           pipWindowChromeSize = {
             width: Math.max(0, Number(openedPipWindow.outerWidth) - Number(openedPipWindow.innerWidth)) || 0,
             height: Math.max(0, Number(openedPipWindow.outerHeight) - Number(openedPipWindow.innerHeight)) || 0,
@@ -228,29 +274,46 @@
             toggleLyrics,
           }, preferences);
           pipView.mount();
-          openedPipWindow.addEventListener('resize', () => {
+          const handleResize = () => {
+            if (pipWindow !== openedPipWindow) return;
             schedulePipSizeSave();
-            openedPipWindow.requestAnimationFrame(() => pipView?.syncVolumeRangeLength());
-          });
-          openedPipWindow.addEventListener('pagehide', () => {
+            openedPipWindow.requestAnimationFrame(() => {
+              if (pipWindow === openedPipWindow) pipView?.syncVolumeRangeLength();
+            });
+          };
+          const handlePageHide = () => {
             if (pipWindow !== openedPipWindow) {
               return;
             }
             savePipSize(openedPipWindow);
             clearPipState(openedPipWindow);
-          }, { once: true });
+          };
+          openedPipWindow.addEventListener('focus', resumeLyrics);
+          openedPipWindow.addEventListener('resize', handleResize);
+          openedPipWindow.addEventListener('pagehide', handlePageHide, { once: true });
+          removePipListeners = () => {
+            openedPipWindow.removeEventListener?.('focus', resumeLyrics);
+            openedPipWindow.removeEventListener?.('resize', handleResize);
+            openedPipWindow.removeEventListener?.('pagehide', handlePageHide);
+          };
         } else {
           pipWindow.focus();
         }
+        if (!browsingPlex) source.requestLyricsPanelVisible({ force: true });
         render({ force: true });
         scheduleUpdate(450);
       } catch (error) {
-        clearPipState(pipWindow);
+        if (pendingOpen !== request) return;
+        closePip();
         source.showToast('Lyrics PiP did not open', error && error.name ? error.name : 'The browser rejected the PiP request.');
+      } finally {
+        if (pendingOpen === request) pendingOpen = null;
       }
     }
 
     function closePip() {
+      pendingOpen = null;
+      browsingPlex = false;
       const currentPipWindow = pipWindow;
       if (!currentPipWindow) {
         return;
@@ -273,9 +336,15 @@
       started = true;
       source.ensureLauncher();
       stopObserving = source.observeRelevantMutations(() => scheduleUpdate());
-      updateInterval = window.setInterval(scheduleUpdate, 500);
+      // This clock bypasses the debounce so even continuous class mutations cannot starve it.
+      updateInterval = window.setInterval(refresh, 500);
       window.addEventListener('pagehide', closePip);
-      window.setTimeout(scheduleUpdate, 500);
+      window.addEventListener('focus', yieldToPlex);
+      window.addEventListener('blur', resumeLyrics);
+      window.document?.addEventListener('visibilitychange', handleVisibilityChange);
+      for (const type of ['pointerdown', 'keydown', 'wheel']) {
+        window.document?.addEventListener(type, handleHostInput, { capture: true, passive: true });
+      }
     }
 
     function stop() {
@@ -291,6 +360,12 @@
       window.clearTimeout(updateTimer);
       updateTimer = null;
       window.removeEventListener?.('pagehide', closePip);
+      window.removeEventListener?.('focus', yieldToPlex);
+      window.removeEventListener?.('blur', resumeLyrics);
+      window.document?.removeEventListener('visibilitychange', handleVisibilityChange);
+      for (const type of ['pointerdown', 'keydown', 'wheel']) {
+        window.document?.removeEventListener(type, handleHostInput, true);
+      }
     }
 
     return Object.freeze({ close: closePip, open: openPip, start, stop });
