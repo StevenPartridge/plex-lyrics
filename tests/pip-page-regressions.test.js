@@ -46,10 +46,12 @@ function createElement(rect = { left: 0, top: 0, width: 0, height: 0 }) {
     right: rect.right ?? rect.left + rect.width,
     bottom: rect.bottom ?? rect.top + rect.height,
   };
+  const classList = [];
+  classList.add = (...names) => classList.push(...names);
   return {
     attributes,
     children: [],
-    classList: [],
+    classList,
     className: '',
     dataset: {},
     disabled: false,
@@ -64,6 +66,9 @@ function createElement(rect = { left: 0, top: 0, width: 0, height: 0 }) {
       typeListeners.push(listener);
       listeners.set(type, typeListeners);
     },
+    append(...children) { this.children.push(...children); },
+    appendChild(child) { this.children.push(child); },
+    contains(child) { return this.children.includes(child); },
     closest() {
       return null;
     },
@@ -339,4 +344,104 @@ test('song changes reset lyrics to the top before later active-line tracking res
   view.render(lyricSnapshot(1));
   assert.equal(linesRoot.children[1].getAttribute('aria-current'), 'true');
   assert.ok(viewport.scrollTop > 0, 'a later active timed line should resume viewport tracking');
+});
+
+test('browsing Plex suppresses stale hidden lyrics without misreporting missing lyrics', () => {
+  const button = createElement({ left: 0, top: 0, width: 40, height: 40 });
+  button.setAttribute('data-testid', 'lyricsButton');
+  let surfaceReads = 0;
+  const document = {
+    querySelector(selector) {
+      if (selector.includes('AudioVideoLyrics-scroller')) surfaceReads += 1;
+      return null;
+    },
+    querySelectorAll(selector) {
+      if (selector.includes('AudioVideoLyrics-scroller')) surfaceReads += 1;
+      return selector.includes('lyricsButton') ? [button] : [];
+    },
+  };
+  const { source } = createAdapterHarness(document);
+  const snapshot = source.createLyricsSnapshot({ browsing: true });
+  assert.equal(snapshot.emptyState, 'browsing');
+  assert.equal(snapshot.hasLyrics, false);
+  assert.equal(snapshot.activeIndex, -1);
+  assert.equal(surfaceReads, 0, 'a hidden panel can retain stale rows and must not be read');
+  button.setAttribute('aria-pressed', 'true');
+  assert.notEqual(source.createLyricsSnapshot({ browsing: true }).emptyState, 'browsing',
+    'visible lyrics should continue updating while Plex is focused');
+});
+
+test('seek slider ignores keyboard-generated clicks and preserves pointer seeking', () => {
+  const { pipDocument } = createPipDocument();
+  const created = [];
+  const makeElement = pipDocument.createElement;
+  pipDocument.createElement = (...args) => {
+    const element = makeElement(...args);
+    created.push(element);
+    return element;
+  };
+  pipDocument.createElementNS = (_namespace, name) => pipDocument.createElement(name);
+  pipDocument.head = createElement();
+  pipDocument.addEventListener = () => {};
+  const previousDocument = globalThis.document;
+  globalThis.document = { documentElement: { lang: 'en' } };
+  const seeks = [];
+  const keys = [];
+  try {
+    const view = pipViewModule.create({
+      document: pipDocument, closed: false, requestAnimationFrame: () => 1,
+    }, {
+      seekPlaybackToFraction: (fraction) => seeks.push(fraction),
+      seekPlaybackByKey: (key) => keys.push(key),
+    });
+    view.mount();
+    const progress = created.find((element) => element.className === 'plc-progress');
+    progress.getBoundingClientRect = () => ({ left: 10, width: 100 });
+    progress.dispatchEvent({ type: 'click', currentTarget: progress, detail: 0, clientX: 0 });
+    assert.deepEqual(seeks, [], 'Enter/Space must not reset playback');
+    progress.dispatchEvent({ type: 'click', currentTarget: progress, detail: 1, clientX: 60 });
+    assert.deepEqual(seeks, [0.5]);
+    progress.dispatchEvent({ type: 'keydown', key: 'ArrowRight', preventDefault() {} });
+    assert.deepEqual(keys, ['ArrowRight']);
+  } finally {
+    globalThis.document = previousDocument;
+  }
+});
+
+test('late React timestamps enable seeking and stale lyric clicks cannot seek a changed track', () => {
+  const span = createElement();
+  span.textContent = 'A lyric from the current song';
+  const row = createElement();
+  row.classList.push('AudioVideoLyrics-isLineSelected-demo');
+  row.querySelector = () => span;
+  const scroller = createElement({ left: 0, top: 0, width: 300, height: 500 });
+  scroller.querySelector = () => row;
+  scroller.querySelectorAll = () => [row];
+  const audio = { duration: 180, currentTime: 60, paused: true };
+  const document = {
+    querySelector() { return null; },
+    querySelectorAll(selector) {
+      if (selector === 'audio, video') return [audio];
+      if (selector.includes('AudioVideoLyrics-scroller')) return [scroller];
+      return [];
+    },
+  };
+  const { source } = createAdapterHarness(document);
+  assert.equal(source.createLyricsSnapshot().lines[0].seekable, false);
+  // Plex can attach timing props after the lyric DOM is already visible.
+  row.__reactFiber$fixture = {
+    memoizedProps: { lines: [{ startOffset: 12000, spans: [{ text: span.textContent }] }] },
+  };
+  const ready = source.createLyricsSnapshot();
+  assert.equal(ready.lines[0].seekable, true);
+  assert.equal(ready.lines[0].startTime, 12);
+  assert.equal(ready.statusText, 'Timed lyrics from Plex');
+  const displayedHash = pipCore.hashText(span.textContent);
+  source.seekToLyricLine(0, displayedHash);
+  assert.equal(audio.currentTime, 11.5);
+  assert.equal(audio.paused, true);
+  span.textContent = 'The next song has replaced these lyrics';
+  audio.currentTime = 2;
+  source.seekToLyricLine(0, displayedHash);
+  assert.equal(audio.currentTime, 2, 'a click on the previous snapshot must not seek the next song');
 });

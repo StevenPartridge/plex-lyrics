@@ -7,6 +7,10 @@
   <style>
     body { min-height: 800px; margin: 0; background: #1b2028; color: white; font-family: system-ui, sans-serif; }
     #pip-frame { display: block; width: 320px; height: 600px; margin: 24px auto; border: 0; box-shadow: 0 20px 80px #000; }
+    .harness-tools { position: fixed; top: 24px; left: 24px; width: 230px; font-size: 13px; color: #b9c0cb; }
+    .harness-tools button { width: auto; padding: 0 16px; background: #2b3442; border: 1px solid #526076; border-radius: 8px; color: white; cursor: pointer; }
+    .harness-tools p { line-height: 1.6; }
+    @media (max-width: 850px) { .harness-tools { position: static; width: auto; margin: 24px; } }
     #plex-fixture { position: fixed; left: -1000px; top: 0; width: 500px; }
     [class*="AudioVideoLyrics-scroller"] { width: 400px; height: 500px; }
     [class*="PlayerControls-volumeSlider"] { width: 32px; height: 60px; }
@@ -25,6 +29,11 @@
   </style>
 </head>
 <body>
+  <aside class="harness-tools">
+    <button id="browse-plex" type="button">Browse Plex</button>
+    <p id="browse-state" role="status">Plex lyrics are open.</p>
+    <p>Browse Plex closes its lyrics panel. The PiP should let you browse for as long as you like. Click inside PiP to resume lyrics.</p>
+  </aside>
   <iframe id="pip-frame" title="Mock Picture-in-Picture window"></iframe>
   <div id="plex-fixture">
     <div data-testid="playerControls">
@@ -78,6 +87,17 @@
     if (harnessParams.has('reset')) {
       localStorage.removeItem('plexLyricsPipPreferences');
     }
+    const lyricsButton = document.querySelector('[data-testid="lyricsButton"]');
+    const lyricsScroller = document.querySelector('[class*="AudioVideoLyrics-scroller"]');
+    const setLyricsVisible = (visible) => {
+      lyricsButton.classList.toggle('IconButton-isActive-demo', visible);
+      lyricsButton.setAttribute('aria-pressed', String(visible));
+      lyricsScroller.hidden = !visible;
+      document.getElementById('browse-state').textContent = visible
+        ? 'Plex lyrics are open.' : 'Browsing Plex. Its lyrics panel is closed.';
+    };
+    document.getElementById('browse-plex').addEventListener('click', () => setLyricsVisible(false));
+    lyricsButton.addEventListener('click', () => setLyricsVisible(true));
     const audio = document.getElementById('mock-audio');
     Object.defineProperties(audio, {
       duration: { value: Number(harnessParams.get('duration')) || 186 },
@@ -101,9 +121,12 @@
       if (lyricParam !== null) row.querySelector('span').textContent = lyricParam;
       row.classList.toggle('AudioVideoLyrics-isLineSelected-demo', index === activeLyricIndex);
     });
-    if (harnessParams.get('state') === 'noLyrics') {
-      document.querySelector('[class*="AudioVideoLyrics-scroller"]').innerHTML =
-        '<div class="EmptyPage-demo">No lyrics available</div>';
+    if (['noLyrics', 'loadError'].includes(harnessParams.get('state'))) {
+      const empty = document.createElement('div');
+      empty.className = 'EmptyPage-demo';
+      empty.textContent = harnessParams.get('state') === 'loadError'
+        ? 'There was an error loading the lyrics' : 'No lyrics available';
+      document.querySelector('[class*="AudioVideoLyrics-scroller"]').replaceChildren(empty);
     } else {
       const timedLines = lyricRows.map((row, index) => ({
         startOffset: 12_000 + (index * 22_000),
@@ -203,12 +226,12 @@
       value: { requestWindow: async () => mockPipWindow },
     });
   </script>
-  <script src="../lyrics-status.js"></script>
-  <script src="../pip-core.js"></script>
-  <script src="../plex-adapter.js"></script>
-  <script src="../pip-view.js"></script>
-  <script src="../pip-controller.js"></script>
-  <script src="../pip-page.js"></script>
+  <script src="../lyrics-status.js?harness"></script>
+  <script src="../pip-core.js?harness"></script>
+  <script src="../plex-adapter.js?harness"></script>
+  <script src="../pip-view.js?harness"></script>
+  <script src="../pip-controller.js?harness"></script>
+  <script src="../pip-page.js?harness"></script>
   <script>
     window.setTimeout(() => document.getElementById('plex-lyrics-pip-button').click(), 650);
   </script>
