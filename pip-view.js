@@ -63,11 +63,14 @@
       + (getStylePixels(volumeStyle, 'rowGap') * 2)
       + getStylePixels(volumeStyle, 'paddingTop')
       + getStylePixels(volumeStyle, 'paddingBottom');
+    const controllerGap = getStylePixels(controllerStyle, 'rowGap');
     return Math.ceil(
-      Math.max(playbackHeight, volumeHeight)
+      Math.max(
+        playbackHeight + bottomDock.getBoundingClientRect().height + controllerGap,
+        volumeHeight,
+      )
       + timeline.getBoundingClientRect().height
-      + bottomDock.getBoundingClientRect().height
-      + (getStylePixels(controllerStyle, 'rowGap') * 2)
+      + controllerGap
       + getStylePixels(controllerStyle, 'paddingTop')
       + getStylePixels(controllerStyle, 'paddingBottom'),
     );
@@ -125,7 +128,7 @@
         position: relative; z-index: 2; isolation: isolate; display: grid;
         grid-template-columns: minmax(0,1fr) 48px; grid-template-rows: auto auto auto;
         column-gap: 4px; row-gap: 7px;
-        padding: 0 8px 8px; overflow: hidden; border-bottom: 1px solid rgba(255,255,255,.08);
+        padding: 0 8px; overflow: hidden; overflow: clip;
         background: linear-gradient(180deg, rgba(20,27,39,.98), rgba(13,18,27,.98));
         box-shadow: 0 12px 30px rgba(0,0,0,.28);
       }
@@ -188,7 +191,7 @@
         display: grid; min-width: 0; gap: 9px; align-content: center; padding: 3px 0 0;
       }
       .plc-bottom-dock {
-        grid-column: 1; grid-row: 3; display: grid;
+        grid-column: 1; grid-row: 2; display: grid;
         grid-template-columns: 100px 38px;
         gap: 4px; align-items: stretch; justify-content: start; overflow: hidden;
         transition: grid-template-columns 190ms cubic-bezier(.2,.8,.2,1);
@@ -345,29 +348,48 @@
       .plc-transport-button[data-action="playPause"][data-state="playing"] .plc-icon::after { right: 4px; }
 
       .plc-timeline {
-        grid-column: 1; grid-row: 2; display: grid;
-        grid-template-columns: 34px minmax(0,1fr) 34px; gap: 7px; align-items: center;
+        grid-column: 1 / -1; grid-row: 3; display: grid;
+        grid-template-columns: 1fr 1fr; gap: 2px 0; align-items: end;
+        margin: 0 -8px;
       }
-      .plc-time { color: #7f8a99; font-size: 9px; font-variant-numeric: tabular-nums; font-weight: 800; }
+      .plc-time {
+        grid-row: 1; padding: 0 8px; color: #7f8a99; font-size: 9px;
+        font-variant-numeric: tabular-nums; font-weight: 800;
+      }
       .plc-time:last-child { text-align: right; }
       .plc-progress {
-        position: relative; width: 100%; height: 20px; padding: 0; border: 0; background: transparent; cursor: pointer;
+        position: relative; grid-column: 1 / -1; grid-row: 2; width: 100%; height: 12px;
+        padding: 0; border: 0; background: transparent; cursor: pointer;
       }
       .plc-progress::before {
-        position: absolute; top: 8px; right: 0; left: 0; height: 4px; border-radius: 99px;
+        position: absolute; right: 0; bottom: 0; left: 0; height: 2px;
         background: rgba(149,160,178,.25); content: "";
+        transition: height 140ms cubic-bezier(.2,.8,.2,1), background-color 140ms ease;
       }
       .plc-progress-fill {
-        position: absolute; top: 8px; left: 0; width: 0; height: 4px; border-radius: 99px;
-        background: linear-gradient(90deg, #d58d00, var(--gold-bright)); transition: width 280ms linear;
+        position: absolute; bottom: 0; left: 0; width: 0; height: 2px;
+        background: linear-gradient(90deg, #d58d00, var(--gold-bright));
+        transition: width 280ms linear, height 140ms cubic-bezier(.2,.8,.2,1);
       }
       .plc-progress-fill::after {
-        position: absolute; top: 50%; right: -5px; width: 10px; height: 10px; transform: translateY(-50%);
-        border-radius: 50%; background: var(--gold-bright); box-shadow: 0 0 0 3px rgba(229,160,13,.15); content: "";
+        position: absolute; top: 50%; right: -5px; width: 10px; height: 10px;
+        border-radius: 50%; background: var(--gold-bright); box-shadow: 0 0 0 3px rgba(229,160,13,.15);
+        content: ""; opacity: 0; transform: translateY(-50%) scale(.72);
+        transition: opacity 100ms ease, transform 140ms cubic-bezier(.2,.8,.2,1);
       }
+      .plc-progress:not(:disabled):hover::before,
+      .plc-progress:focus-visible::before,
+      .plc-progress:not(:disabled):hover .plc-progress-fill,
+      .plc-progress:focus-visible .plc-progress-fill { height: 6px; }
+      .plc-progress:not(:disabled):hover .plc-progress-fill::after,
+      .plc-progress:focus-visible .plc-progress-fill::after {
+        opacity: 1; transform: translateY(-50%) scale(1);
+      }
+      .plc-progress:focus-visible { outline-offset: -2px; }
+      .plc-progress:disabled { cursor: default; }
 
       .plc-volume {
-        grid-column: 2; grid-row: 1 / -1;
+        grid-column: 2; grid-row: 1 / 3;
         display: grid; grid-template-rows: 11px minmax(58px,1fr) 32px; gap: 6px; place-items: center;
         min-width: 0; padding: 3px 0; border-left: 1px solid rgba(255,255,255,.07);
       }
@@ -415,7 +437,7 @@
         font-variant-numeric: tabular-nums; line-height: 1; text-align: center; white-space: nowrap;
       }
 
-      .plc-status {
+      .plc-controller > .plc-status {
         position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
         overflow: hidden; border: 0; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
       }
@@ -474,7 +496,7 @@
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .plc-line, .plc-progress-fill, .plc-transport-button,
+        .plc-line, .plc-progress::before, .plc-progress-fill, .plc-progress-fill::after, .plc-transport-button,
         .plc-corner-leaf__surface, .plc-corner-leaf__icon, .plc-corner-leaf__label,
         .plc-bottom-dock, .plc-rating-panel, .plc-rating-trigger, .plc-rating-picker { transition: none; }
       }
@@ -777,7 +799,7 @@
     lines.className = 'plc-lines';
     viewport.appendChild(lines);
 
-    controller.append(artwork, closeButton, primary, timeline, bottomDock, volume, status);
+    controller.append(artwork, closeButton, primary, bottomDock, volume, timeline, status);
     shell.append(controller, viewport);
     pipDocument.head.replaceChildren(style);
     pipDocument.body.replaceChildren(shell);
