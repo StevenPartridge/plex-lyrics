@@ -9,6 +9,7 @@ Requirements:
 - Node.js 22 or newer;
 - npm 10 or newer;
 - `zip` and `unzip`;
+- Python 3 for the local visual preview;
 - Chrome 116+ and Firefox/Zen 151+ for manual extension smoke tests.
 
 Install the pinned developer dependency:
@@ -23,6 +24,7 @@ npm ci
 npm run lint            # syntax, manifest order, shell syntax, debug-probe scan
 npm test                # core, status, controller, sizing, and lifecycle tests
 npm run harness         # rating, lyrics, scheduler, and harness-contract regressions
+npm run preview         # uncached visual fixture on localhost:4173
 npm run build           # Firefox and Chrome packages
 npm run verify          # every release-grade automated check
 ```
@@ -30,10 +32,14 @@ npm run verify          # every release-grade automated check
 To render the visual harness:
 
 ```sh
-python3 -m http.server 4173 --bind 127.0.0.1
+npm run preview
 ```
 
-Then open `http://127.0.0.1:4173/tests/pip-harness.html?reset=1&width=320&height=600`. Capture the expanded and compact states before and after any View change. Exercise rating values 0.5, 2.5, 4.5, and 5; the Plex fixture must record raw 1, 5, 9, and 10.
+Then open [the visual harness](http://127.0.0.1:4173/tests/pip-harness.html?reset=1&width=320&height=600). Capture the expanded and compact states before and after any View change. Exercise rating values 0.5, 2.5, 4.5, and 5; the Plex fixture must record raw 1, 5, 9, and 10.
+
+Use Browse Plex to check that its lyrics panel stays closed until PiP gains focus or the host tab loses focus. At widths below 320 px, the open rating picker temporarily replaces the lyrics tools so compact playback controls stay in place.
+
+The GitHub Actions workflow runs `npm run verify` on Node 22 and 24 for pushes and pull requests. It uses read-only repository access and does not publish packages.
 
 ## Change discipline
 

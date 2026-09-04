@@ -14,11 +14,13 @@ Plex lyrics are useful, but the web player keeps them tied to the Plex tab. This
 - Uses the browser's native system UI font stack for dependable platform rendering.
 - Combines lyric sizing and visibility into one contextual control: `A− · Hide · A+` while lyrics are visible and `Show Lyrics` while they are hidden.
 - Pins lyrics closed, asks the browser to resize PiP around the controller, and lets artwork and controls fill later manual resizes; `Show Lyrics` restores the expanded size.
-- Expands the compact rating tile into an inline five-star control, supports Plex's half-star scores, and collapses after selection or an outside click.
+- Expands the compact rating tile into an inline five-star control, supports Plex's half-star scores, and collapses after selection or an outside click. Below 320 px, the picker temporarily uses the lyrics-tools row to keep playback controls in place.
 - Resets lyrics to the top as soon as now-playing changes, so a new song's intro begins at the start of its lyric sheet.
 - Places the contextual lyrics control and rating trigger together in a bottom dock immediately above the lyrics.
 - Uses a square, window-flush top-left corner leaf for Close: a small resting surface with a full touch target that expands on hover or keyboard focus.
-- Keeps Plex's own lyrics panel open while PiP is open, including controller-only mode.
+- Lets you browse Plex, change playlists, or open its queue without forcing its lyrics panel back open.
+- Resumes the lyrics panel when you leave the Plex tab or return to PiP, including controller-only mode.
+- Shows a browsing state when Plex lyrics are hidden, while media and volume controls keep working.
 - Mirrors Plex-provided timed or plain lyrics without fetching another source.
 - Makes synced lyric lines clickable (and keyboard accessible) to jump to half a second before that line begins.
 - Distinguishes no lyrics and Plex lyric load errors inside the PiP empty state.
@@ -60,7 +62,8 @@ The public marketplace build injects only on `https://app.plex.tv/*`. Self-hoste
 5. Use the speaker button and volume slider to control Plex playback volume.
 6. Use the compact star or score tile to open the inline half-star rating control and rate the current track through Plex.
 7. Click a synced lyric line to jump to just before it begins.
-8. Close PiP when you are done.
+8. Return to Plex to browse freely. When you switch tabs, leave the browser, or focus PiP, lyrics resume automatically.
+9. Close PiP when you are done.
 
 ## Manual Smoke Test
 
@@ -78,6 +81,8 @@ The public marketplace build injects only on `https://app.plex.tv/*`. Self-hoste
 - Artwork: the current cover should appear behind the controller, fading from the left into the control surface, and update on track changes.
 - No lyrics: the PiP should show `No lyrics for this song` and keep watching for the next track.
 - Plex lyric load error: the PiP should show `Plex could not load lyrics`.
+- Browsing Plex: return to the Plex tab, open its queue or another playlist, and keep browsing for at least ten seconds. The extension must not reopen lyrics. Media controls in PiP should remain available.
+- Resume: switch tabs, focus another application, or return to PiP. Plex lyrics should reopen and tracking should resume. Return to Plex again to confirm it yields each time.
 - Close PiP: Plex lyrics should stop being forced open.
 
 ## Privacy
@@ -99,5 +104,7 @@ npm run build
 ```
 
 The script writes deterministic Chrome and Firefox review ZIPs under `build/marketplace/` and includes only the intended runtime files, icons, README, and license. `manifest.json` is the only release-version source.
+
+For an uncached visual preview of the production runtime, run `npm run preview` and open [the local harness](http://127.0.0.1:4173/tests/pip-harness.html?reset). Its Browse Plex button exercises the foreground interaction policy without a Plex account. Use `npm run preview -- --port 4175` if the default port is busy.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), and [docs/release-checklist.md](docs/release-checklist.md) for the development and release process.

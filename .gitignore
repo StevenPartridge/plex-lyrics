@@ -2,3 +2,6 @@ build/
 .debug-profile/
 web-ext-artifacts/
 node_modules/
+
+.DS_Store
+__pycache__/

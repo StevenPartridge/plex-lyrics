@@ -27,12 +27,15 @@
 - [ ] Compare compact controller output and restored expanded size.
 - [ ] Check the close leaf, bottom dock, rating-open state, 240 px minimum width, no-lyrics state, and artwork.
 - [ ] Exercise track reset and continuing active-line scroll.
+- [ ] Use the harness Browse Plex control, wait at least ten seconds, then focus PiP and confirm lyrics resume.
+- [ ] Check keyboard focus, half-star selection, seek keys, and readable empty states.
 
 ## Manual Plex smoke test
 
 - [ ] Temporarily install the Firefox/Zen package and enable `Access your data for https://app.plex.tv` if prompted.
 - [ ] Temporarily install the Chrome package.
 - [ ] On real Plex playback, test open/focus/close, song changes, timed/plain/no/error lyrics, lyric seeking, transport, progress, volume/mute, rating, compact/expanded sizing, and persisted preferences.
+- [ ] Return to Plex and browse its queue or playlists without lyrics reopening, including in controller-only mode. Switch tabs, focus another application, and return to PiP to check all resume paths in each browser.
 - [ ] Confirm no Up Next UI, new network request, analytics, or broader host access appears.
 
 ## Git handoff

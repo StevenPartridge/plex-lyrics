@@ -7,6 +7,7 @@
     "build": "bash scripts/package-extension.sh all",
     "build:chrome": "bash scripts/package-extension.sh chrome",
     "build:firefox": "bash scripts/package-extension.sh firefox",
+    "preview": "python3 scripts/serve-harness.py",
     "harness": "node --test tests/pip-page-regressions.test.js tests/pip-update-scheduler.test.js tests/pip-harness-contract.test.js",
     "lint": "node scripts/check-source.mjs",
     "test": "node --test tests/lyrics-status.test.js tests/pip-core.test.js tests/pip-controller.test.js",

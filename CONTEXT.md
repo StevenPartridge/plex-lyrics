@@ -28,6 +28,10 @@ _Avoid_: Window size, compact size
 The Plex Host Page panel from which the extension reads timed or plain lyrics.
 _Avoid_: Lyrics provider, lyrics API
 
+**Browsing Plex**:
+The period in which the listener controls the Plex Host Page while the PiP Controller remains open. Lyrics resume automatically when the listener leaves the Plex tab or returns to PiP.
+_Avoid_: Idle timeout, paused playback
+
 **Timed lyrics**:
 Plex lyrics with per-line start offsets and an active line that follows playback.
 _Avoid_: Synced text

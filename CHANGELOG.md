@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Yield Plex's lyrics panel to the listener while browsing, then resume on tab departure or PiP focus. Keep media controls updating throughout.
+- Refine the controller's typography, playback emphasis, lyric contrast, empty states, and full-width progress hit target.
+- Prevent relevant-mutation starvation, duplicate PiP requests, late opens after close, delayed work after stop, and keyboard activation resetting playback.
+- Add deterministic foreground, scheduling, lifecycle, and late-lyrics regressions, an uncached local preview, and a Node 22/24 CI workflow.
+
 ## 2.14 — 2026-08-10
 
 - Refactored the 2.13 implementation into deep Plex Adapter, PiP View, lifecycle/controller, and pure core Modules without changing the user experience.
