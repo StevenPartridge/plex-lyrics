@@ -1,0 +1,4438 @@
+{
+  "candidateCount": 500,
+  "approvedCount": 178,
+  "method": "Editorial review of 500 locally drafted candidates, including traditional joke motifs; no modern joke collection imported.",
+  "criteria": [
+    "clear spoken payoff",
+    "dry adult-friendly tone",
+    "short enough for a song intro",
+    "no visual spelling tricks",
+    "no repeated punchline family",
+    "riddles must have a defensible answer",
+    "no corporate pep talk or nursery-joke framing"
+  ],
+  "candidates": [
+    {
+      "id": "p001",
+      "category": "pun",
+      "topic": "calendar",
+      "decision": "keep",
+      "text": "The calendar factory fired me for taking a couple of days off."
+    },
+    {
+      "id": "p002",
+      "category": "pun",
+      "topic": "plumber",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The plumber retired, but his reputation still leaks out."
+    },
+    {
+      "id": "p003",
+      "category": "pun",
+      "topic": "elevator",
+      "decision": "keep",
+      "text": "The elevator mechanic asked how work was going. I said it had its ups and downs. He said I owed him a royalty."
+    },
+    {
+      "id": "p004",
+      "category": "pun",
+      "topic": "geology",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "Geologists make terrible secret agents. They always leave a trail of sediment."
+    },
+    {
+      "id": "p005",
+      "category": "pun",
+      "topic": "bread",
+      "decision": "keep",
+      "text": "The baker stopped making sourdough. He needed a fresh start."
+    },
+    {
+      "id": "p006",
+      "category": "pun",
+      "topic": "clock",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The clock repairer retired. He finally had time on his hands."
+    },
+    {
+      "id": "p007",
+      "category": "pun",
+      "topic": "fishing",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My fishing trip was a success. The fish and I agreed to see other people."
+    },
+    {
+      "id": "p008",
+      "category": "pun",
+      "topic": "origami",
+      "decision": "keep",
+      "text": "The origami club folded. Nobody saw that coming, which was poor planning for an origami club."
+    },
+    {
+      "id": "p009",
+      "category": "pun",
+      "topic": "furniture",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The furniture shop has a clearance sale. At last, a place to make a stand."
+    },
+    {
+      "id": "p010",
+      "category": "pun",
+      "topic": "photography",
+      "decision": "keep",
+      "text": "The photographer needed a break. Everything was getting a little overexposed."
+    },
+    {
+      "id": "p011",
+      "category": "pun",
+      "topic": "archaeology",
+      "decision": "keep",
+      "text": "An archaeologist's dating life is mostly about finding someone with a past."
+    },
+    {
+      "id": "p012",
+      "category": "pun",
+      "topic": "stairs",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The staircase contractor is taking his business to the next level. Slowly. There are regulations."
+    },
+    {
+      "id": "p013",
+      "category": "pun",
+      "topic": "cheese",
+      "decision": "keep",
+      "text": "The cheesemonger declined to comment. He said it was a mature matter."
+    },
+    {
+      "id": "p014",
+      "category": "pun",
+      "topic": "piano",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The piano tuner charges by the hour. That is how he makes ends meet in the middle C."
+    },
+    {
+      "id": "p015",
+      "category": "pun",
+      "topic": "electricity",
+      "decision": "keep",
+      "text": "The electrician's autobiography was full of shocking revelations."
+    },
+    {
+      "id": "p016",
+      "category": "pun",
+      "topic": "camping",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "Camping is the only holiday where getting into your own bed counts as an extreme sport."
+    },
+    {
+      "id": "p017",
+      "category": "pun",
+      "topic": "carpentry",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The carpenter tried meditation. At last, an opportunity to sit with his thoughts and not sand them."
+    },
+    {
+      "id": "p018",
+      "category": "pun",
+      "topic": "map",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My map collection has gotten out of hand. I cannot find a way around it."
+    },
+    {
+      "id": "p019",
+      "category": "pun",
+      "topic": "sewing",
+      "decision": "keep",
+      "text": "The tailor refused to argue. He had already made his point and wanted to leave the thread alone."
+    },
+    {
+      "id": "p020",
+      "category": "pun",
+      "topic": "coffee",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The coffee shop stopped selling decaf. Apparently there were grounds for dismissal."
+    },
+    {
+      "id": "p021",
+      "category": "pun",
+      "topic": "bicycle",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The bicycle mechanic retired. He was tired of being taken for a ride."
+    },
+    {
+      "id": "p022",
+      "category": "pun",
+      "topic": "window",
+      "decision": "keep",
+      "text": "The window installer has a very clear career path. Mostly through walls."
+    },
+    {
+      "id": "p023",
+      "category": "pun",
+      "topic": "sailing",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The sailor started a second career repairing shoes. He already knew the ropes and the soles of the sea."
+    },
+    {
+      "id": "p024",
+      "category": "pun",
+      "topic": "bookbinding",
+      "decision": "keep",
+      "text": "The bookbinder's memoir is gripping. Especially along the spine."
+    },
+    {
+      "id": "p025",
+      "category": "pun",
+      "topic": "meteorology",
+      "decision": "keep",
+      "text": "The weather forecaster quit. He wanted a job with a brighter outlook."
+    },
+    {
+      "id": "p026",
+      "category": "pun",
+      "topic": "tailor-measure",
+      "decision": "keep",
+      "text": "A tailor's advice is usually sound. It is the only advice that comes with alterations."
+    },
+    {
+      "id": "p027",
+      "category": "pun",
+      "topic": "locksmith",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The locksmith said he was opening a new chapter. I assumed that was another service call."
+    },
+    {
+      "id": "p028",
+      "category": "pun",
+      "topic": "glass",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The glassblower's business plan was fragile, but he could see right through the risks."
+    },
+    {
+      "id": "p029",
+      "category": "pun",
+      "topic": "tea",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The tea merchant was unflappable. Nothing steeped under his skin."
+    },
+    {
+      "id": "p030",
+      "category": "pun",
+      "topic": "violin",
+      "decision": "keep",
+      "text": "The violinist's complaint had no strings attached. It was about the parking."
+    },
+    {
+      "id": "p031",
+      "category": "pun",
+      "topic": "mushroom",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The mushroom farmer asked for more room to grow. A reasonable request from someone who works in caps."
+    },
+    {
+      "id": "p032",
+      "category": "pun",
+      "topic": "vineyard",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The vineyard owner ages well under pressure. His accountant less so."
+    },
+    {
+      "id": "p033",
+      "category": "pun",
+      "topic": "roof",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The roofer's prices went up. There was nowhere else for them to go."
+    },
+    {
+      "id": "p034",
+      "category": "pun",
+      "topic": "beekeeping",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The beekeeper's retirement party was low key. Nobody wanted to make a buzz about it."
+    },
+    {
+      "id": "p035",
+      "category": "pun",
+      "topic": "blacksmith",
+      "decision": "keep",
+      "text": "The blacksmith's new novel is a work of irony."
+    },
+    {
+      "id": "p036",
+      "category": "pun",
+      "topic": "shelf",
+      "decision": "keep",
+      "text": "The shelf installer dislikes suspense. He prefers everything supported."
+    },
+    {
+      "id": "p037",
+      "category": "pun",
+      "topic": "garden",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The gardener finally got a promotion. He had been putting down roots for years."
+    },
+    {
+      "id": "p038",
+      "category": "pun",
+      "topic": "pottery",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The potter handles criticism well. She is used to people taking a spin on her work."
+    },
+    {
+      "id": "p039",
+      "category": "pun",
+      "topic": "watch",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The watchmaker had excellent timing and absolutely no spare time."
+    },
+    {
+      "id": "p040",
+      "category": "pun",
+      "topic": "astronomy",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "Astronomers do not ask for much. Just a little space and a clear night."
+    },
+    {
+      "id": "p041",
+      "category": "pun",
+      "topic": "optician",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The optician proposed a different solution. I could see where she was coming from."
+    },
+    {
+      "id": "p042",
+      "category": "pun",
+      "topic": "mechanic",
+      "decision": "keep",
+      "text": "My mechanic says we have a good working relationship. Apparently I am supporting several of his hobbies."
+    },
+    {
+      "id": "p043",
+      "category": "pun",
+      "topic": "perfume",
+      "decision": "keep",
+      "text": "The perfumer left town without a trace. Professionally embarrassing."
+    },
+    {
+      "id": "p044",
+      "category": "pun",
+      "topic": "barber",
+      "decision": "keep",
+      "text": "The barber's memoir was heavily trimmed. He took a little off the top."
+    },
+    {
+      "id": "p045",
+      "category": "pun",
+      "topic": "music-rest",
+      "decision": "keep",
+      "text": "The composer had nothing to add. The silence was part of the arrangement."
+    },
+    {
+      "id": "p046",
+      "category": "pun",
+      "topic": "billiards",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The pool player had a difficult upbringing. He learned early to take things one cushion at a time."
+    },
+    {
+      "id": "p047",
+      "category": "pun",
+      "topic": "soup",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The soup chef stepped back from public life. He wanted to keep a low simmer."
+    },
+    {
+      "id": "p048",
+      "category": "pun",
+      "topic": "lighthouse",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The lighthouse keeper found a second job. He had always been good at spotting opportunities from a distance."
+    },
+    {
+      "id": "p049",
+      "category": "pun",
+      "topic": "paint",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The painter never makes promises in black and white. He likes to leave himself a little shade."
+    },
+    {
+      "id": "p050",
+      "category": "pun",
+      "topic": "accountant",
+      "decision": "keep",
+      "text": "My accountant told me to follow my dreams. Then she asked whether they were deductible."
+    },
+    {
+      "id": "p051",
+      "category": "pun",
+      "topic": "suitcase",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My suitcase has emotional baggage. Mostly because I keep leaving it at airports."
+    },
+    {
+      "id": "p052",
+      "category": "pun",
+      "topic": "wind",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The wind farm's complaint department is surprisingly breezy."
+    },
+    {
+      "id": "p053",
+      "category": "pun",
+      "topic": "socks",
+      "decision": "keep",
+      "text": "The sock shop has no sole proprietor. It is a partnership."
+    },
+    {
+      "id": "p054",
+      "category": "pun",
+      "topic": "pasta",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The pasta maker took a break. He was getting a little wound up in his own work."
+    },
+    {
+      "id": "p055",
+      "category": "pun",
+      "topic": "cobbler",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The cobbler said my shoes had years left in them. He was speaking from the heel."
+    },
+    {
+      "id": "p056",
+      "category": "pun",
+      "topic": "bass",
+      "decision": "keep",
+      "text": "The bass player stayed grounded. Four strings and no interest in going higher."
+    },
+    {
+      "id": "p057",
+      "category": "pun",
+      "topic": "insurance",
+      "decision": "keep",
+      "text": "My insurance agent has a reassuring voice. It is the exclusions that do the screaming."
+    },
+    {
+      "id": "p058",
+      "category": "pun",
+      "topic": "broom",
+      "decision": "keep",
+      "text": "The broom manufacturer swept the awards. Suspiciously close to home advantage."
+    },
+    {
+      "id": "p059",
+      "category": "pun",
+      "topic": "button",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The button collector was going through a rough patch. At least he had something to fasten onto."
+    },
+    {
+      "id": "p060",
+      "category": "pun",
+      "topic": "candle",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The candle maker is doing well. Burning ambition, carefully controlled overheads."
+    },
+    {
+      "id": "p061",
+      "category": "pun",
+      "topic": "paper",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The paper mill owner's speech was moving. It brought the house to reams."
+    },
+    {
+      "id": "p062",
+      "category": "pun",
+      "topic": "fence",
+      "decision": "keep",
+      "text": "The fence builder would not take sides. He had spent all morning installing both of them."
+    },
+    {
+      "id": "p063",
+      "category": "pun",
+      "topic": "sudoku",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The Sudoku champion had a difficult year. Too many things refused to add up."
+    },
+    {
+      "id": "p064",
+      "category": "pun",
+      "topic": "marathon",
+      "decision": "keep",
+      "text": "My marathon training has reached a turning point. Usually the end of the street."
+    },
+    {
+      "id": "p065",
+      "category": "pun",
+      "topic": "harp",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The harpist made one complaint. Naturally, everyone said she was going on about it."
+    },
+    {
+      "id": "p066",
+      "category": "pun",
+      "topic": "dough",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My bread dough has a better work-life balance than I do. It rests, then rises to the occasion."
+    },
+    {
+      "id": "p067",
+      "category": "pun",
+      "topic": "laundry",
+      "decision": "keep",
+      "text": "The laundrette opened a philosophy club. The first question was whether anything ever really comes out in the wash."
+    },
+    {
+      "id": "p068",
+      "category": "pun",
+      "topic": "railway",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The railway historian struggled to change subjects. He was very attached to his train of thought."
+    },
+    {
+      "id": "p069",
+      "category": "pun",
+      "topic": "compass",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The compass manufacturer lost direction. Even the shareholders were pointing fingers."
+    },
+    {
+      "id": "p070",
+      "category": "pun",
+      "topic": "mirror",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The mirror maker is difficult to surprise. He sees himself coming."
+    },
+    {
+      "id": "p071",
+      "category": "pun",
+      "topic": "curry",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The curry chef handles pressure well. He has been simmering for years."
+    },
+    {
+      "id": "p072",
+      "category": "pun",
+      "topic": "telescope",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The telescope shop has a long-term outlook. Its short-term numbers are difficult to focus on."
+    },
+    {
+      "id": "p073",
+      "category": "pun",
+      "topic": "sculpture",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The sculptor turned down overtime. He needed to draw the line somewhere, despite the change of medium."
+    },
+    {
+      "id": "p074",
+      "category": "pun",
+      "topic": "rowing",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The rowing club resolved its argument. Everyone agreed to pull in the same general direction."
+    },
+    {
+      "id": "p075",
+      "category": "pun",
+      "topic": "envelope",
+      "decision": "keep",
+      "text": "The envelope factory keeps its best ideas under wraps."
+    },
+    {
+      "id": "p076",
+      "category": "pun",
+      "topic": "chair",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "text": "I bought a chair. It was a sit-uation."
+    },
+    {
+      "id": "p077",
+      "category": "pun",
+      "topic": "fish-instrument",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "What instrument does a fish play? A bass guitar."
+    },
+    {
+      "id": "p078",
+      "category": "pun",
+      "topic": "dinosaur",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "What do you call a sleeping dinosaur? A dino-snore."
+    },
+    {
+      "id": "p079",
+      "category": "pun",
+      "topic": "bread",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "I used to be a baker, but I could not make enough dough."
+    },
+    {
+      "id": "p080",
+      "category": "pun",
+      "topic": "bread",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "A baker's business failed because he needed more dough."
+    },
+    {
+      "id": "p081",
+      "category": "pun",
+      "topic": "calendar",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "My calendar's days are numbered."
+    },
+    {
+      "id": "p082",
+      "category": "pun",
+      "topic": "calendar",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "The calendar thief got twelve months."
+    },
+    {
+      "id": "p083",
+      "category": "pun",
+      "topic": "meeting",
+      "decision": "cut",
+      "reason": "corporate",
+      "text": "Let's circle back to the punchline and align on laughter."
+    },
+    {
+      "id": "p084",
+      "category": "pun",
+      "topic": "synergy",
+      "decision": "cut",
+      "reason": "corporate",
+      "text": "This playlist really leverages the synergy of sound."
+    },
+    {
+      "id": "p085",
+      "category": "pun",
+      "topic": "music",
+      "decision": "cut",
+      "reason": "forced-wordplay",
+      "text": "That song was note-ably song-tastic."
+    },
+    {
+      "id": "p086",
+      "category": "pun",
+      "topic": "cow",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "What do musical cows say? Moo-sic."
+    },
+    {
+      "id": "p087",
+      "category": "pun",
+      "topic": "cat",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "My cat likes purr-cussion."
+    },
+    {
+      "id": "p088",
+      "category": "pun",
+      "topic": "electricity",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "I was shocked to discover my electrician was not qualified."
+    },
+    {
+      "id": "p089",
+      "category": "pun",
+      "topic": "electricity",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "The electrician told a shocking story."
+    },
+    {
+      "id": "p090",
+      "category": "pun",
+      "topic": "stairs",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "I do not trust stairs. They are always up to something."
+    },
+    {
+      "id": "p091",
+      "category": "pun",
+      "topic": "stairs",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "The staircase business is a step in the right direction."
+    },
+    {
+      "id": "p092",
+      "category": "pun",
+      "topic": "origami",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "My origami business folded."
+    },
+    {
+      "id": "p093",
+      "category": "pun",
+      "topic": "piano",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "text": "A piano walked into a bar and ordered some keys."
+    },
+    {
+      "id": "p094",
+      "category": "pun",
+      "topic": "piano",
+      "decision": "cut",
+      "reason": "forced-wordplay",
+      "text": "That piano piece was key-tacular."
+    },
+    {
+      "id": "p095",
+      "category": "pun",
+      "topic": "capitalization",
+      "decision": "cut",
+      "reason": "written-only",
+      "text": "I am a big fan of CAPITAL letters."
+    },
+    {
+      "id": "p096",
+      "category": "pun",
+      "topic": "homograph",
+      "decision": "cut",
+      "reason": "written-only",
+      "text": "The bass saw a bass near the bass."
+    },
+    {
+      "id": "p097",
+      "category": "pun",
+      "topic": "banana",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "Why did the banana go to the doctor? It was not peeling well."
+    },
+    {
+      "id": "p098",
+      "category": "pun",
+      "topic": "orange",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "Orange you glad I told a joke?"
+    },
+    {
+      "id": "p099",
+      "category": "pun",
+      "topic": "productivity",
+      "decision": "cut",
+      "reason": "corporate",
+      "text": "This track optimizes your productivity pipeline."
+    },
+    {
+      "id": "p100",
+      "category": "pun",
+      "topic": "coffee",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "I like my coffee like my jokes. Dark."
+    },
+    {
+      "id": "p101",
+      "category": "pun",
+      "topic": "coffee",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "The coffee worker was fired on grounds."
+    },
+    {
+      "id": "p102",
+      "category": "pun",
+      "topic": "sewing",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "My tailor's jokes leave me in stitches."
+    },
+    {
+      "id": "p103",
+      "category": "pun",
+      "topic": "sewing",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "The tailor had a sew-sew day."
+    },
+    {
+      "id": "p104",
+      "category": "pun",
+      "topic": "meteorology",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "I tried to catch fog. I mist."
+    },
+    {
+      "id": "p105",
+      "category": "pun",
+      "topic": "cloud",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "What is a cloud's favorite drink? Mountain dew."
+    },
+    {
+      "id": "p106",
+      "category": "pun",
+      "topic": "violin",
+      "decision": "cut",
+      "reason": "forced-wordplay",
+      "text": "That violin is very viol-interesting."
+    },
+    {
+      "id": "p107",
+      "category": "pun",
+      "topic": "bookbinding",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "A book fell on my head. I only have my shelf to blame."
+    },
+    {
+      "id": "p108",
+      "category": "pun",
+      "topic": "watch",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "text": "My watch is round because time goes around."
+    },
+    {
+      "id": "p109",
+      "category": "pun",
+      "topic": "pirate",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "What is a pirate's favorite letter? The sea."
+    },
+    {
+      "id": "p110",
+      "category": "pun",
+      "topic": "ghost",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "What is a ghost's favorite music? Soul."
+    },
+    {
+      "id": "p111",
+      "category": "pun",
+      "topic": "bicycle",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "My bicycle cannot stand up because it is two tired."
+    },
+    {
+      "id": "p112",
+      "category": "pun",
+      "topic": "cheese",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "That was a grate cheese joke."
+    },
+    {
+      "id": "p113",
+      "category": "pun",
+      "topic": "window",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "text": "Windows are clear. That is the joke."
+    },
+    {
+      "id": "p114",
+      "category": "pun",
+      "topic": "punctuation",
+      "decision": "cut",
+      "reason": "written-only",
+      "text": "A comma says, pause; a semicolon says, pause-ish."
+    },
+    {
+      "id": "p115",
+      "category": "pun",
+      "topic": "rockstar",
+      "decision": "cut",
+      "reason": "corporate",
+      "text": "Be the rockstar ninja of your own soundtrack."
+    },
+    {
+      "id": "p116",
+      "category": "pun",
+      "topic": "sailing",
+      "decision": "cut",
+      "reason": "forced-wordplay",
+      "text": "This boat is sail-icious."
+    },
+    {
+      "id": "p117",
+      "category": "pun",
+      "topic": "mushroom",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "A mushroom is a fun guy."
+    },
+    {
+      "id": "p118",
+      "category": "pun",
+      "topic": "mushroom",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "The mushroom was invited because he was a fungi."
+    },
+    {
+      "id": "p119",
+      "category": "pun",
+      "topic": "skeleton",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "Why did the skeleton not fight? He had no guts."
+    },
+    {
+      "id": "p120",
+      "category": "pun",
+      "topic": "roof",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "Roofing prices are through the roof."
+    },
+    {
+      "id": "p121",
+      "category": "pun",
+      "topic": "egg",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "That was an egg-cellent joke."
+    },
+    {
+      "id": "p122",
+      "category": "pun",
+      "topic": "garden",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "The gardener was outstanding in his field."
+    },
+    {
+      "id": "p123",
+      "category": "pun",
+      "topic": "teaspoon",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "text": "A teaspoon is like a spoon, but for tea."
+    },
+    {
+      "id": "p124",
+      "category": "pun",
+      "topic": "harp",
+      "decision": "cut",
+      "reason": "forced-wordplay",
+      "text": "The harpist had a harp-y day."
+    },
+    {
+      "id": "p125",
+      "category": "pun",
+      "topic": "engagement",
+      "decision": "cut",
+      "reason": "corporate",
+      "text": "Please rate this joke to improve listener engagement."
+    },
+    {
+      "id": "d001",
+      "category": "dad-joke",
+      "topic": "facial-hair",
+      "decision": "keep",
+      "text": "I used to dislike facial hair. Then it grew on me."
+    },
+    {
+      "id": "d002",
+      "category": "dad-joke",
+      "topic": "reverse-gear",
+      "decision": "keep",
+      "text": "I had trouble learning to drive in reverse. Then it all came back to me."
+    },
+    {
+      "id": "d003",
+      "category": "dad-joke",
+      "topic": "book-anti-gravity",
+      "decision": "keep",
+      "text": "This book about anti-gravity is impossible to put down."
+    },
+    {
+      "id": "d004",
+      "category": "dad-joke",
+      "topic": "boomerang",
+      "decision": "keep",
+      "text": "I used to throw boomerangs. I gave it up, but I have a feeling it will come back to me."
+    },
+    {
+      "id": "d005",
+      "category": "dad-joke",
+      "topic": "velcro",
+      "decision": "keep",
+      "text": "Velcro is a rip-off. You heard it here second."
+    },
+    {
+      "id": "d006",
+      "category": "dad-joke",
+      "topic": "mattress",
+      "decision": "keep",
+      "text": "The mattress salesman asked me to sleep on it. Finally, realistic customer expectations."
+    },
+    {
+      "id": "d007",
+      "category": "dad-joke",
+      "topic": "shovel",
+      "decision": "keep",
+      "text": "Whoever invented the shovel really broke new ground."
+    },
+    {
+      "id": "d008",
+      "category": "dad-joke",
+      "topic": "vacuum",
+      "decision": "keep",
+      "text": "My vacuum cleaner broke. For a while, it was just gathering dust."
+    },
+    {
+      "id": "d009",
+      "category": "dad-joke",
+      "topic": "restaurant-bill",
+      "decision": "keep",
+      "text": "I ordered a chicken and an egg from the same restaurant. I will settle this myself."
+    },
+    {
+      "id": "d010",
+      "category": "dad-joke",
+      "topic": "swordfish",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My father said swordfish are dangerous. Especially if you challenge one to a duel."
+    },
+    {
+      "id": "d011",
+      "category": "dad-joke",
+      "topic": "belt",
+      "decision": "keep",
+      "text": "I made a belt out of spare watches. It was a waist of time."
+    },
+    {
+      "id": "d012",
+      "category": "dad-joke",
+      "topic": "swimming",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "I can swim for miles. Unfortunately, the car is parked on this side of the lake."
+    },
+    {
+      "id": "d013",
+      "category": "dad-joke",
+      "topic": "parking",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My parallel parking is excellent. The car and the kerb are simply not on speaking terms."
+    },
+    {
+      "id": "d014",
+      "category": "dad-joke",
+      "topic": "knitting",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "I tried knitting a scarf without a pattern. It was a long yarn with no clear ending."
+    },
+    {
+      "id": "d015",
+      "category": "dad-joke",
+      "topic": "sprinter",
+      "decision": "keep",
+      "text": "Why do sprinters race? Because standing around competitively is already called golf."
+    },
+    {
+      "id": "d016",
+      "category": "dad-joke",
+      "topic": "cider",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The apple farmer launched a podcast. He had strong opinions on pressing matters."
+    },
+    {
+      "id": "d017",
+      "category": "dad-joke",
+      "topic": "hiking",
+      "decision": "keep",
+      "text": "My hiking club has a strict dress code. You must be appropriately lost."
+    },
+    {
+      "id": "d018",
+      "category": "dad-joke",
+      "topic": "corkscrew",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My corkscrew and I have an agreement. It handles the twists; I handle the consequences."
+    },
+    {
+      "id": "d019",
+      "category": "dad-joke",
+      "topic": "fridge",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My fridge has started making strange noises. I think it wants a bigger role in the kitchen."
+    },
+    {
+      "id": "d020",
+      "category": "dad-joke",
+      "topic": "dishwasher",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "I bought a quiet dishwasher. Now I can hear the other appliances gossiping."
+    },
+    {
+      "id": "d021",
+      "category": "dad-joke",
+      "topic": "ladder",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The ladder safety manual is surprisingly uplifting until the last step."
+    },
+    {
+      "id": "d022",
+      "category": "dad-joke",
+      "topic": "chess",
+      "decision": "keep",
+      "text": "I tried speed chess. Mostly I lost more efficiently."
+    },
+    {
+      "id": "d023",
+      "category": "dad-joke",
+      "topic": "poker",
+      "decision": "keep",
+      "text": "My poker face is excellent. Unfortunately, it is the face of someone who does not understand poker."
+    },
+    {
+      "id": "d024",
+      "category": "dad-joke",
+      "topic": "auction",
+      "decision": "keep",
+      "text": "I went to an auction and accidentally scratched my nose. We own a grandfather clock now."
+    },
+    {
+      "id": "d025",
+      "category": "dad-joke",
+      "topic": "birdwatching",
+      "decision": "keep",
+      "text": "Birdwatching would be easier if the birds would read the schedule."
+    },
+    {
+      "id": "d026",
+      "category": "dad-joke",
+      "topic": "grill",
+      "decision": "keep",
+      "text": "My barbecue has two settings. Not ready, and we should have ordered pizza."
+    },
+    {
+      "id": "d027",
+      "category": "dad-joke",
+      "topic": "thermostat",
+      "decision": "keep",
+      "text": "The thermostat and I are in a long-term negotiation. Neither side recognizes the other's figures."
+    },
+    {
+      "id": "d028",
+      "category": "dad-joke",
+      "topic": "bubble-wrap",
+      "decision": "keep",
+      "text": "I bought stress-relief bubble wrap online. The packaging arrived empty. Bold approach."
+    },
+    {
+      "id": "d029",
+      "category": "dad-joke",
+      "topic": "binoculars",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The binocular salesman said they would bring us closer. We agreed to keep things professional."
+    },
+    {
+      "id": "d030",
+      "category": "dad-joke",
+      "topic": "ferry",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The ferry captain has a balanced career. Every day he goes over things, then comes back to them."
+    },
+    {
+      "id": "d031",
+      "category": "dad-joke",
+      "topic": "breadmaker",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My breadmaker has a delay timer. Finally, an appliance that understands my process."
+    },
+    {
+      "id": "d032",
+      "category": "dad-joke",
+      "topic": "pencil",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "A pencil with no point is not useless. It is just between projects."
+    },
+    {
+      "id": "d033",
+      "category": "dad-joke",
+      "topic": "barometer",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "I inherited a barometer. It has been under pressure ever since."
+    },
+    {
+      "id": "d034",
+      "category": "dad-joke",
+      "topic": "canal",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The canal boat holiday was relaxing. Every problem had a lock on it and instructions nearby."
+    },
+    {
+      "id": "d035",
+      "category": "dad-joke",
+      "topic": "cruise",
+      "decision": "keep",
+      "text": "My cruise ship had a library. It was nice to have somewhere quiet to think about the buffet."
+    },
+    {
+      "id": "d036",
+      "category": "dad-joke",
+      "topic": "crossword",
+      "decision": "keep",
+      "text": "I asked for help with a crossword. My father said, try using nicer words."
+    },
+    {
+      "id": "d037",
+      "category": "dad-joke",
+      "topic": "umbrella",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My umbrella turns inside out in strong wind. Apparently it is open to new experiences."
+    },
+    {
+      "id": "d038",
+      "category": "dad-joke",
+      "topic": "torch",
+      "decision": "keep",
+      "text": "I bought a torch with a lifetime guarantee. I hope they are not basing that on the batteries."
+    },
+    {
+      "id": "d039",
+      "category": "dad-joke",
+      "topic": "yoga",
+      "decision": "keep",
+      "text": "I tried yoga for flexibility. I am now flexible about how much yoga I do."
+    },
+    {
+      "id": "d040",
+      "category": "dad-joke",
+      "topic": "baking-scale",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My kitchen scales have excellent boundaries. They refuse to discuss feelings."
+    },
+    {
+      "id": "d041",
+      "category": "dad-joke",
+      "topic": "flat-pack",
+      "decision": "keep",
+      "text": "The flat-pack furniture said no tools required. That was the first thing we disagreed about."
+    },
+    {
+      "id": "d042",
+      "category": "dad-joke",
+      "topic": "wallpaper",
+      "decision": "keep",
+      "text": "We chose easy-to-remove wallpaper. It immediately made its own plans."
+    },
+    {
+      "id": "d043",
+      "category": "dad-joke",
+      "topic": "sourdough-name",
+      "decision": "keep",
+      "text": "My sourdough starter has a name. That makes it harder to explain why it is in the bin."
+    },
+    {
+      "id": "d044",
+      "category": "dad-joke",
+      "topic": "guitar-tuning",
+      "decision": "keep",
+      "text": "I bought a guitar that never needs tuning. Apparently it is a picture of a guitar."
+    },
+    {
+      "id": "d045",
+      "category": "dad-joke",
+      "topic": "drumkit",
+      "decision": "keep",
+      "text": "My neighbour plays the drums. I have also taken up the drums, in the sense that I now know all his songs."
+    },
+    {
+      "id": "d046",
+      "category": "dad-joke",
+      "topic": "running-shoes",
+      "decision": "keep",
+      "text": "My running shoes have excellent support. They have stood by my decision not to run."
+    },
+    {
+      "id": "d047",
+      "category": "dad-joke",
+      "topic": "fishmonger",
+      "decision": "keep",
+      "text": "I asked the fishmonger what was fresh. He said, the paint on the sign. We left it there."
+    },
+    {
+      "id": "d048",
+      "category": "dad-joke",
+      "topic": "manual",
+      "decision": "keep",
+      "text": "I read the instructions before assembling the chair. It was nice to meet the chair's version of events."
+    },
+    {
+      "id": "d049",
+      "category": "dad-joke",
+      "topic": "compost",
+      "decision": "keep",
+      "text": "My compost heap is thriving. It is reassuring to see something improve through neglect."
+    },
+    {
+      "id": "d050",
+      "category": "dad-joke",
+      "topic": "paint-sample",
+      "decision": "keep",
+      "text": "We tested six shades of white. The wall now looks like it is waiting for six different landlords."
+    },
+    {
+      "id": "d051",
+      "category": "dad-joke",
+      "topic": "door-hinge",
+      "decision": "keep",
+      "text": "The door hinge stopped squeaking after I oiled it. I miss the warning."
+    },
+    {
+      "id": "d052",
+      "category": "dad-joke",
+      "topic": "suit",
+      "decision": "keep",
+      "text": "My old suit still fits. There are just fewer situations in which breathing is an option."
+    },
+    {
+      "id": "d053",
+      "category": "dad-joke",
+      "topic": "tent",
+      "decision": "keep",
+      "text": "The tent said it sleeps four. It did not say they would all be friends afterwards."
+    },
+    {
+      "id": "d054",
+      "category": "dad-joke",
+      "topic": "pancake",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The first pancake is not a failure. It is the chef's private briefing."
+    },
+    {
+      "id": "d055",
+      "category": "dad-joke",
+      "topic": "reusable-bag",
+      "decision": "keep",
+      "text": "I own enough reusable bags to open a shop that sells reusable bags."
+    },
+    {
+      "id": "d056",
+      "category": "dad-joke",
+      "topic": "library-return",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The librarian said my books were overdue. I said, so am I, but nobody charges me by the day."
+    },
+    {
+      "id": "d057",
+      "category": "dad-joke",
+      "topic": "slow-cooker",
+      "decision": "keep",
+      "text": "The slow cooker is the most honest appliance. It tells you up front that nothing is happening soon."
+    },
+    {
+      "id": "d058",
+      "category": "dad-joke",
+      "topic": "gardening-gloves",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "Gardening gloves are very effective at keeping dirt off the parts of my hands that were already clean."
+    },
+    {
+      "id": "d059",
+      "category": "dad-joke",
+      "topic": "gravel",
+      "decision": "keep",
+      "text": "I bought decorative gravel. It is ordinary gravel that knows what it is worth."
+    },
+    {
+      "id": "d060",
+      "category": "dad-joke",
+      "topic": "wall-stud",
+      "decision": "keep",
+      "text": "My stud finder beeped when I pointed it at myself. Finally, a device with impeccable judgment."
+    },
+    {
+      "id": "d061",
+      "category": "dad-joke",
+      "topic": "bottle-opener",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The bottle opener has been in the family for years. It is our most reliably useful heirloom."
+    },
+    {
+      "id": "d062",
+      "category": "dad-joke",
+      "topic": "sanding",
+      "decision": "keep",
+      "text": "I thought sanding would be a relaxing hobby. It has taken the edge off everything except me."
+    },
+    {
+      "id": "d063",
+      "category": "dad-joke",
+      "topic": "toast",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The toaster asked for two minutes. I admired its optimism."
+    },
+    {
+      "id": "d064",
+      "category": "dad-joke",
+      "topic": "remote",
+      "decision": "keep",
+      "text": "We lost the television remote. For one peaceful evening, the television was an ornament."
+    },
+    {
+      "id": "d065",
+      "category": "dad-joke",
+      "topic": "water-bottle",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My new water bottle tells me when to drink. I have acquired a very small, very wet manager."
+    },
+    {
+      "id": "d066",
+      "category": "dad-joke",
+      "topic": "car-wash",
+      "decision": "keep",
+      "text": "The car wash offered a premium finish. I settled for being able to identify the colour again."
+    },
+    {
+      "id": "d067",
+      "category": "dad-joke",
+      "topic": "attic",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "I cleaned the attic and found everything I was certain I would need someday. Apparently someday has not called."
+    },
+    {
+      "id": "d068",
+      "category": "dad-joke",
+      "topic": "spare-screw",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "Every flat-pack project leaves one spare screw. I think that is how the furniture keeps you humble."
+    },
+    {
+      "id": "d069",
+      "category": "dad-joke",
+      "topic": "meal-plan",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "I planned all our meals for the week. Then Wednesday made a counteroffer."
+    },
+    {
+      "id": "d070",
+      "category": "dad-joke",
+      "topic": "safety-goggles",
+      "decision": "keep",
+      "text": "I wear safety goggles for home repairs. It is important to see the mistakes clearly."
+    },
+    {
+      "id": "d071",
+      "category": "dad-joke",
+      "topic": "roadside-assistance",
+      "decision": "keep",
+      "text": "My car and I enjoy long journeys. The recovery driver is becoming part of the family."
+    },
+    {
+      "id": "d072",
+      "category": "dad-joke",
+      "topic": "wine-label",
+      "decision": "keep",
+      "text": "The wine label mentions oak, leather, and smoke. I appear to have bought a very expensive shed."
+    },
+    {
+      "id": "d073",
+      "category": "dad-joke",
+      "topic": "thermos",
+      "decision": "keep",
+      "text": "A thermos keeps hot things hot and cold things cold. I admire an object that can mind its own business in two directions."
+    },
+    {
+      "id": "d074",
+      "category": "dad-joke",
+      "topic": "coat-hook",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "I put up a new coat hook. The wall accepted the proposal but has yet to provide a reference."
+    },
+    {
+      "id": "d075",
+      "category": "dad-joke",
+      "topic": "sprinkler",
+      "decision": "keep",
+      "text": "The garden sprinkler has a better sense of timing than I do. It always finds me with a clean shirt."
+    },
+    {
+      "id": "d076",
+      "category": "dad-joke",
+      "topic": "hedge",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "I trimmed the hedge into a square. The hedge has submitted several rounded amendments."
+    },
+    {
+      "id": "d077",
+      "category": "dad-joke",
+      "topic": "key-bowl",
+      "decision": "keep",
+      "text": "We bought a bowl specifically for keys. It is an excellent place to start looking before looking everywhere else."
+    },
+    {
+      "id": "d078",
+      "category": "dad-joke",
+      "topic": "recipe",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The recipe said season to taste. Finally, a line in the instructions where I could not be marked wrong."
+    },
+    {
+      "id": "d079",
+      "category": "dad-joke",
+      "topic": "newspaper",
+      "decision": "keep",
+      "text": "My father still reads the newspaper at breakfast. He likes his bad news with a reliable folding mechanism."
+    },
+    {
+      "id": "d080",
+      "category": "dad-joke",
+      "topic": "spirit-level",
+      "decision": "keep",
+      "text": "My spirit level says everything is fine. We are clearly measuring different things."
+    },
+    {
+      "id": "d081",
+      "category": "dad-joke",
+      "topic": "facial-hair",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "I hated beards until I grew attached to mine."
+    },
+    {
+      "id": "d082",
+      "category": "dad-joke",
+      "topic": "dad-joke",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "When does a joke become a dad joke? When it becomes apparent."
+    },
+    {
+      "id": "d083",
+      "category": "dad-joke",
+      "topic": "fish-wall",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "What did the fish say when it hit a wall? Dam."
+    },
+    {
+      "id": "d084",
+      "category": "dad-joke",
+      "topic": "cookie",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "Why did the cookie see a doctor? It felt crummy."
+    },
+    {
+      "id": "d085",
+      "category": "dad-joke",
+      "topic": "nose",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "A nose cannot be twelve inches long, or it would be a foot."
+    },
+    {
+      "id": "d086",
+      "category": "dad-joke",
+      "topic": "gummy-bear",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "What do you call a bear with no teeth? A gummy bear."
+    },
+    {
+      "id": "d087",
+      "category": "dad-joke",
+      "topic": "vacuum",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "My vacuum cleaner really sucks. Except it does not."
+    },
+    {
+      "id": "d088",
+      "category": "dad-joke",
+      "topic": "reverse-gear",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "I forgot how to reverse a car, but it came back to me."
+    },
+    {
+      "id": "d089",
+      "category": "dad-joke",
+      "topic": "belt",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "I made a belt out of watches. It was a waste of time."
+    },
+    {
+      "id": "d090",
+      "category": "dad-joke",
+      "topic": "leadership",
+      "decision": "cut",
+      "reason": "corporate",
+      "text": "The best dads demonstrate thought leadership at the grill."
+    },
+    {
+      "id": "d091",
+      "category": "dad-joke",
+      "topic": "family-meeting",
+      "decision": "cut",
+      "reason": "corporate",
+      "text": "Let's action the laughter points from this family meeting."
+    },
+    {
+      "id": "d092",
+      "category": "dad-joke",
+      "topic": "snowman",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "What do snowmen eat for breakfast? Frosted flakes."
+    },
+    {
+      "id": "d093",
+      "category": "dad-joke",
+      "topic": "penguin",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "What does a penguin wear to a wedding? A tuxedo."
+    },
+    {
+      "id": "d094",
+      "category": "dad-joke",
+      "topic": "grill",
+      "decision": "cut",
+      "reason": "forced-wordplay",
+      "text": "This grill is barbecue-tiful."
+    },
+    {
+      "id": "d095",
+      "category": "dad-joke",
+      "topic": "construction",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "I have a joke about construction, but I am still working on it."
+    },
+    {
+      "id": "d096",
+      "category": "dad-joke",
+      "topic": "chemistry",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "I told a chemistry joke. There was no reaction."
+    },
+    {
+      "id": "d097",
+      "category": "dad-joke",
+      "topic": "sodium",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "Do you want to hear a sodium joke? Na."
+    },
+    {
+      "id": "d098",
+      "category": "dad-joke",
+      "topic": "periodic-table",
+      "decision": "cut",
+      "reason": "written-only",
+      "text": "My favourite element is the element of surprise, symbol Ha."
+    },
+    {
+      "id": "d099",
+      "category": "dad-joke",
+      "topic": "book-anti-gravity",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "I cannot put down this anti-gravity book."
+    },
+    {
+      "id": "d100",
+      "category": "dad-joke",
+      "topic": "boomerang",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "The boomerang business keeps coming back."
+    },
+    {
+      "id": "d101",
+      "category": "dad-joke",
+      "topic": "restaurant-bill",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "The duck asked the waiter to put it on his bill."
+    },
+    {
+      "id": "d102",
+      "category": "dad-joke",
+      "topic": "seagull",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "Seagulls live by the sea because bagels live by the bay."
+    },
+    {
+      "id": "d103",
+      "category": "dad-joke",
+      "topic": "invisible-man",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "The invisible man turned down a job because he could not see himself doing it."
+    },
+    {
+      "id": "d104",
+      "category": "dad-joke",
+      "topic": "alphabet",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "Why is the letter A like a flower? A bee comes after it."
+    },
+    {
+      "id": "d105",
+      "category": "dad-joke",
+      "topic": "alphabet",
+      "decision": "cut",
+      "reason": "written-only",
+      "text": "There are twenty-five letters in the alphabet. I do not know why."
+    },
+    {
+      "id": "d106",
+      "category": "dad-joke",
+      "topic": "playlist",
+      "decision": "cut",
+      "reason": "corporate",
+      "text": "This dad joke has excellent cross-platform scalability."
+    },
+    {
+      "id": "d107",
+      "category": "dad-joke",
+      "topic": "joke-timing",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "The secret to comedy is timing. Timing. Timing."
+    },
+    {
+      "id": "d108",
+      "category": "dad-joke",
+      "topic": "screwdriver",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "text": "A screwdriver walks into a drawer. That is where it lives."
+    },
+    {
+      "id": "d109",
+      "category": "dad-joke",
+      "topic": "knitting",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "My scarf is a long yarn."
+    },
+    {
+      "id": "d110",
+      "category": "dad-joke",
+      "topic": "grill",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "The barbecue is either raw or burnt. There is no middle management."
+    },
+    {
+      "id": "d111",
+      "category": "dad-joke",
+      "topic": "ladder",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "text": "I bought a ladder because I am short."
+    },
+    {
+      "id": "d112",
+      "category": "dad-joke",
+      "topic": "chess",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "Speed chess is losing faster."
+    },
+    {
+      "id": "d113",
+      "category": "dad-joke",
+      "topic": "poker",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "My poker face shows that I do not know the rules."
+    },
+    {
+      "id": "d114",
+      "category": "dad-joke",
+      "topic": "zebra",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "What is black and white and red all over? A sunburnt zebra."
+    },
+    {
+      "id": "d115",
+      "category": "dad-joke",
+      "topic": "scarecrow",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "The scarecrow won an award for being outstanding in his field."
+    },
+    {
+      "id": "d116",
+      "category": "dad-joke",
+      "topic": "tent",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "A two-person tent sleeps one person comfortably and two people theoretically."
+    },
+    {
+      "id": "d117",
+      "category": "dad-joke",
+      "topic": "toast",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "The toaster is an optimist about breakfast."
+    },
+    {
+      "id": "d118",
+      "category": "dad-joke",
+      "topic": "attic",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "text": "My attic is upstairs. So is my old stuff."
+    },
+    {
+      "id": "d119",
+      "category": "dad-joke",
+      "topic": "manual",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "Instructions are the manufacturer's opinion."
+    },
+    {
+      "id": "d120",
+      "category": "dad-joke",
+      "topic": "onboarding",
+      "decision": "cut",
+      "reason": "corporate",
+      "text": "Welcome to the dad-joke onboarding experience."
+    },
+    {
+      "id": "d121",
+      "category": "dad-joke",
+      "topic": "butterfly",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "What do you call a fly without wings? A walk."
+    },
+    {
+      "id": "d122",
+      "category": "dad-joke",
+      "topic": "cow-sleep",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "Where do cows sleep? In the moo-tel."
+    },
+    {
+      "id": "d123",
+      "category": "dad-joke",
+      "topic": "skeleton-closet",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "I keep a skeleton in my closet. It is very well dressed."
+    },
+    {
+      "id": "d124",
+      "category": "dad-joke",
+      "topic": "pancake",
+      "decision": "cut",
+      "reason": "forced-wordplay",
+      "text": "That pancake was flip-tastic and syrup-erb."
+    },
+    {
+      "id": "d125",
+      "category": "dad-joke",
+      "topic": "umbrella",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "text": "My umbrella is good at rain but bad at sunshine."
+    },
+    {
+      "id": "b001",
+      "category": "bad-joke",
+      "topic": "self-assembly",
+      "decision": "keep",
+      "text": "The box said some assembly required. It was understating both words."
+    },
+    {
+      "id": "b002",
+      "category": "bad-joke",
+      "topic": "houseplant",
+      "decision": "keep",
+      "text": "My houseplant and I are taking some time apart. It is going to live with someone who remembers water."
+    },
+    {
+      "id": "b003",
+      "category": "bad-joke",
+      "topic": "sleep-app",
+      "decision": "keep",
+      "text": "The sleep app wants me to subscribe. Apparently even unconsciousness has a premium tier."
+    },
+    {
+      "id": "b004",
+      "category": "bad-joke",
+      "topic": "password",
+      "decision": "keep",
+      "text": "I chose a very strong password. It has successfully kept everyone out, including me."
+    },
+    {
+      "id": "b005",
+      "category": "bad-joke",
+      "topic": "charging-cable",
+      "decision": "keep",
+      "text": "Every charging cable is either too short or a permanent feature of the floor."
+    },
+    {
+      "id": "b006",
+      "category": "bad-joke",
+      "topic": "leftovers",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "Leftovers are proof that past me occasionally cares about future me."
+    },
+    {
+      "id": "b007",
+      "category": "bad-joke",
+      "topic": "optimism",
+      "decision": "keep",
+      "text": "I bought a five-year diary. I like the confidence of the publishing industry."
+    },
+    {
+      "id": "b008",
+      "category": "bad-joke",
+      "topic": "leaving-party",
+      "decision": "keep",
+      "text": "My favourite part of a party is finding someone else who also wants to leave."
+    },
+    {
+      "id": "b009",
+      "category": "bad-joke",
+      "topic": "shopping-list",
+      "decision": "keep",
+      "text": "A shopping list is a short story about a person with more discipline than the author."
+    },
+    {
+      "id": "b010",
+      "category": "bad-joke",
+      "topic": "fridge-door",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "Standing in front of the fridge is the most exercise a decision gets in this house."
+    },
+    {
+      "id": "b011",
+      "category": "bad-joke",
+      "topic": "washing-machine",
+      "decision": "keep",
+      "text": "The washing machine has one minute left. It is working in geological time."
+    },
+    {
+      "id": "b012",
+      "category": "bad-joke",
+      "topic": "spare-room",
+      "decision": "keep",
+      "text": "The spare room is not a storage room. It is a museum of postponed decisions."
+    },
+    {
+      "id": "b013",
+      "category": "bad-joke",
+      "topic": "exercise-bike",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My exercise bike has become a clothes rack. It is still supporting a healthy lifestyle, just a very specific part of it."
+    },
+    {
+      "id": "b014",
+      "category": "bad-joke",
+      "topic": "fitted-sheet",
+      "decision": "keep",
+      "text": "Folding a fitted sheet is less a household task and more a private negotiation with geometry."
+    },
+    {
+      "id": "b015",
+      "category": "bad-joke",
+      "topic": "quiet-carriage",
+      "decision": "keep",
+      "text": "The quiet carriage is full of people quietly furious about the quiet carriage."
+    },
+    {
+      "id": "b016",
+      "category": "bad-joke",
+      "topic": "train-platform",
+      "decision": "keep",
+      "text": "The train is delayed for operational reasons. I had assumed the problem was decorative."
+    },
+    {
+      "id": "b017",
+      "category": "bad-joke",
+      "topic": "hotel-pillow",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "Hotel pillows are either made of clouds or the paperwork required to obtain clouds."
+    },
+    {
+      "id": "b018",
+      "category": "bad-joke",
+      "topic": "airport",
+      "decision": "keep",
+      "text": "The airport says arrive early. Then it tests how early you can regret that decision."
+    },
+    {
+      "id": "b019",
+      "category": "bad-joke",
+      "topic": "holiday-packing",
+      "decision": "keep",
+      "text": "I pack enough books for a holiday in which I become a different person."
+    },
+    {
+      "id": "b020",
+      "category": "bad-joke",
+      "topic": "instruction-video",
+      "decision": "keep",
+      "text": "The instructional video says this takes five minutes. Apparently they are not counting the previous ten years."
+    },
+    {
+      "id": "b021",
+      "category": "bad-joke",
+      "topic": "subscription",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "I cancelled a subscription today. I expect a small statue outside the town hall."
+    },
+    {
+      "id": "b022",
+      "category": "bad-joke",
+      "topic": "phone-battery",
+      "decision": "keep",
+      "text": "My phone battery lasts all day, provided the day is mostly theoretical."
+    },
+    {
+      "id": "b023",
+      "category": "bad-joke",
+      "topic": "map-voice",
+      "decision": "keep",
+      "text": "The navigation voice says recalculating with remarkable restraint."
+    },
+    {
+      "id": "b024",
+      "category": "bad-joke",
+      "topic": "parcel",
+      "decision": "keep",
+      "text": "Your parcel is out for delivery. It has a more active social life than I do."
+    },
+    {
+      "id": "b025",
+      "category": "bad-joke",
+      "topic": "doorstep",
+      "decision": "keep",
+      "text": "The delivery photo proves my parcel has been to a door. An excellent start."
+    },
+    {
+      "id": "b026",
+      "category": "bad-joke",
+      "topic": "second-monitor",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "A second monitor lets you ignore twice as much information at once."
+    },
+    {
+      "id": "b027",
+      "category": "bad-joke",
+      "topic": "browser-tabs",
+      "decision": "keep",
+      "text": "I keep all these browser tabs open because one of us has to remember why they are there."
+    },
+    {
+      "id": "b028",
+      "category": "bad-joke",
+      "topic": "cookbook",
+      "decision": "keep",
+      "text": "My cookbook has beautiful photographs of things I will make a simplified version of."
+    },
+    {
+      "id": "b029",
+      "category": "bad-joke",
+      "topic": "freezer",
+      "decision": "keep",
+      "text": "The freezer is where good intentions go to become unidentifiable."
+    },
+    {
+      "id": "b030",
+      "category": "bad-joke",
+      "topic": "tupperware",
+      "decision": "keep",
+      "text": "Finding a matching container and lid is the domestic equivalent of a celestial alignment."
+    },
+    {
+      "id": "b031",
+      "category": "bad-joke",
+      "topic": "kitchen-drawer",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "Every kitchen has a drawer devoted to objects that might be important."
+    },
+    {
+      "id": "b032",
+      "category": "bad-joke",
+      "topic": "takeaway-menu",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The takeaway menu is our most thoroughly researched household document."
+    },
+    {
+      "id": "b033",
+      "category": "bad-joke",
+      "topic": "doorbell-camera",
+      "decision": "keep",
+      "text": "The doorbell camera has taught me that I approach my own house like a suspicious person."
+    },
+    {
+      "id": "b034",
+      "category": "bad-joke",
+      "topic": "smart-speaker",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "My smart speaker misheard me and played exactly the thing I would never ask for. Confidence is everything."
+    },
+    {
+      "id": "b035",
+      "category": "bad-joke",
+      "topic": "printer",
+      "decision": "keep",
+      "text": "The printer has decided there is no paper. We are standing on opposite sides of a philosophical disagreement."
+    },
+    {
+      "id": "b036",
+      "category": "bad-joke",
+      "topic": "printer-ink",
+      "decision": "keep",
+      "text": "Printer ink is priced as if each cartridge contains the final words of a dying emperor."
+    },
+    {
+      "id": "b037",
+      "category": "bad-joke",
+      "topic": "air-fryer",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The air fryer changed my life. Mostly by making me mention the air fryer."
+    },
+    {
+      "id": "b038",
+      "category": "bad-joke",
+      "topic": "avocado",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The avocado has a ripe window of about eleven minutes, usually while I am asleep."
+    },
+    {
+      "id": "b039",
+      "category": "bad-joke",
+      "topic": "banana-ripeness",
+      "decision": "keep",
+      "text": "Buying bananas is placing a small, perishable bet on your future self."
+    },
+    {
+      "id": "b040",
+      "category": "bad-joke",
+      "topic": "recipe-prep",
+      "decision": "keep",
+      "text": "The recipe's preparation time assumes someone has already prepared everything."
+    },
+    {
+      "id": "b041",
+      "category": "bad-joke",
+      "topic": "grocery-checkout",
+      "decision": "keep",
+      "text": "The self-checkout machine has been disappointed in me since we met."
+    },
+    {
+      "id": "b042",
+      "category": "bad-joke",
+      "topic": "shopping-trolley",
+      "decision": "keep",
+      "text": "I always pick the trolley with one wheel pursuing an independent foreign policy."
+    },
+    {
+      "id": "b043",
+      "category": "bad-joke",
+      "topic": "sale",
+      "decision": "keep",
+      "text": "It was half price. I saved so much money that I had to buy a shelf for it."
+    },
+    {
+      "id": "b044",
+      "category": "bad-joke",
+      "topic": "free-shipping",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "Free shipping is an elaborate way of persuading me to buy another pair of socks."
+    },
+    {
+      "id": "b045",
+      "category": "bad-joke",
+      "topic": "returns",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The return policy is very generous until you try to return something."
+    },
+    {
+      "id": "b046",
+      "category": "bad-joke",
+      "topic": "warranty-card",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "I keep warranty cards for appliances that have been retired longer than most people."
+    },
+    {
+      "id": "b047",
+      "category": "bad-joke",
+      "topic": "reading-glasses",
+      "decision": "keep",
+      "text": "I put my reading glasses somewhere safe. They are enjoying complete security."
+    },
+    {
+      "id": "b048",
+      "category": "bad-joke",
+      "topic": "fitness-watch",
+      "decision": "keep",
+      "text": "My watch congratulated me for standing up. It has correctly identified my current level."
+    },
+    {
+      "id": "b049",
+      "category": "bad-joke",
+      "topic": "walking-group",
+      "decision": "keep",
+      "text": "I joined a walking group. It turns out you can be late to something that is already moving away from you."
+    },
+    {
+      "id": "b050",
+      "category": "bad-joke",
+      "topic": "weather-app",
+      "decision": "keep",
+      "text": "My weather app and the window are presenting competing forecasts."
+    },
+    {
+      "id": "b051",
+      "category": "bad-joke",
+      "topic": "weather-clothes",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "I dressed for the weather forecast. The weather took that personally."
+    },
+    {
+      "id": "b052",
+      "category": "bad-joke",
+      "topic": "dry-cleaning",
+      "decision": "keep",
+      "text": "Dry cleaning is paying someone to tell your clothes that water is beneath them."
+    },
+    {
+      "id": "b053",
+      "category": "bad-joke",
+      "topic": "shoe-shop",
+      "decision": "keep",
+      "text": "The shoe shop asked whether I wanted to try the other foot. I thought I had been fairly clear about needing both."
+    },
+    {
+      "id": "b054",
+      "category": "bad-joke",
+      "topic": "suitcase-wheel",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "One suitcase wheel has stopped cooperating. I respect a colleague who sets boundaries."
+    },
+    {
+      "id": "b055",
+      "category": "bad-joke",
+      "topic": "hotel-curtains",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "Blackout curtains make any hotel room feel like a very well-appointed underground bunker."
+    },
+    {
+      "id": "b056",
+      "category": "bad-joke",
+      "topic": "coffee-temperature",
+      "decision": "keep",
+      "text": "Coffee has two temperatures. Too hot, and you should have drunk it earlier."
+    },
+    {
+      "id": "b057",
+      "category": "bad-joke",
+      "topic": "restaurant-menu",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The menu said market price. I prefer dinner with fewer live financial instruments."
+    },
+    {
+      "id": "b058",
+      "category": "bad-joke",
+      "topic": "tasting-menu",
+      "decision": "keep",
+      "text": "A tasting menu is dinner that expects you to take notes."
+    },
+    {
+      "id": "b059",
+      "category": "bad-joke",
+      "topic": "portion-size",
+      "decision": "keep",
+      "text": "The restaurant called it a small plate. At last, a claim I could verify immediately."
+    },
+    {
+      "id": "b060",
+      "category": "bad-joke",
+      "topic": "wine-tasting",
+      "decision": "keep",
+      "text": "At wine tastings, I mostly detect grapes and the need to sound more specific."
+    },
+    {
+      "id": "b061",
+      "category": "bad-joke",
+      "topic": "museum-shop",
+      "decision": "keep",
+      "text": "I went to the museum for culture and left with a very tasteful tea towel."
+    },
+    {
+      "id": "b062",
+      "category": "bad-joke",
+      "topic": "guidebook",
+      "decision": "keep",
+      "text": "The guidebook says this town is a hidden gem. The coach park suggests the secret is out."
+    },
+    {
+      "id": "b063",
+      "category": "bad-joke",
+      "topic": "scenic-route",
+      "decision": "keep",
+      "text": "Taking the scenic route is how I describe missing a turning with confidence."
+    },
+    {
+      "id": "b064",
+      "category": "bad-joke",
+      "topic": "train-seat",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "The reserved seat sign says this seat is available. For how long is apparently part of the adventure."
+    },
+    {
+      "id": "b065",
+      "category": "bad-joke",
+      "topic": "bus-timetable",
+      "decision": "keep",
+      "text": "The bus timetable is an ambitious work of local fiction."
+    },
+    {
+      "id": "b066",
+      "category": "bad-joke",
+      "topic": "bicycle-lock",
+      "decision": "keep",
+      "text": "My bicycle lock is heavier than the bicycle. Security has become the main vehicle."
+    },
+    {
+      "id": "b067",
+      "category": "bad-joke",
+      "topic": "lost-property",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "Lost property is a room full of other people's absolutely impossible mornings."
+    },
+    {
+      "id": "b068",
+      "category": "bad-joke",
+      "topic": "spare-key",
+      "decision": "keep",
+      "text": "A spare key is very reassuring until you remember where you put it."
+    },
+    {
+      "id": "b069",
+      "category": "bad-joke",
+      "topic": "bathroom-tile",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "We chose timeless bathroom tiles. Apparently that means tiles we will be looking at while making payments forever."
+    },
+    {
+      "id": "b070",
+      "category": "bad-joke",
+      "topic": "lightbulb",
+      "decision": "keep",
+      "text": "The long-life lightbulb has retired before I have."
+    },
+    {
+      "id": "b071",
+      "category": "bad-joke",
+      "topic": "assembly-leftovers",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "text": "After assembling the bookcase, I had three pieces left over. I am choosing to call them optional confidence tests."
+    },
+    {
+      "id": "b072",
+      "category": "bad-joke",
+      "topic": "diy-forecast",
+      "decision": "keep",
+      "text": "Every home repair begins with the words this should be straightforward."
+    },
+    {
+      "id": "b073",
+      "category": "bad-joke",
+      "topic": "paint-drying",
+      "decision": "keep",
+      "text": "Watching paint dry is underrated. At least you can tell when the project is finished."
+    },
+    {
+      "id": "b074",
+      "category": "bad-joke",
+      "topic": "garden-centre",
+      "decision": "keep",
+      "text": "The garden centre sells hope in very small pots."
+    },
+    {
+      "id": "b075",
+      "category": "bad-joke",
+      "topic": "bird-feeder",
+      "decision": "keep",
+      "text": "I bought a bird feeder. The squirrels appreciate my broad interpretation of bird."
+    },
+    {
+      "id": "b076",
+      "category": "bad-joke",
+      "topic": "monday",
+      "decision": "cut",
+      "reason": "corporate",
+      "text": "Happy Monday, team. Let's crush those deliverables with this epic jam."
+    },
+    {
+      "id": "b077",
+      "category": "bad-joke",
+      "topic": "hustle",
+      "decision": "cut",
+      "reason": "corporate",
+      "text": "No pain, no gain, no excuses. Let's optimize your listening journey."
+    },
+    {
+      "id": "b078",
+      "category": "bad-joke",
+      "topic": "toilet",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "The toilet paper rolled down the hill to get to the bottom."
+    },
+    {
+      "id": "b079",
+      "category": "bad-joke",
+      "topic": "chicken-road",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "Why did the chicken cross the road? To get to the other side."
+    },
+    {
+      "id": "b080",
+      "category": "bad-joke",
+      "topic": "printer",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "My printer does not believe in paper."
+    },
+    {
+      "id": "b081",
+      "category": "bad-joke",
+      "topic": "browser-tabs",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "My browser tabs are a museum of unfinished thoughts."
+    },
+    {
+      "id": "b082",
+      "category": "bad-joke",
+      "topic": "coffee-temperature",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "Coffee is hot until it is cold."
+    },
+    {
+      "id": "b083",
+      "category": "bad-joke",
+      "topic": "fitted-sheet",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "A fitted sheet is an argument with geometry."
+    },
+    {
+      "id": "b084",
+      "category": "bad-joke",
+      "topic": "self-assembly",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "Some assembly required means all assembly required."
+    },
+    {
+      "id": "b085",
+      "category": "bad-joke",
+      "topic": "houseplant",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "My plant died because it failed to remind me to water it."
+    },
+    {
+      "id": "b086",
+      "category": "bad-joke",
+      "topic": "smart-speaker",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "My smart speaker is not very smart."
+    },
+    {
+      "id": "b087",
+      "category": "bad-joke",
+      "topic": "chair",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "text": "I sat down in a chair because I was tired."
+    },
+    {
+      "id": "b088",
+      "category": "bad-joke",
+      "topic": "listener",
+      "decision": "cut",
+      "reason": "mean-spirited",
+      "text": "Your music taste is a cry for help, but here is another song."
+    },
+    {
+      "id": "b089",
+      "category": "bad-joke",
+      "topic": "spouse",
+      "decision": "cut",
+      "reason": "mean-spirited",
+      "text": "Marriage is just your wife telling you what you did wrong."
+    },
+    {
+      "id": "b090",
+      "category": "bad-joke",
+      "topic": "engagement",
+      "decision": "cut",
+      "reason": "corporate",
+      "text": "Smash that like button and unlock premium vibes."
+    },
+    {
+      "id": "b091",
+      "category": "bad-joke",
+      "topic": "silent-p",
+      "decision": "cut",
+      "reason": "written-only",
+      "text": "My favourite silent letter is the P in swimming."
+    },
+    {
+      "id": "b092",
+      "category": "bad-joke",
+      "topic": "procrastination",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "I would tell you a procrastination joke, but later."
+    },
+    {
+      "id": "b093",
+      "category": "bad-joke",
+      "topic": "paper-joke",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "I would tell you a paper joke, but it is tearable."
+    },
+    {
+      "id": "b094",
+      "category": "bad-joke",
+      "topic": "broken-pencil",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "text": "A broken pencil is pointless."
+    },
+    {
+      "id": "b095",
+      "category": "bad-joke",
+      "topic": "subscription",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "Subscriptions are easy to start and hard to stop."
+    },
+    {
+      "id": "b096",
+      "category": "bad-joke",
+      "topic": "weather-app",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "I trust my window more than my weather app."
+    },
+    {
+      "id": "b097",
+      "category": "bad-joke",
+      "topic": "poop",
+      "decision": "cut",
+      "reason": "childish",
+      "text": "Why was the poo sad? Nobody wanted to step on it."
+    },
+    {
+      "id": "b098",
+      "category": "bad-joke",
+      "topic": "brand",
+      "decision": "cut",
+      "reason": "corporate",
+      "text": "This sonic experience is brought to you by good vibes and brand alignment."
+    },
+    {
+      "id": "b099",
+      "category": "bad-joke",
+      "topic": "nothing",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "text": "I have a joke about nothing. There it was."
+    },
+    {
+      "id": "b100",
+      "category": "bad-joke",
+      "topic": "avocado",
+      "decision": "cut",
+      "reason": "repetition",
+      "text": "My avocado was ripe while I blinked."
+    },
+    {
+      "id": "r001",
+      "category": "riddle",
+      "topic": "echo",
+      "decision": "keep",
+      "lines": [
+        "I can repeat your words, but I have never had an original thought. I live where sound comes back. What am I?",
+        "An echo."
+      ]
+    },
+    {
+      "id": "r002",
+      "category": "riddle",
+      "topic": "silence",
+      "decision": "keep",
+      "lines": [
+        "What can you break without touching it, simply by beginning to speak?",
+        "Silence."
+      ]
+    },
+    {
+      "id": "r003",
+      "category": "riddle",
+      "topic": "footprints",
+      "decision": "keep",
+      "lines": [
+        "The more steps you take across fresh snow, the more of me you leave behind. What am I?",
+        "Footprints."
+      ]
+    },
+    {
+      "id": "r004",
+      "category": "riddle",
+      "topic": "hole",
+      "decision": "keep",
+      "lines": [
+        "The more you remove from me, the bigger I become. What am I?",
+        "A hole."
+      ]
+    },
+    {
+      "id": "r005",
+      "category": "riddle",
+      "topic": "future",
+      "decision": "keep",
+      "lines": [
+        "I am always ahead of you, but you can never arrive while I still have my name. What am I?",
+        "The future. When you arrive, it is the present."
+      ]
+    },
+    {
+      "id": "r006",
+      "category": "riddle",
+      "topic": "map-riddle",
+      "decision": "keep",
+      "lines": [
+        "I have cities with no residents, roads with no traffic, and rivers with no water. What am I?",
+        "A map."
+      ]
+    },
+    {
+      "id": "r007",
+      "category": "riddle",
+      "topic": "secret",
+      "decision": "keep",
+      "lines": [
+        "You can keep me, reveal me, or accidentally let me slip. Once everyone knows me, I stop being what I was. What am I?",
+        "A secret."
+      ]
+    },
+    {
+      "id": "r008",
+      "category": "riddle",
+      "topic": "promise",
+      "decision": "keep",
+      "lines": [
+        "I can be made, kept, or broken, but I have no physical shape. What am I?",
+        "A promise."
+      ]
+    },
+    {
+      "id": "r009",
+      "category": "riddle",
+      "topic": "name",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "It belongs to you, but other people usually say it more often than you do. What is it?",
+        "Your name."
+      ]
+    },
+    {
+      "id": "r010",
+      "category": "riddle",
+      "topic": "breath",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "What can you hold for a while, but cannot keep indefinitely, even though it weighs almost nothing?",
+        "Your breath."
+      ]
+    },
+    {
+      "id": "r011",
+      "category": "riddle",
+      "topic": "shadow",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I copy your outline without remembering your face. In a dark room, I disappear. What am I?",
+        "Your shadow."
+      ]
+    },
+    {
+      "id": "r012",
+      "category": "riddle",
+      "topic": "reflection",
+      "decision": "keep",
+      "lines": [
+        "I borrow your face, follow your movements, and need light to appear. What am I?",
+        "Your reflection in a mirror."
+      ]
+    },
+    {
+      "id": "r013",
+      "category": "riddle",
+      "topic": "monopoly",
+      "decision": "keep",
+      "lines": [
+        "Someone pushes a small car to a hotel and immediately owes more money than they have. What game are they playing?",
+        "Monopoly."
+      ]
+    },
+    {
+      "id": "r014",
+      "category": "riddle",
+      "topic": "race",
+      "decision": "keep",
+      "lines": [
+        "You overtake the runner in second place. Assuming nobody else passes you, what place are you in now?",
+        "Second. You took their position, not the leader's."
+      ]
+    },
+    {
+      "id": "r015",
+      "category": "riddle",
+      "topic": "electric-train",
+      "decision": "keep",
+      "lines": [
+        "An electric train is travelling north, and the wind blows east. Which way does the engine's smoke drift?",
+        "It does not. The train is electric."
+      ]
+    },
+    {
+      "id": "r016",
+      "category": "riddle",
+      "topic": "dark-room",
+      "decision": "keep",
+      "lines": [
+        "You enter a dark room with a match, an oil lamp, and a candle. Which do you light first?",
+        "The match."
+      ]
+    },
+    {
+      "id": "r017",
+      "category": "riddle",
+      "topic": "photograph",
+      "decision": "keep",
+      "lines": [
+        "You can hold a moment from twenty years ago in your hand without changing the past. What are you holding?",
+        "A photograph."
+      ]
+    },
+    {
+      "id": "r018",
+      "category": "riddle",
+      "topic": "reservoir",
+      "decision": "keep",
+      "lines": [
+        "I have a bank on either side, but neither one will lend you money. Water runs through me. What am I?",
+        "A river."
+      ]
+    },
+    {
+      "id": "r019",
+      "category": "riddle",
+      "topic": "music-score",
+      "decision": "keep",
+      "lines": [
+        "I can tell a roomful of people exactly when to be silent, without making a sound myself. Musicians read me. What am I?",
+        "A musical score."
+      ]
+    },
+    {
+      "id": "r020",
+      "category": "riddle",
+      "topic": "record-groove",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "A vinyl record can hold an entire side of music in one continuous winding path. How many grooves does that side usually have?",
+        "One continuous spiral groove."
+      ]
+    },
+    {
+      "id": "r021",
+      "category": "riddle",
+      "topic": "needle-record",
+      "decision": "keep",
+      "lines": [
+        "I follow an entire album without ever leaving the turntable. What am I?",
+        "The stylus, following the groove."
+      ]
+    },
+    {
+      "id": "r022",
+      "category": "riddle",
+      "topic": "musical-rest",
+      "decision": "keep",
+      "lines": [
+        "In written music, I tell you to do nothing, and doing nothing correctly is essential. What am I?",
+        "A rest."
+      ]
+    },
+    {
+      "id": "r023",
+      "category": "riddle",
+      "topic": "metronome",
+      "decision": "keep",
+      "lines": [
+        "I keep a musician company by refusing to follow them. What am I?",
+        "A metronome."
+      ]
+    },
+    {
+      "id": "r024",
+      "category": "riddle",
+      "topic": "tuning-fork",
+      "decision": "keep",
+      "lines": [
+        "Strike me and I give you a note. Eat with me and you will have a disappointing dinner. What am I?",
+        "A tuning fork."
+      ]
+    },
+    {
+      "id": "r025",
+      "category": "riddle",
+      "topic": "negative-number",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "The more of me you have before zero on a thermometer, the colder the reading becomes. What am I?",
+        "Degrees below zero."
+      ]
+    },
+    {
+      "id": "r026",
+      "category": "riddle",
+      "topic": "age",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "What number increases on your birthday even if you spend the whole day doing absolutely nothing?",
+        "Your age."
+      ]
+    },
+    {
+      "id": "r027",
+      "category": "riddle",
+      "topic": "queue",
+      "decision": "keep",
+      "lines": [
+        "You join at the back, hope to leave from the front, and consider getting shorter a sign of progress. What is it?",
+        "A queue."
+      ]
+    },
+    {
+      "id": "r028",
+      "category": "riddle",
+      "topic": "round-trip",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "You travel a hundred miles and finish exactly where you started. Your distance is a hundred miles. What is your displacement?",
+        "Zero. Your starting and finishing positions are the same."
+      ]
+    },
+    {
+      "id": "r029",
+      "category": "riddle",
+      "topic": "stair-landing",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I am neither the ground floor nor the next floor. People pause on me halfway up. What am I?",
+        "A stair landing."
+      ]
+    },
+    {
+      "id": "r030",
+      "category": "riddle",
+      "topic": "corkscrew-riddle",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I go into a bottle by turning, then help something else come out. What am I?",
+        "A corkscrew."
+      ]
+    },
+    {
+      "id": "r031",
+      "category": "riddle",
+      "topic": "zip",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I have two rows of teeth that work best when they lock together, but I never chew. What am I?",
+        "A zip."
+      ]
+    },
+    {
+      "id": "r032",
+      "category": "riddle",
+      "topic": "measuring-tape",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "You pull me out to find out how long something is, then I pull myself back together. What am I?",
+        "A retractable measuring tape."
+      ]
+    },
+    {
+      "id": "r033",
+      "category": "riddle",
+      "topic": "spirit-level-riddle",
+      "decision": "keep",
+      "lines": [
+        "I tell you that something is straight by showing you a bubble that will not sit still. What am I?",
+        "A spirit level."
+      ]
+    },
+    {
+      "id": "r034",
+      "category": "riddle",
+      "topic": "plumb-line",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I find vertical by letting gravity do all the work. What am I?",
+        "A plumb line."
+      ]
+    },
+    {
+      "id": "r035",
+      "category": "riddle",
+      "topic": "hourglass",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I measure time by letting a little of myself fall away, then start again when you turn me over. What am I?",
+        "An hourglass."
+      ]
+    },
+    {
+      "id": "r036",
+      "category": "riddle",
+      "topic": "sundial",
+      "decision": "keep",
+      "lines": [
+        "I tell the time without a battery, but working at night is out of the question. What am I?",
+        "A sundial."
+      ]
+    },
+    {
+      "id": "r037",
+      "category": "riddle",
+      "topic": "compass-riddle",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "Turn me around as much as you like. One end of my needle still wants to point north. What am I?",
+        "A compass."
+      ]
+    },
+    {
+      "id": "r038",
+      "category": "riddle",
+      "topic": "equator",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I circle the Earth, divide north from south, and have no width you can stand on. What am I?",
+        "The equator."
+      ]
+    },
+    {
+      "id": "r039",
+      "category": "riddle",
+      "topic": "horizon",
+      "decision": "keep",
+      "lines": [
+        "I am the apparent meeting of sky and land, but walking towards me never brings me closer. What am I?",
+        "The horizon."
+      ]
+    },
+    {
+      "id": "r040",
+      "category": "riddle",
+      "topic": "dew",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I appear on grass without falling as rain, when moist air cools enough. What am I?",
+        "Dew."
+      ]
+    },
+    {
+      "id": "r041",
+      "category": "riddle",
+      "topic": "tide",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I rise and fall along the shore, following a rhythm with help from the Moon. What am I?",
+        "The tide."
+      ]
+    },
+    {
+      "id": "r042",
+      "category": "riddle",
+      "topic": "lightning",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "You see me before you hear the sound I make, although both begin together. What am I?",
+        "Lightning, followed by thunder."
+      ]
+    },
+    {
+      "id": "r043",
+      "category": "riddle",
+      "topic": "moon",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I shine by borrowing light, and my shape seems to change even though I stay round. What am I?",
+        "The Moon."
+      ]
+    },
+    {
+      "id": "r044",
+      "category": "riddle",
+      "topic": "orbit",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I am a journey around something that can go on without a final arrival. Planets follow me. What am I?",
+        "An orbit."
+      ]
+    },
+    {
+      "id": "r045",
+      "category": "riddle",
+      "topic": "tree-ring",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I record a tree's years without writing down a single date. What am I?",
+        "A growth ring."
+      ]
+    },
+    {
+      "id": "r046",
+      "category": "riddle",
+      "topic": "seed",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "Buried rather than planted in a grave, I can be the beginning of a forest. What am I?",
+        "A seed."
+      ]
+    },
+    {
+      "id": "r047",
+      "category": "riddle",
+      "topic": "candle-riddle",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I use up my own body to keep a small flame alive. What am I?",
+        "A candle."
+      ]
+    },
+    {
+      "id": "r048",
+      "category": "riddle",
+      "topic": "salt",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "Dissolve me in water and you cannot see me. Let the water evaporate and I can appear again as crystals. What am I?",
+        "Salt."
+      ]
+    },
+    {
+      "id": "r049",
+      "category": "riddle",
+      "topic": "steam",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I am water escaping a boiling kettle as an invisible gas. The white cloud you see is me cooling into droplets. What am I?",
+        "Water vapour."
+      ]
+    },
+    {
+      "id": "r050",
+      "category": "riddle",
+      "topic": "ice",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I am made of water, yet I float in it because freezing gives me more space. What am I?",
+        "Ice."
+      ]
+    },
+    {
+      "id": "r051",
+      "category": "riddle",
+      "topic": "espresso",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I am a small coffee made by forcing hot water through finely ground beans under pressure. What am I?",
+        "An espresso."
+      ]
+    },
+    {
+      "id": "r052",
+      "category": "riddle",
+      "topic": "decaf-riddle",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I look and taste much like coffee, but most of my caffeine has been removed. What am I?",
+        "Decaffeinated coffee. A difficult riddle before breakfast."
+      ]
+    },
+    {
+      "id": "r053",
+      "category": "riddle",
+      "topic": "recipe-riddle",
+      "decision": "keep",
+      "lines": [
+        "I can feed a roomful of people without containing a single ingredient. I only tell you what to do with them. What am I?",
+        "A recipe."
+      ]
+    },
+    {
+      "id": "r054",
+      "category": "riddle",
+      "topic": "receipt",
+      "decision": "keep",
+      "lines": [
+        "I tell you what you bought, how much it cost, and occasionally why your weekend plans have changed. What am I?",
+        "A receipt."
+      ]
+    },
+    {
+      "id": "r055",
+      "category": "riddle",
+      "topic": "bookmark",
+      "decision": "keep",
+      "lines": [
+        "I hold your place in a story without needing to know what happens next. What am I?",
+        "A bookmark."
+      ]
+    },
+    {
+      "id": "r056",
+      "category": "riddle",
+      "topic": "library-card",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I can open up thousands of books, but I am not a key and I do not turn a single page. What am I?",
+        "A library card."
+      ]
+    },
+    {
+      "id": "r057",
+      "category": "riddle",
+      "topic": "translation",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I let the same idea travel between languages while changing nearly every word. What am I?",
+        "A translation."
+      ]
+    },
+    {
+      "id": "r058",
+      "category": "riddle",
+      "topic": "palindrome",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "What do we call a word or phrase whose letters read the same forwards and backwards?",
+        "A palindrome. For example, level."
+      ]
+    },
+    {
+      "id": "r059",
+      "category": "riddle",
+      "topic": "anagram",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "What do we call a new word or phrase made by rearranging all the letters of another?",
+        "An anagram."
+      ]
+    },
+    {
+      "id": "r060",
+      "category": "riddle",
+      "topic": "analogue",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I can show a whole range of values with a continuously moving needle. My digital cousin prefers numbers. What kind of display am I?",
+        "An analogue display."
+      ]
+    },
+    {
+      "id": "r061",
+      "category": "riddle",
+      "topic": "binary",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I can represent enormous numbers using only two different digits. What number system am I?",
+        "Binary."
+      ]
+    },
+    {
+      "id": "r062",
+      "category": "riddle",
+      "topic": "probability",
+      "decision": "keep",
+      "lines": [
+        "A fair coin has landed heads five times in a row. What is the chance the next independent toss lands heads?",
+        "One half. The coin has no memory."
+      ]
+    },
+    {
+      "id": "r063",
+      "category": "riddle",
+      "topic": "siblings",
+      "decision": "keep",
+      "lines": [
+        "Two siblings were born to the same mother, on the same day, in the same year, but they are not twins. How?",
+        "They are two of a set of triplets, or a larger multiple birth."
+      ]
+    },
+    {
+      "id": "r064",
+      "category": "riddle",
+      "topic": "birthday",
+      "decision": "keep",
+      "lines": [
+        "A person celebrates a first birthday on the day they turn four years old. Their family counts only the exact calendar date. How?",
+        "They were born on the twenty-ninth of February."
+      ]
+    },
+    {
+      "id": "r065",
+      "category": "riddle",
+      "topic": "stopwatch",
+      "decision": "cut",
+      "reason": "trivia-not-riddle",
+      "lines": [
+        "I can measure a race without knowing whether it is morning or evening. What am I?",
+        "A stopwatch."
+      ]
+    },
+    {
+      "id": "r066",
+      "category": "riddle",
+      "topic": "piano-keys",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "What has keys but cannot open a lock?",
+        "A piano."
+      ]
+    },
+    {
+      "id": "r067",
+      "category": "riddle",
+      "topic": "clock-hands",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "What has hands but cannot clap?",
+        "A clock."
+      ]
+    },
+    {
+      "id": "r068",
+      "category": "riddle",
+      "topic": "bottle-neck",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "What has a neck but no head?",
+        "A bottle."
+      ]
+    },
+    {
+      "id": "r069",
+      "category": "riddle",
+      "topic": "towel",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "What gets wetter as it dries?",
+        "A towel."
+      ]
+    },
+    {
+      "id": "r070",
+      "category": "riddle",
+      "topic": "keyboard",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "lines": [
+        "What has a space but no room?",
+        "A keyboard."
+      ]
+    },
+    {
+      "id": "r071",
+      "category": "riddle",
+      "topic": "short-word",
+      "decision": "cut",
+      "reason": "written-only",
+      "lines": [
+        "What word becomes shorter when you add two letters?",
+        "Short."
+      ]
+    },
+    {
+      "id": "r072",
+      "category": "riddle",
+      "topic": "letter-e",
+      "decision": "cut",
+      "reason": "written-only",
+      "lines": [
+        "What begins with E, ends with E, and has one letter?",
+        "An envelope."
+      ]
+    },
+    {
+      "id": "r073",
+      "category": "riddle",
+      "topic": "letter-m",
+      "decision": "cut",
+      "reason": "written-only",
+      "lines": [
+        "What appears once in a minute, twice in a moment, and never in a thousand years?",
+        "The letter M."
+      ]
+    },
+    {
+      "id": "r074",
+      "category": "riddle",
+      "topic": "seven",
+      "decision": "cut",
+      "reason": "written-only",
+      "lines": [
+        "How can seven become even without subtraction?",
+        "Remove the letter S."
+      ]
+    },
+    {
+      "id": "r075",
+      "category": "riddle",
+      "topic": "footprints",
+      "decision": "cut",
+      "reason": "repetition",
+      "lines": [
+        "The more you take, the more you leave behind. What are they?",
+        "Footsteps."
+      ]
+    },
+    {
+      "id": "r076",
+      "category": "riddle",
+      "topic": "hole",
+      "decision": "cut",
+      "reason": "repetition",
+      "lines": [
+        "What gets bigger when you take things away?",
+        "A hole."
+      ]
+    },
+    {
+      "id": "r077",
+      "category": "riddle",
+      "topic": "silence",
+      "decision": "cut",
+      "reason": "repetition",
+      "lines": [
+        "Say my name and I disappear. What am I?",
+        "Silence."
+      ]
+    },
+    {
+      "id": "r078",
+      "category": "riddle",
+      "topic": "light",
+      "decision": "cut",
+      "reason": "ambiguous",
+      "lines": [
+        "I fill a room but take up no space. What am I?",
+        "Light."
+      ]
+    },
+    {
+      "id": "r079",
+      "category": "riddle",
+      "topic": "pocket",
+      "decision": "cut",
+      "reason": "ambiguous",
+      "lines": [
+        "What is full of holes but holds water?",
+        "A sponge."
+      ]
+    },
+    {
+      "id": "r080",
+      "category": "riddle",
+      "topic": "time",
+      "decision": "cut",
+      "reason": "ambiguous",
+      "lines": [
+        "What flies without wings?",
+        "Time."
+      ]
+    },
+    {
+      "id": "r081",
+      "category": "riddle",
+      "topic": "egg-riddle",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "What must you break before you can use it?",
+        "An egg."
+      ]
+    },
+    {
+      "id": "r082",
+      "category": "riddle",
+      "topic": "coin",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "What has a head and a tail but no body?",
+        "A coin."
+      ]
+    },
+    {
+      "id": "r083",
+      "category": "riddle",
+      "topic": "comb",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "What has teeth but cannot bite?",
+        "A comb."
+      ]
+    },
+    {
+      "id": "r084",
+      "category": "riddle",
+      "topic": "zip",
+      "decision": "cut",
+      "reason": "repetition",
+      "lines": [
+        "What has teeth and joins clothes together?",
+        "A zipper."
+      ]
+    },
+    {
+      "id": "r085",
+      "category": "riddle",
+      "topic": "map-riddle",
+      "decision": "cut",
+      "reason": "repetition",
+      "lines": [
+        "What has towns, rivers, and roads but no people?",
+        "A map."
+      ]
+    },
+    {
+      "id": "r086",
+      "category": "riddle",
+      "topic": "match",
+      "decision": "cut",
+      "reason": "overfamiliar",
+      "lines": [
+        "What do you light first in a room with a lamp and candle?",
+        "The match."
+      ]
+    },
+    {
+      "id": "r087",
+      "category": "riddle",
+      "topic": "electric-train",
+      "decision": "cut",
+      "reason": "repetition",
+      "lines": [
+        "Which direction does an electric train's smoke go?",
+        "Electric trains do not make engine smoke."
+      ]
+    },
+    {
+      "id": "r088",
+      "category": "riddle",
+      "topic": "chair-riddle",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "lines": [
+        "What can you sit on that has four legs?",
+        "A chair."
+      ]
+    },
+    {
+      "id": "r089",
+      "category": "riddle",
+      "topic": "cup-riddle",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "lines": [
+        "What holds tea and has a handle?",
+        "A cup."
+      ]
+    },
+    {
+      "id": "r090",
+      "category": "riddle",
+      "topic": "barbers",
+      "decision": "cut",
+      "reason": "overlong",
+      "lines": [
+        "A traveller reaches a village with two barbers. One has a messy shop and a fine haircut. The other has a tidy shop and a bad haircut. Each barber cuts the other's hair, and nobody else cuts hair. Which one should the traveller choose?",
+        "The barber with the messy shop. He gave the other barber the bad haircut, while the tidy barber gave him the good one."
+      ]
+    },
+    {
+      "id": "r091",
+      "category": "riddle",
+      "topic": "bridge",
+      "decision": "cut",
+      "reason": "overlong",
+      "lines": [
+        "Four people must cross a bridge at night with one torch and room for two people. They take one, two, seven, and ten minutes to cross, and the torch must be carried back each time. How can they all cross in seventeen minutes?",
+        "The one and two cross, one returns, seven and ten cross, two returns, then one and two cross."
+      ]
+    },
+    {
+      "id": "r092",
+      "category": "riddle",
+      "topic": "coffin",
+      "decision": "cut",
+      "reason": "mean-spirited",
+      "lines": [
+        "The person who makes me does not want me, the buyer does not use me, and the user does not know. What am I?",
+        "A coffin."
+      ]
+    },
+    {
+      "id": "r093",
+      "category": "riddle",
+      "topic": "doctor",
+      "decision": "cut",
+      "reason": "ambiguous",
+      "lines": [
+        "A father and son crash. The surgeon says the boy is my son. How?",
+        "The surgeon is his mother."
+      ]
+    },
+    {
+      "id": "r094",
+      "category": "riddle",
+      "topic": "future",
+      "decision": "cut",
+      "reason": "repetition",
+      "lines": [
+        "What is always coming but never arrives?",
+        "Tomorrow."
+      ]
+    },
+    {
+      "id": "r095",
+      "category": "riddle",
+      "topic": "age",
+      "decision": "cut",
+      "reason": "repetition",
+      "lines": [
+        "What goes up but never comes down?",
+        "Your age."
+      ]
+    },
+    {
+      "id": "r096",
+      "category": "riddle",
+      "topic": "ton",
+      "decision": "cut",
+      "reason": "written-only",
+      "lines": [
+        "What is heavy forwards but not backwards?",
+        "The word ton."
+      ]
+    },
+    {
+      "id": "r097",
+      "category": "riddle",
+      "topic": "queue-word",
+      "decision": "cut",
+      "reason": "written-only",
+      "lines": [
+        "What word sounds the same after you remove its last four letters?",
+        "Queue."
+      ]
+    },
+    {
+      "id": "r098",
+      "category": "riddle",
+      "topic": "carrot",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "What is orange and sounds like a parrot?",
+        "A carrot."
+      ]
+    },
+    {
+      "id": "r099",
+      "category": "riddle",
+      "topic": "teapot",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "What begins with T, ends with T, and has T in it?",
+        "A teapot."
+      ]
+    },
+    {
+      "id": "r100",
+      "category": "riddle",
+      "topic": "nothing-riddle",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "lines": [
+        "What is nothing?",
+        "Nothing."
+      ]
+    },
+    {
+      "id": "k001",
+      "category": "knock-knock",
+      "topic": "control-freak",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Control freak.",
+        "Control freak...",
+        "Now you say, control freak who."
+      ]
+    },
+    {
+      "id": "k002",
+      "category": "knock-knock",
+      "topic": "opportunity",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Opportunity.",
+        "Opportunity who?",
+        "Never mind. You took too long."
+      ]
+    },
+    {
+      "id": "k003",
+      "category": "knock-knock",
+      "topic": "deja-vu",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Deja vu.",
+        "Deja vu who?",
+        "Knock knock."
+      ]
+    },
+    {
+      "id": "k004",
+      "category": "knock-knock",
+      "topic": "doorbell",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Doorbell repair.",
+        "Doorbell repair who?",
+        "Good. We can both agree this is not a long-term solution."
+      ]
+    },
+    {
+      "id": "k005",
+      "category": "knock-knock",
+      "topic": "patience",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Patience.",
+        "Patience who?",
+        "Take your time. It is literally why I am here."
+      ]
+    },
+    {
+      "id": "k006",
+      "category": "knock-knock",
+      "topic": "closure",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Closure.",
+        "Closure who?",
+        "Actually, I think we should leave the door shut."
+      ]
+    },
+    {
+      "id": "k007",
+      "category": "knock-knock",
+      "topic": "free-will",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Free will.",
+        "Free will who?",
+        "You do not have to open the door. I just thought you should know."
+      ]
+    },
+    {
+      "id": "k008",
+      "category": "knock-knock",
+      "topic": "silence-knock",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Silence.",
+        "Silence who?",
+        "I can see we have got off to a bad start."
+      ]
+    },
+    {
+      "id": "k009",
+      "category": "knock-knock",
+      "topic": "minimalism",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Minimalism.",
+        "Minimalism who?",
+        "Just open it a little. I do not need much."
+      ]
+    },
+    {
+      "id": "k010",
+      "category": "knock-knock",
+      "topic": "nostalgia",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Nostalgia.",
+        "Nostalgia who?",
+        "They used to know who I was."
+      ]
+    },
+    {
+      "id": "k011",
+      "category": "knock-knock",
+      "topic": "procrastination-knock",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Procrastination.",
+        "Procrastination who?",
+        "Could you ask me that tomorrow?"
+      ]
+    },
+    {
+      "id": "k012",
+      "category": "knock-knock",
+      "topic": "privacy",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Privacy.",
+        "Privacy who?",
+        "Fair point. I will leave you to it."
+      ]
+    },
+    {
+      "id": "k013",
+      "category": "knock-knock",
+      "topic": "uncertainty",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Uncertainty.",
+        "Uncertainty who?",
+        "I was hoping you could tell me."
+      ]
+    },
+    {
+      "id": "k014",
+      "category": "knock-knock",
+      "topic": "context",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Context.",
+        "Context who?",
+        "Exactly. Let me start again."
+      ]
+    },
+    {
+      "id": "k015",
+      "category": "knock-knock",
+      "topic": "subtlety",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Subtlety.",
+        "Subtlety who?",
+        "I probably should not have knocked so loudly."
+      ]
+    },
+    {
+      "id": "k016",
+      "category": "knock-knock",
+      "topic": "surprise",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Surprise.",
+        "Surprise who?",
+        "You are making this very difficult."
+      ]
+    },
+    {
+      "id": "k017",
+      "category": "knock-knock",
+      "topic": "commitment",
+      "decision": "cut",
+      "reason": "weak-or-familiar-premise",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Commitment.",
+        "Commitment who?",
+        "I have come this far. I am not switching to a doorbell now."
+      ]
+    },
+    {
+      "id": "k018",
+      "category": "knock-knock",
+      "topic": "perspective",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Perspective.",
+        "Perspective who?",
+        "From this side, it is mostly a door."
+      ]
+    },
+    {
+      "id": "k019",
+      "category": "knock-knock",
+      "topic": "budget",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Budget.",
+        "Budget who?",
+        "I could not afford a proper entrance."
+      ]
+    },
+    {
+      "id": "k020",
+      "category": "knock-knock",
+      "topic": "existentialism",
+      "decision": "keep",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Existentialism.",
+        "Existentialism who?",
+        "Before you ask who, perhaps we should settle why."
+      ]
+    },
+    {
+      "id": "k021",
+      "category": "knock-knock",
+      "topic": "lettuce",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Lettuce.",
+        "Lettuce who?",
+        "Lettuce in, it is cold out here."
+      ]
+    },
+    {
+      "id": "k022",
+      "category": "knock-knock",
+      "topic": "orange-knock",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Orange.",
+        "Orange who?",
+        "Orange you glad I did not say banana?"
+      ]
+    },
+    {
+      "id": "k023",
+      "category": "knock-knock",
+      "topic": "banana-knock",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Banana.",
+        "Banana who?",
+        "Banana you glad I knocked?"
+      ]
+    },
+    {
+      "id": "k024",
+      "category": "knock-knock",
+      "topic": "boo",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Boo.",
+        "Boo who?",
+        "Do not cry. It is only a joke."
+      ]
+    },
+    {
+      "id": "k025",
+      "category": "knock-knock",
+      "topic": "cows-go",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Cows go.",
+        "Cows go who?",
+        "No, cows go moo."
+      ]
+    },
+    {
+      "id": "k026",
+      "category": "knock-knock",
+      "topic": "olive",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Olive.",
+        "Olive who?",
+        "Olive you and I miss you."
+      ]
+    },
+    {
+      "id": "k027",
+      "category": "knock-knock",
+      "topic": "tank",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Tank.",
+        "Tank who?",
+        "You are welcome."
+      ]
+    },
+    {
+      "id": "k028",
+      "category": "knock-knock",
+      "topic": "interrupting-cow",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Interrupting cow.",
+        "Interrupting cow who?",
+        "Moo!"
+      ]
+    },
+    {
+      "id": "k029",
+      "category": "knock-knock",
+      "topic": "little-old-lady",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Little old lady.",
+        "Little old lady who?",
+        "I did not know you could yodel."
+      ]
+    },
+    {
+      "id": "k030",
+      "category": "knock-knock",
+      "topic": "achoo",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Achoo.",
+        "Achoo who?",
+        "Bless you."
+      ]
+    },
+    {
+      "id": "k031",
+      "category": "knock-knock",
+      "topic": "dishes",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Dishes.",
+        "Dishes who?",
+        "Dishes a very bad joke."
+      ]
+    },
+    {
+      "id": "k032",
+      "category": "knock-knock",
+      "topic": "cash",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Cash.",
+        "Cash who?",
+        "No thanks. I prefer peanuts."
+      ]
+    },
+    {
+      "id": "k033",
+      "category": "knock-knock",
+      "topic": "wooden-shoe",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Wooden shoe.",
+        "Wooden shoe who?",
+        "Wooden shoe like to know?"
+      ]
+    },
+    {
+      "id": "k034",
+      "category": "knock-knock",
+      "topic": "canoe",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Canoe.",
+        "Canoe who?",
+        "Canoe help me open the door?"
+      ]
+    },
+    {
+      "id": "k035",
+      "category": "knock-knock",
+      "topic": "alaska",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Alaska.",
+        "Alaska who?",
+        "Alaska again tomorrow."
+      ]
+    },
+    {
+      "id": "k036",
+      "category": "knock-knock",
+      "topic": "nobel",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Nobel.",
+        "Nobel who?",
+        "Nobel, that is why I knocked."
+      ]
+    },
+    {
+      "id": "k037",
+      "category": "knock-knock",
+      "topic": "hatch",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Hatch.",
+        "Hatch who?",
+        "Bless you."
+      ]
+    },
+    {
+      "id": "k038",
+      "category": "knock-knock",
+      "topic": "snow",
+      "decision": "cut",
+      "reason": "childish",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Snow.",
+        "Snow who?",
+        "Snow use. I have forgotten the punchline."
+      ]
+    },
+    {
+      "id": "k039",
+      "category": "knock-knock",
+      "topic": "synergy-knock",
+      "decision": "cut",
+      "reason": "corporate",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Synergy.",
+        "Synergy who?",
+        "Let's leverage this door-opening opportunity."
+      ]
+    },
+    {
+      "id": "k040",
+      "category": "knock-knock",
+      "topic": "followup",
+      "decision": "cut",
+      "reason": "corporate",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Following up.",
+        "Following up who?",
+        "Just circling back on my previous knock."
+      ]
+    },
+    {
+      "id": "k041",
+      "category": "knock-knock",
+      "topic": "extended-warranty",
+      "decision": "cut",
+      "reason": "corporate",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Your car's extended warranty.",
+        "Your car's extended warranty who?",
+        "We have been trying to reach you about your car's extended warranty."
+      ]
+    },
+    {
+      "id": "k042",
+      "category": "knock-knock",
+      "topic": "door",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Door.",
+        "Door who?",
+        "It is a door."
+      ]
+    },
+    {
+      "id": "k043",
+      "category": "knock-knock",
+      "topic": "control-freak",
+      "decision": "cut",
+      "reason": "repetition",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Control freak.",
+        "Control freak...",
+        "You were supposed to say control freak who."
+      ]
+    },
+    {
+      "id": "k044",
+      "category": "knock-knock",
+      "topic": "opportunity",
+      "decision": "cut",
+      "reason": "repetition",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Opportunity.",
+        "Opportunity who?",
+        "I only knock once. Except for the second knock."
+      ]
+    },
+    {
+      "id": "k045",
+      "category": "knock-knock",
+      "topic": "deja-vu",
+      "decision": "cut",
+      "reason": "repetition",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Deja.",
+        "Deja who?",
+        "Knock knock."
+      ]
+    },
+    {
+      "id": "k046",
+      "category": "knock-knock",
+      "topic": "privacy",
+      "decision": "cut",
+      "reason": "repetition",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Privacy.",
+        "Privacy who?",
+        "I will stop asking personal questions."
+      ]
+    },
+    {
+      "id": "k047",
+      "category": "knock-knock",
+      "topic": "context",
+      "decision": "cut",
+      "reason": "repetition",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Context.",
+        "Context who?",
+        "That is what this joke needs."
+      ]
+    },
+    {
+      "id": "k048",
+      "category": "knock-knock",
+      "topic": "music-knock",
+      "decision": "cut",
+      "reason": "weak-punchline",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Music.",
+        "Music who?",
+        "Here is some music."
+      ]
+    },
+    {
+      "id": "k049",
+      "category": "knock-knock",
+      "topic": "dj-knock",
+      "decision": "cut",
+      "reason": "forced-wordplay",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Dee Jay.",
+        "Dee Jay who?",
+        "Dee Jay you want another song?"
+      ]
+    },
+    {
+      "id": "k050",
+      "category": "knock-knock",
+      "topic": "neighbour",
+      "decision": "cut",
+      "reason": "mean-spirited",
+      "lines": [
+        "Knock knock.",
+        "Who's there?",
+        "Your neighbour.",
+        "Your neighbour who?",
+        "Your taste in music is terrible."
+      ]
+    }
+  ]
+}
