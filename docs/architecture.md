@@ -1,6 +1,6 @@
 # Architecture
 
-Plex Lyrics PiP is a store-reviewable Manifest V3 extension made of ordered classic scripts. It has no background process, popup, framework, runtime bundler, analytics, or external data source.
+Plex Lyrics PiP is a store-reviewable Manifest V3 extension made of ordered classic scripts. Its UI has no framework or runtime bundler. The optional built-in speech engine runs in a packaged extension frame and worker with vendored WASM inference code; it has no background extension process, popup, analytics, or external data source. ADR 0005 records this deliberate exception to the classic-script-only runtime.
 
 ## Runtime order
 
@@ -9,11 +9,14 @@ Plex Lyrics PiP is a store-reviewable Manifest V3 extension made of ordered clas
 1. `lyrics-status.js` classifies Plex lyric empty/error states.
 2. `pip-core.js` provides stable pure calculations.
 3. `plex-adapter.js` creates the concrete Plex page Adapter.
-4. `pip-view.js` creates the PiP View Module.
-5. `pip-controller.js` creates the lifecycle/controller Module.
-6. `pip-page.js` enforces the one-load guard and starts the controller.
+4. `pip-dj-content.js` owns the curated built-in scripts and shuffle pool.
+5. `pip-speech.js` owns the built-in voice client and ready-audio playback.
+6. `pip-dj.js` manages local text intros and speech/playback coordination.
+7. `pip-view.js` creates the PiP View Module.
+8. `pip-controller.js` creates the lifecycle/controller Module.
+9. `pip-page.js` enforces the one-load guard and starts the controller.
 
-The globals are deliberately small and explicit. There is no generated runtime artifact to audit.
+The globals are deliberately small and explicit. The UI remains readable classic scripts. The separate speech runtime is vendored from pinned inputs with checksums, readable source, reproducibility checks, and bundled license notices.
 
 ## Modules and Interfaces
 
@@ -34,9 +37,43 @@ The globals are deliberately small and explicit. There is no generated runtime a
 
 Production uses the Plex DOM Adapter; tests use deterministic fake host windows. That makes the Seam real without inventing a generic media-provider abstraction. Rating geometry always comes from the Visible Rating Surface, while pointer events are dispatched to Plex's gesture element and stale controls are reacquired during the gesture.
 
+### Local DJ Module
+
+`PlexLyricsPipDj.create(hostWindow, pipWindow, source, onChange)` owns the text library, local voice selection, previews, transition timing, and temporary playback pause. Its Interface is `setEnabled`, `setVoice`, `preview`, `testVoice`, `update`, `interrupt`, `save`, `status`, and `close`. The controller creates one per open PiP and disposes it on teardown. The View only edits text and forwards user actions.
+
+Entries in `plexLyricsPipDjText` are `{ version: 1, entries: [{ kind: "song" | "artist", title, artist, text }] }`. Normalized artist/title keys index an in-memory Map; exact songs win over artist fallback. Without a saved match, the DJ draws from `PlexLyricsPipDjContent.createDeck(random)`. The classic-script catalogue contains 42 short links: incoming-song, previous-song, both-song, and general continuity lines. The deck accepts `{current, previous}` metadata, filters out entries that lack their required context, and draws without replacement among eligible entries, avoiding an immediate repeat at refill. Same-artist alternatives identify the artist once. The pool is scoped to one PiP session. Built-in scripts never write to the saved catalogue. Writes re-read storage to preserve other-tab edits, and invalid data or failed writes never replace the saved catalogue. Saved text is capped at 500 characters. Generated PCM is cached only in bounded worker and PiP memory, without disk persistence or external requests. Built-in Kokoro voices are packaged; optional browser voices must be marked `localService === true`. The retired humor audit remains under `docs/`, outside the package.
+
+The DJ retains the current and previous valid title/artist snapshots observed during this PiP session, even while intros are disabled. Missing metadata does not erase that history. Only a different normalized song key advances it; previews and automatic links share this context. Incoming means the just-started current song, not a queue lookup. Closing PiP discards observed song history.
+
+The DJ is off by default. When enabled in an open PiP, capture listeners for media events check immediately and a separate timer checks at most every 500 ms, accelerating to 50 ms within 1.5 seconds of the predicted track end, around startup, and while resolving a transition. The timer accounts for playback rate; seeks and media events re-evaluate it. This leaves the existing render scheduler and mutation filtering intact. There is no queue access. Consecutive repeats with identical title/artist are intentionally not re-announced.
+
+The DJ voice preference remains in `plexLyricsPipDjVoice`. Empty/Auto now resolves to bundled Heart. Fixed IDs `kokoro:af_heart`, `kokoro:am_puck`, `kokoro:af_bella`, `kokoro:bf_emma`, and `kokoro:am_michael` select packaged styles; `kokoro:random` varies those speakers without immediate repeats. `system:auto`, the existing `random` preference, and stable installed-voice URIs retain optional system choices. Missing saved fixed voices fall back visibly without overwriting their preference. Storage events synchronize choices. The View rebuilds options only when the voice list changes, preserving interaction during refreshes.
+
+System Auto/Random exclude known character voices when ordinary local voices exist, prefer the browser language and labelled Premium/Enhanced variants, and keep the best variant of each Apple speaker in random pools. Manual system variants remain available. Quality labels are metadata hints, not measured scores. Preview and automatic random histories remain separate.
+
+`preview` toggles one random built-in text link, independent of DJ opt-in and playback, with its own text deck. `testVoice` uses the same comparison sentence in every voice. Either action may prepare audio while music continues; Stop, voice changes, disable, transport/seek, and close invalidate the request and its callbacks. They never acquire a music pause. Preview preparation allows 30 seconds, system speech startup allows five seconds, and the whole run has a 45-second watchdog. Previews and automatic speech exclude each other.
+
+A new song must still be detected in its first 0.75 seconds. Native system speech retains the existing pause/start flow and 250 ms start deadline. Built-in speech first creates a cancelable **Prepared intro** while music keeps playing. Only after complete PCM is available, the audio context is running, and media/identity/playback still match does the DJ capture the current pause position, pause that media, and start the buffer. Preparation is bounded to 15 seconds and may result in a later intro; missed deadlines skip without pausing. Source/identity changes, paused/muted/seeking media, user transport, voice changes during preparation, disable, and close discard pending results. Completion resumes only the same media/source/identity at the captured pause position. Every spoken run has a 45-second watchdog, and stale callbacks cannot act on replacement runs.
+
+When DJ is enabled, the selected built-in model preloads and an independent low-priority pass prepares the fixed sample, continuity lines, back-announcements about the currently known track, and short saved scripts. This pass neither draws from the intro deck nor considers/claims clock chances. Track/voice changes or disabling DJ cancel that pass. The worker prioritizes interactive requests over queued preloads. Incoming-track names cannot be prepared before they appear in Plex metadata; no queue is read.
+
+Each intro is a single spoken clip, with no joke dialogue, answer delays, or separate mandatory track cue. Saved song/artist scripts retain their authored endings. Transport, disable, close, identity/source/position changes, and speech errors cancel the run. Duplicate/stale completion callbacks cannot affect a later run. Playlist import and fact generation remain future work.
+
+`PlexLyricsPipDjContent.timeCheck(date)` finds a local `:00` or `:30` boundary within three minutes, inclusive. It returns an epoch boundary and time/daypart lines, distinguishing approaching, exact (within 30 seconds), and just-passed time. Automatic speech gets one 50% draw for that boundary; an eligible line is prefixed to the same utterance on a win. The boundary is claimed only by a valid speech-start event, including a losing draw, and persisted in `plexLyricsPipDjTimeBoundary`. Cold/blocked speech does not consume the chance. The maximum of memory and storage prevents rerolls after reopening or moving the clock backward; storage failure retains the in-session guard. A new half-hour gets a fresh draw. Preview can audition time lines without claiming a boundary, and no timer creates speech independently of song transitions. Tests cover both window edges, midnight, quarter-hour timezones, and repeated local times at a daylight-saving transition.
+
+`npm run dj:edit` serves a loopback-only authoring tool outside the extension runtime. It reads the built-in links and frozen `timeEndings` from `pip-dj-content.js`, previews links with the production deck rules, and atomically saves only those two data blocks after template validation and a full-source revision check. Host/origin checks and a per-process write token constrain the local save API. Browser drafts and JSON import/export do not affect Plex-origin saved song/artist scripts. No editor files are packaged.
+
+### Built-in Speech Module
+
+`PlexLyricsPipSpeech.create(hostWindow, pipWindow, onChange)` exposes `voices`, `warm`, `preload`, `prepare`, `status`, and `close`. It hides the port handoff and audio-device lifecycle. `prepare` resolves a clip with `canPlay` and synchronous `play`; it does not start audio. Playback handles cancel only their own AudioBufferSource, and closing PiP rejects pending work and disposes its audio context. Tests use the same Interface with deferred generation and fake audio devices.
+
+An isolated content script resolves `speech/engine.html` with the extension runtime and forwards a MessagePort to that exact extension origin. Only that HTML entry is web-accessible, and only to `https://app.plex.tv/*`. Its dedicated worker uses the q8 Kokoro v1.0 model, five voice-style vectors, English phonemization, and matching ONNX Runtime WASM. The iframe/worker CSP allows only self-hosted scripts, WASM, and resource reads. An additional explicit resource allowlist rejects external hosts, arbitrary files, queries, and outbound methods. There are no new browser permissions, external model downloads, or telemetry.
+
+Exact text/voice pairs use a worker-local 24 MiB / 32-clip LRU. Each PiP keeps an additional 8 MiB / eight-clip decoded LRU so already-heard audio bypasses a worker busy generating a preload. Closing PiP clears that decoded cache. Reply buffers are copied before transfer so cached PCM is never detached. Canceling a caller discards its queued work and response; an already-running inference may finish into the cache but cannot play. The worker terminates after two minutes without a PiP client, releasing the model and cache. One-thread WASM avoids relying on cross-origin isolation or WebGPU support. Vendoring provenance, licenses (including the embedded eSpeak NG engine), checksums, and regeneration instructions are in `speech/NOTICE.md`.
+
 ### PiP View Module
 
-`PlexLyricsPipView.create(pipWindow, source, handlers, preferences)` owns the PiP document, exact CSS, accessibility, event wiring, presentation state, rating picker, line reconciliation, compact-height measurement, and smooth lyric scrolling. Its small Interface is `mount`, `render`, `applyPreferences`, `closeRatingPicker`, `measureCompactControllerHeight`, `syncVolumeRangeLength`, and `teardown`.
+`PlexLyricsPipView.create(pipWindow, source, handlers, preferences)` owns the PiP document, CSS, accessibility, event wiring, presentation state, rating picker, line reconciliation, compact-height measurement, and smooth lyric scrolling. Its Interface is `mount`, `render`, `applyPreferences`, `closeRatingPicker`, `measureCompactControllerHeight`, `resize`, `syncVolumeRangeLength`, `updateDjStatus`, and `teardown`. `resize` updates the responsive layout, lyric sizing, volume geometry, and active-line position together.
 
 The known-good CSS remains inside this Implementation so visual behavior and DOM behavior have strong locality. A separate stylesheet Module would be shallow and would add packaging concerns.
 
@@ -60,7 +97,7 @@ The known-good CSS remains inside this Implementation so visual behavior and DOM
 
 ## Data and permission scope
 
-The extension reads only state already present in the Plex Host Page and writes only through Plex's existing controls. It stores the expanded PiP size, lyric font size, and lyric visibility mode in local storage. It does not call `fetch`, open sockets, inspect a queue, or transmit listening data outside Plex.
+The extension reads state already present in the Plex Host Page. Normal controls operate Plex's existing controls; the opt-in DJ directly pauses/resumes the current media element while speaking. It stores the expanded PiP size, lyric font size, lyric visibility, media-control mode, DJ opt-in, DJ voice choice, last considered half-hour timestamp, and user-authored intro text in Plex Web origin local storage. That origin can access this data; clearing its site data removes it. The speech worker reads only explicitly allowlisted packaged assets. The extension does not open sockets, inspect a queue, or transmit listening data externally; generated audio exists only in bounded worker and PiP memory.
 
 The source manifest matches only `https://app.plex.tv/*`. Packaging removes Firefox-only fields for Chrome and removes Chrome-only fields for Firefox; it does not broaden the host scope.
 
@@ -71,6 +108,12 @@ The source manifest matches only `https://app.plex.tv/*`. Packaging removes Fire
 Visual verification uses `tests/pip-harness.html`. Compare the same expanded, compact, rating-open, and track-change scenarios before and after view changes.
 
 ## Visual development
+
+With lyrics open, Auto controls use the full controller at 320 × 560 and above. Narrower or shorter windows use a slim transport bar. Below 220 pixels wide or 180 pixels high, only play/pause and next remain. The smallest supported content viewport is 96 × 96; browsers may impose a larger native window minimum. Controller-only mode retains full controls at widths of at least 240 pixels.
+
+The display menu also offers Minimal and Hide controls. It remains reachable in every mode. Hiding controls restores lyrics if necessary, so preferences cannot hide both surfaces. Switching control modes does not resize a lyric-visible window.
+
+The View measures lyric text at a common font size and weight, then uses the 95th-percentile width to scale the song consistently as the window narrows. A single exceptional line can wrap without shrinking the entire song. Measurements are cached across active-line changes, and text-size buttons adjust the fitted size. Line spacing scales with the text. Resize cancels the previous scroll animation and follows the active line using its new geometry.
 
 `npm run preview` serves the repository on loopback with `Cache-Control: no-store`. The harness loads the production scripts in manifest order and supplies a concrete Plex DOM fixture, including transformed rating geometry and timed lyrics. Its Browse Plex control closes the fixture's Lyrics Surface through a trusted browser interaction. Focusing the PiP frame resumes lyrics through the same controller listener used in production.
 

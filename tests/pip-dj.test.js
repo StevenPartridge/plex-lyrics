@@ -1,0 +1,1009 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const contentModule = require('../pip-dj-content.js');
+const djModule = require('../pip-dj.js');
+const FakeClock = require('./helpers/fake-clock.js');
+
+// Orchestration uses fixed examples so authoring the real catalogue cannot change these scenarios.
+const fixtureEntries = [
+  { id: 'incoming-01', category: 'incoming', text: 'Coming up: {title}, by {artist}.' },
+  { id: 'incoming-02', category: 'incoming', text: 'Next up, {artist}. This is {title}.' },
+  { id: 'back-01', category: 'back', text: 'That was {previousTitle}, by {previousArtist}. Stay with me.' },
+  { id: 'link-01', category: 'link', text: '{previousTitle}, by {previousArtist}, into {title}, by {artist}.',
+    sameArtistText: '{previousTitle} into {title}, by {artist}.' },
+  { id: 'continuity-01', category: 'continuity', text: "I'll keep the music coming. You make yourself at home." },
+];
+const fixtureContent = { ...contentModule, createDeck: (random) => contentModule.createDeck(random, fixtureEntries) };
+
+function harness(saved = [], voices = [{ name: 'Local', lang: 'en-US', localService: true }], voiceChoice = '', options = {}) {
+  global.PlexLyricsPipDjContent = fixtureContent;
+  const clock = new FakeClock();
+  let wallStart = Number(options.now ?? new Date(2026, 10, 10, 14, 10));
+  class HostDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [wallStart + clock.now])); }
+    static now() { return wallStart + clock.now; }
+  }
+  const storage = options.storage || new Map([
+    [djModule.STORAGE_KEY, JSON.stringify({ version: 1, entries: saved })],
+    [djModule.VOICE_STORAGE_KEY, voiceChoice],
+  ]);
+  const listeners = new Map();
+  const spoken = [];
+  let mediaListener = null;
+  let plays = 0;
+  let pauses = 0;
+  let cancels = 0;
+  const song = { title: 'First', artist: 'Artist', currentTime: 100, duration: 180, mediaSource: 'first',
+    paused: false, ended: false, seeking: false, muted: false, volume: 0.6, playbackRate: 1 };
+  song.element = {
+    pause() { pauses++; song.paused = true; mediaListener?.('pause'); },
+    play() { plays++; song.paused = false; mediaListener?.('playing'); return Promise.resolve(); },
+  };
+  const synth = {
+    speaking: false, pending: false, paused: false,
+    getVoices: () => voices,
+    speak(utterance) { spoken.push(utterance); this.pending = true; },
+    cancel() { cancels++; this.pending = false; this.speaking = false; },
+    addEventListener(type, fn) { listeners.set(type, fn); },
+    removeEventListener(type) { listeners.delete(type); },
+  };
+  const pip = { closed: false, speechSynthesis: synth, SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } } };
+  const host = {
+    Math: { random: () => 0 }, Date: HostDate,
+    performance: { now: () => clock.now }, navigator: { language: 'en-US' },
+    setTimeout: clock.setTimeout.bind(clock), clearTimeout: clock.clearTimeout.bind(clock),
+    addEventListener(type, fn) { listeners.set(type, fn); }, removeEventListener(type) { listeners.delete(type); },
+    localStorage: { getItem: (key) => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) },
+  };
+  const source = {
+    getDjPlaybackSnapshot: () => ({ ...song }), getNowPlayingSnapshot: () => ({ ...song }),
+    observeDjPlayback(fn) { mediaListener = fn; return () => { mediaListener = null; }; },
+  };
+  const previousSpeech = globalThis.PlexLyricsPipSpeech;
+  if (options.speech) globalThis.PlexLyricsPipSpeech = { create: () => options.speech };
+  let dj;
+  try { dj = djModule.create(host, pip, source); }
+  finally { globalThis.PlexLyricsPipSpeech = previousSpeech; }
+  return {
+    dj, clock, song, synth, pip, host, listeners, storage, spoken,
+    setTime(date) { wallStart = Number(date) - clock.now; },
+    get plays() { return plays; }, get pauses() { return pauses; }, get cancels() { return cancels; },
+    get observing() { return Boolean(mediaListener); },
+    event: (type) => mediaListener?.(type),
+    next(title = 'Second', overrides = {}) {
+      Object.assign(song, { title, mediaSource: title, currentTime: 0.05, paused: false, ...overrides });
+      dj.update();
+    },
+    start() { synth.pending = false; synth.speaking = true; spoken.at(-1).onstart?.(); },
+    end() { synth.speaking = false; synth.pending = false; spoken.at(-1).onend?.(); },
+  };
+}
+const entry = (text = 'About to play Second.', kind = 'song') => ({ kind, title: 'Second', artist: 'Artist', text });
+
+function builtInHarness(voiceChoice = '', saved = [], options = {}) {
+  const requests = [];
+  const clips = [];
+  let warms = 0;
+  let stops = 0;
+  let closes = 0;
+  const speech = {
+    voices: ['Heart', 'Puck', 'Bella'].map((name) => ({ name, lang: 'en-US', builtIn: true,
+      localService: true, voiceURI: `kokoro:${name === 'Puck' ? 'am' : 'af'}_${name.toLowerCase()}` })),
+    warm() { warms++; return Promise.resolve(); },
+    status: () => 'ready',
+    prepare(text, voice, signal) {
+      return new Promise((resolve, reject) => requests.push({ text, voice, signal, resolve, reject }));
+    },
+    close() { closes++; },
+  };
+  const h = harness(saved, undefined, voiceChoice, { ...options, speech });
+  return { ...h, requests, clips, get warms() { return warms; }, get stops() { return stops; }, get closes() { return closes; },
+    get pauses() { return h.pauses; }, get plays() { return h.plays; }, get cancels() { return h.cancels; },
+    resolve(index = requests.length - 1, canPlay = true) {
+      requests[index].resolve({ canPlay: () => canPlay,
+        play(callbacks) { clips.push(callbacks); callbacks.onstart(); return () => { stops++; }; },
+      });
+    },
+  };
+}
+const settleSpeech = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+
+test('built-in Heart preloads, generates with music playing, then pauses only for ready audio', async () => {
+  const h = builtInHarness();
+  assert.equal(h.dj.status().voiceId, 'kokoro:af_heart');
+  h.dj.setEnabled(true);
+  assert.equal(h.warms, 1);
+  assert.equal(h.requests.length, 0, 'enabling mid-song does not prepare an intro');
+  h.next();
+  assert.equal(h.dj.status().preparing, true);
+  assert.equal(h.requests.length, 1);
+  h.clock.tick(2000);
+  h.song.currentTime = 2.05;
+  h.song.volume = 0.3;
+  assert.equal(h.pauses, 0);
+  assert.equal(h.song.paused, false);
+  h.resolve(); await settleSpeech();
+  assert.equal(h.pauses, 1);
+  assert.equal(h.song.paused, true);
+  assert.equal(h.clips[0].volume, 0.3);
+  assert.equal(h.dj.status().preparing, false);
+  h.clips[0].onend();
+  assert.equal(h.plays, 1);
+  assert.equal(h.song.paused, false);
+  assert.equal(h.spoken.length, 0, 'built-in audio does not ask the system to pick a voice');
+});
+
+test('late or failed built-in preparation never pauses music or substitutes a system voice', async () => {
+  for (const failure of ['late', 'rejected', 'blocked', 'busy']) {
+    const h = builtInHarness(); h.dj.setEnabled(true); h.next();
+    if (failure === 'late') h.clock.tick(15000);
+    if (failure === 'rejected') h.requests[0].reject(new Error('Model failed'));
+    else { if (failure === 'busy') h.synth.speaking = true; h.resolve(0, failure !== 'blocked'); }
+    await settleSpeech();
+    assert.equal(h.pauses + h.plays, 0, failure);
+    assert.equal(h.spoken.length + h.clips.length + h.cancels, 0, failure);
+    assert.equal(h.song.paused, false);
+    if (failure === 'late') assert.match(h.dj.status().speechNotice, /Music kept playing/);
+    h.dj.close();
+  }
+});
+
+test('canceling pending built-in speech discards stale results without changing playback', async () => {
+  for (const action of ['transport', 'disable', 'close', 'voice', 'storage', 'seek', 'pause', 'source']) {
+    const h = builtInHarness(); h.dj.setEnabled(true); h.next();
+    if (action === 'transport') h.dj.interrupt();
+    if (action === 'disable') h.dj.setEnabled(false);
+    if (action === 'close') h.dj.close();
+    if (action === 'voice') h.dj.setVoice('kokoro:am_puck');
+    if (action === 'storage') {
+      h.storage.set(djModule.VOICE_STORAGE_KEY, 'kokoro:am_puck');
+      h.listeners.get('storage')({ key: djModule.VOICE_STORAGE_KEY });
+    }
+    if (action === 'seek') { h.song.currentTime = 30; h.event('seeking'); }
+    if (action === 'pause') { h.song.paused = true; h.event('pause'); }
+    if (action === 'source') { h.song.mediaSource = 'replacement'; h.dj.update(); }
+    assert.equal(h.requests[0].signal.aborted, true, action);
+    h.resolve(); await settleSpeech();
+    assert.equal(h.pauses + h.plays + h.clips.length, 0, action);
+    h.dj.close();
+  }
+});
+
+test('an old generation cannot speak over the next track or resume after a user interrupts audio', async () => {
+  const h = builtInHarness(); h.dj.setEnabled(true); h.next();
+  h.next('Third');
+  assert.equal(h.requests.length, 2);
+  h.resolve(0); await settleSpeech();
+  assert.equal(h.clips.length + h.pauses, 0);
+  h.resolve(1); await settleSpeech();
+  assert.equal(h.clips.length, 1);
+  h.dj.interrupt();
+  assert.equal(h.stops, 1);
+  h.clips[0].onend();
+  assert.equal(h.plays, 0, 'a stale end callback cannot take over the user transport action');
+});
+
+test('built-in voice comparison can prepare, stop and play with DJ off without touching music', async () => {
+  for (const paused of [true, false]) {
+    const h = builtInHarness(); h.song.paused = paused;
+    h.dj.testVoice();
+    assert.equal(h.dj.status().preparing, true);
+    const text = h.requests[0].text;
+    h.dj.testVoice();
+    assert.equal(h.requests[0].signal.aborted, true);
+    h.resolve(0); await settleSpeech();
+    assert.equal(h.clips.length, 0);
+    h.dj.setVoice('kokoro:am_puck'); h.dj.testVoice();
+    assert.equal(h.requests[1].voice, 'kokoro:am_puck');
+    assert.equal(h.requests[1].text, text);
+    h.resolve(1); await settleSpeech();
+    assert.equal(h.dj.status().testingVoice, true);
+    h.clips[0].onend();
+    assert.equal(h.dj.status().testingVoice, false);
+    assert.equal(h.pauses + h.plays, 0);
+    assert.equal(h.song.paused, paused);
+    h.dj.close();
+  }
+});
+
+test('system choices remain explicit and built-in random mode varies only the bundled voices', async () => {
+  const h = builtInHarness('kokoro:random');
+  h.dj.setEnabled(true);
+  for (const [title, expected] of [['Second', 'kokoro:af_heart'], ['Third', 'kokoro:am_puck']]) {
+    h.next(title); assert.equal(h.requests.at(-1).voice, expected);
+    h.resolve(); await settleSpeech(); h.clips.at(-1).onend();
+  }
+  h.dj.setVoice('system:auto');
+  assert.equal(h.dj.status().voice, 'Local');
+  h.dj.testVoice();
+  assert.equal(h.spoken.length, 1);
+  assert.equal(h.requests.length, 2);
+  h.start(); h.end();
+  h.dj.close();
+});
+
+test('clock decisions are claimed only after prepared built-in audio actually starts', async () => {
+  const h = builtInHarness('', [], { now: new Date(2026, 10, 10, 14, 29) });
+  h.dj.setEnabled(true); h.next();
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+  h.resolve(); await settleSpeech();
+  assert.ok(Number(h.storage.get(djModule.TIME_STORAGE_KEY)) > 0);
+  h.dj.close();
+});
+
+test('Auto avoids stock character voices when a narration voice is available', () => {
+  const voices = [
+    { name: 'Albert', voiceURI: 'com.apple.speech.synthesis.voice.Albert', lang: 'en-US', localService: true, default: true },
+    { name: 'Samantha', voiceURI: 'com.apple.voice.compact.en-US.Samantha', lang: 'en-US', localService: true },
+  ];
+  const h = harness([], voices);
+  h.dj.preview();
+  assert.equal(h.spoken[0].voice, voices[1]);
+});
+
+test('Random avoids character voices and duplicate quality variants of one speaker', () => {
+  const voices = [
+    { name: 'Albert', voiceURI: 'com.apple.speech.synthesis.voice.Albert', lang: 'en-US', localService: true },
+    { name: 'Samantha', voiceURI: 'com.apple.voice.compact.en-US.Samantha', lang: 'en-US', localService: true },
+    { name: 'Samantha (Enhanced)', voiceURI: 'com.apple.voice.enhanced.en-US.Samantha', lang: 'en-US', localService: true },
+    { name: 'Daniel', voiceURI: 'com.apple.voice.compact.en-GB.Daniel', lang: 'en-GB', localService: true },
+  ];
+  const h = harness([], voices, djModule.RANDOM_VOICE);
+  h.dj.preview();
+  assert.equal(h.spoken[0].voice, voices[2]);
+  h.start(); h.end();
+  h.dj.preview();
+  assert.equal(h.spoken[1].voice, voices[3]);
+});
+
+test('Auto prefers labelled quality upgrades while manual choices retain every local variant', () => {
+  const voices = [
+    { name: 'Samantha', voiceURI: 'com.apple.voice.compact.en-US.Samantha', lang: 'en-US', localService: true, default: true },
+    { name: 'Samantha (Enhanced)', voiceURI: 'com.apple.voice.enhanced.en-US.Samantha', lang: 'en-US', localService: true },
+    { name: 'Samantha (Premium)', voiceURI: 'com.apple.voice.premium.en-US.Samantha', lang: 'en-US', localService: true },
+    { name: 'Cloud (Premium)', voiceURI: 'cloud', lang: 'en-US', localService: false },
+    { name: 'Bells', voiceURI: 'com.apple.speech.synthesis.voice.Bells', lang: 'en-US', localService: true },
+  ];
+  const h = harness([], voices);
+  h.dj.testVoice();
+  assert.equal(h.spoken[0].voice, voices[2]);
+  h.start(); h.end();
+  for (const item of voices.filter((voice) => voice.localService)) {
+    h.dj.setVoice(item.voiceURI);
+    h.dj.testVoice();
+    assert.equal(h.spoken.at(-1).voice, item, `must request the exact selected voice: ${item.name}`);
+    assert.equal(h.spoken.at(-1).text, h.spoken[0].text, 'comparison text stays identical');
+    h.start(); h.end();
+  }
+  assert.equal(h.dj.status().voices.find((item) => item.id === voices[2].voiceURI).quality, 'Premium');
+  assert.equal(h.dj.status().voices.find((item) => item.name === 'Bells').character, true);
+  assert.equal(h.dj.status().voices.some((item) => item.id === 'cloud'), false);
+  assert.equal(h.plays + h.pauses, 0);
+});
+
+test('voice comparison leaves the intro deck and automatic random voice sequence untouched', () => {
+  const voices = [
+    { name: 'Alpha', voiceURI: 'alpha', lang: 'en-US', localService: true },
+    { name: 'Beta', voiceURI: 'beta', lang: 'en-US', localService: true },
+  ];
+  const h = harness([], voices, djModule.RANDOM_VOICE);
+  const untouched = harness([], voices, djModule.RANDOM_VOICE);
+  h.dj.testVoice();
+  assert.equal(h.dj.status().testingVoice, true);
+  assert.equal(h.dj.status().speakingVoice, 'Alpha');
+  h.dj.testVoice(); // Stop the sample, including all pending callbacks.
+  assert.equal(h.dj.status().testingVoice, false);
+  assert.equal(h.clock.timers.size, 0);
+  h.dj.preview(); untouched.dj.preview();
+  assert.equal(h.spoken.at(-1).text, untouched.spoken[0].text);
+  h.start(); h.end(); untouched.start(); untouched.end();
+  h.dj.setEnabled(true); untouched.dj.setEnabled(true);
+  h.next(); untouched.next();
+  assert.equal(h.spoken.at(-1).voice, untouched.spoken.at(-1).voice);
+  assert.equal(h.spoken.at(-1).text, untouched.spoken.at(-1).text);
+});
+
+test('speech failures report the requested voice without substituting or leaving music paused', () => {
+  const voices = [
+    { name: 'Alpha', voiceURI: 'alpha', lang: 'en-US', localService: true },
+    { name: 'Beta', voiceURI: 'beta', lang: 'en-US', localService: true },
+  ];
+  const h = harness([], voices, 'beta');
+  h.dj.testVoice();
+  const staleError = h.spoken[0].onerror;
+  staleError({ error: 'voice-unavailable' });
+  assert.match(h.dj.status().speechNotice, /could not play this voice/);
+  assert.equal(h.dj.status().voiceChoice, 'beta');
+  assert.equal(h.spoken.length, 1);
+  h.dj.testVoice();
+  assert.equal(h.dj.status().speechNotice, '');
+  staleError();
+  assert.equal(h.dj.status().testingVoice, true);
+  h.clock.tick(5000);
+  assert.match(h.dj.status().speechNotice, /did not start/);
+  h.dj.setEnabled(true); h.next();
+  h.spoken.at(-1).onerror({ error: 'synthesis-failed' });
+  assert.equal(h.song.paused, false);
+  assert.equal(h.dj.status().voiceChoice, 'beta');
+});
+
+test('a voice list with only characters still permits speech and duplicate IDs are listed once', () => {
+  const character = { name: 'Bells', voiceURI: 'bells', lang: 'en-US', localService: true };
+  const h = harness([], [character, { ...character }], djModule.RANDOM_VOICE);
+  assert.equal(h.dj.status().voices.length, 1);
+  h.dj.testVoice();
+  assert.equal(h.spoken[0].voice.voiceURI, 'bells');
+});
+
+test('disabled by default and enabling mid-song never interrupts playback', () => {
+  const h = harness([entry('Artist intro', 'artist')]);
+  h.next();
+  assert.equal(h.spoken.length, 0);
+  assert.equal(h.clock.timers.size, 0);
+  h.dj.setEnabled(true);
+  assert.equal(h.spoken.length, 0);
+  assert.equal(h.observing, true);
+  h.dj.setEnabled(false);
+  assert.equal(h.clock.timers.size, 0);
+  assert.equal(h.observing, false);
+});
+
+test('song text wins over artist fallback; end resumes exactly once', () => {
+  const h = harness([entry(), entry('Artist intro', 'artist')]);
+  h.dj.setEnabled(true);
+  h.next();
+  assert.equal(h.spoken[0].text, 'About to play Second.');
+  assert.equal(h.spoken[0].volume, 0.6);
+  assert.equal(h.song.paused, true);
+  h.clock.tick(25);
+  h.start();
+  h.clock.tick(1000);
+  assert.equal(h.song.paused, true);
+  h.end();
+  assert.equal(h.plays, 1);
+  h.dj.update();
+  assert.equal(h.spoken.length, 1);
+  h.next('Third');
+  assert.equal(h.spoken[1].text, 'Artist intro');
+});
+
+test('random intros cover unsaved songs and artists without changing the saved library', () => {
+  const h = harness();
+  const saved = h.storage.get(djModule.STORAGE_KEY);
+  h.dj.setEnabled(true);
+  assert.equal(h.spoken.length, 0, 'enabling still leaves the current song alone');
+  h.next();
+  assert.equal(h.spoken[0].text, 'Coming up: Second, by Artist.');
+  assert.equal(h.song.paused, true);
+  h.start(); h.end();
+  assert.equal(h.plays, 1);
+  h.next('Third', { artist: 'Someone Else' });
+  assert.equal(h.spoken[1].text, 'Next up, Someone Else. This is Third.');
+  h.start(); h.end();
+  assert.equal(h.plays, 2);
+  assert.equal(h.storage.get(djModule.STORAGE_KEY), saved);
+  assert.equal(h.dj.status().count, 0);
+});
+
+test('removing saved text restores random intros without recreating the entry', () => {
+  const h = harness([entry()]);
+  h.dj.save('song', entry(), '');
+  h.dj.setEnabled(true); h.next();
+  assert.equal(h.spoken[0].text, 'Coming up: Second, by Artist.');
+  assert.equal(h.dj.status().songText, '');
+  assert.deepEqual(JSON.parse(h.storage.get(djModule.STORAGE_KEY)).entries, []);
+});
+
+test('remote-only voices, busy speech, paused and late tracks leave music alone with saved or random text', () => {
+  for (const scenario of ['remote', 'busy', 'paused', 'late', 'muted']) {
+    for (const saved of [[], [entry()]]) {
+      const h = harness(saved, scenario === 'remote'
+        ? [{ name: 'Remote', lang: 'en-US', localService: false }] : undefined);
+      h.dj.setEnabled(true);
+      if (scenario === 'busy') h.synth.speaking = true;
+      h.next('Second', scenario === 'paused' ? { paused: true } : scenario === 'late'
+        ? { currentTime: 3 } : scenario === 'muted' ? { muted: true } : {});
+      assert.equal(h.pauses, 0, scenario);
+      assert.equal(h.spoken.length, 0, scenario);
+      assert.equal(h.cancels, 0, scenario);
+    }
+  }
+});
+
+test('cold or failing speech is canceled within 250 ms and stale callbacks cannot restart it', () => {
+  const h = harness([entry()]);
+  h.dj.setEnabled(true);
+  h.next();
+  const staleStart = h.spoken[0].onstart;
+  h.clock.tick(249);
+  assert.equal(h.song.paused, true);
+  h.clock.tick(1);
+  assert.equal(h.song.paused, false);
+  assert.equal(h.cancels, 1);
+  staleStart();
+  assert.equal(h.plays, 1);
+  h.next('First');
+  h.next();
+  h.spoken.at(-1).onerror();
+  assert.equal(h.plays, 2);
+});
+
+test('manual transport, seek, media replacement, and new tracks relinquish pause ownership', () => {
+  for (const action of ['user', 'seeking', 'replacement', 'track']) {
+    const h = harness([entry()]);
+    h.dj.setEnabled(true); h.next(); h.start();
+    if (action === 'replacement') { h.song.element = {}; h.dj.update(); }
+    else if (action === 'track') h.next('Third', { currentTime: 3 });
+    else h.event(action);
+    h.clock.tick(1000);
+    h.dj.close();
+    assert.equal(h.cancels, 1, action);
+    assert.equal(h.plays, 0, action);
+  }
+});
+
+test('a new song gets its own random intro without inheriting the previous pause', () => {
+  const h = harness([entry()]);
+  h.dj.setEnabled(true); h.next(); h.start();
+  const staleEnd = h.spoken[0].onend;
+  h.next('Third');
+  assert.equal(h.cancels, 1);
+  assert.equal(h.plays, 0, 'canceling the old intro cannot resume the new song');
+  assert.equal(h.song.paused, true, 'the new intro owns its own pause');
+  assert.equal(h.spoken[1].text, 'Coming up: Third, by Artist.');
+  staleEnd();
+  assert.equal(h.plays, 0);
+  assert.equal(h.song.paused, true);
+  h.start(); h.end();
+  assert.equal(h.plays, 1);
+});
+
+test('close and disable stop narration, release owned pause and remove all work', () => {
+  for (const action of ['close', 'disable']) {
+    const h = harness([entry()]);
+    h.dj.setEnabled(true); h.next(); h.start();
+    if (action === 'close') h.dj.close(); else h.dj.setEnabled(false);
+    assert.equal(h.song.paused, false);
+    assert.equal(h.observing, false);
+    assert.equal(h.clock.timers.size, 0);
+    h.dj.close();
+    assert.equal(h.listeners.size, 0);
+    assert.equal(h.plays, 1);
+  }
+});
+
+test('polling accelerates near the predicted end; media events bypass the 500 ms wait', () => {
+  const h = harness([entry()]);
+  h.dj.setEnabled(true);
+  assert.equal([...h.clock.timers.values()][0].due, 500);
+  h.song.currentTime = 178.6;
+  h.dj.update();
+  assert.equal([...h.clock.timers.values()][0].due, 50);
+  Object.assign(h.song, { title: 'Second', mediaSource: 'second', currentTime: 0.01 });
+  h.event('playing');
+  assert.equal(h.spoken.length, 1);
+});
+
+test('early metadata waits for the media reset; enabling never replays a saved intro', () => {
+  const h = harness([entry()]);
+  h.dj.setEnabled(true);
+  h.next('Second', { currentTime: 179.8 });
+  assert.equal(h.spoken.length, 0);
+  h.song.currentTime = 0.1;
+  h.clock.tick(50);
+  assert.equal(h.spoken.length, 1);
+  h.dj.setEnabled(false); h.dj.setEnabled(true);
+  assert.equal(h.spoken.length, 1);
+});
+
+test('normalizes keys, saves only text, preserves other-tab changes and refuses corrupt data', () => {
+  const h = harness();
+  assert.equal(djModule.keyFor('song', { title: ' SECOND ', artist: 'Artist' }), djModule.keyFor('song', entry()));
+  h.dj.save('song', entry(), 'Hello');
+  const other = entry('Different artist', 'artist'); other.artist = 'Other';
+  h.storage.set(djModule.STORAGE_KEY, JSON.stringify({ version: 1, entries: [entry('Hello'), other] }));
+  h.dj.save('song', entry(), 'Edited');
+  assert.equal(JSON.parse(h.storage.get(djModule.STORAGE_KEY)).entries.length, 2);
+  h.dj.save('song', entry(), '');
+  assert.equal(JSON.parse(h.storage.get(djModule.STORAGE_KEY)).entries.length, 1);
+  h.storage.set(djModule.STORAGE_KEY, '{broken');
+  assert.throws(() => h.dj.save('song', entry(), 'Do not overwrite'));
+  assert.equal(h.storage.get(djModule.STORAGE_KEY), '{broken');
+  h.listeners.get('storage')({ key: djModule.STORAGE_KEY });
+  assert.equal(h.dj.status().canEdit, false);
+});
+
+test('voices arriving later are used locally; stalled speech has a completion watchdog', () => {
+  const voices = [];
+  const h = harness([entry()], voices);
+  h.dj.setEnabled(true);
+  voices.push({ name: 'Installed', lang: 'en-US', localService: true });
+  h.listeners.get('voiceschanged')();
+  h.next(); h.start();
+  assert.equal(h.spoken[0].voice.name, 'Installed');
+  h.clock.tick(45000);
+  assert.equal(h.song.paused, false);
+});
+
+test('muting stops the intro and resumes the owned media in its muted state', () => {
+  const h = harness([entry()]);
+  h.dj.setEnabled(true); h.next(); h.start();
+  h.song.muted = true;
+  h.event('volumechange');
+  assert.equal(h.cancels, 1);
+  assert.equal(h.song.paused, false);
+  assert.equal(h.song.muted, true);
+});
+
+test('storage write failure preserves the saved entry and the active in-memory library', () => {
+  const h = harness([entry('Original')]);
+  h.host.localStorage.setItem = () => { throw new Error('Quota'); };
+  assert.throws(() => h.dj.save('song', entry(), 'Replacement'));
+  h.dj.setEnabled(true); h.next();
+  assert.equal(h.spoken[0].text, 'Original');
+});
+
+
+test('blocked voice enumeration and rejected utterances cannot disrupt the player', () => {
+  const h = harness([entry()]);
+  h.synth.getVoices = () => { throw new Error('Blocked'); };
+  assert.doesNotThrow(() => h.listeners.get('voiceschanged')());
+  assert.equal(h.dj.status().voice, '');
+  h.dj.setEnabled(true); h.next();
+  assert.equal(h.pauses, 0);
+  h.synth.getVoices = () => [{ name: 'Local', lang: 'en', localService: true }];
+  h.listeners.get('voiceschanged')();
+  h.pip.SpeechSynthesisUtterance = class { constructor() { throw new Error('Blocked'); } };
+  h.next('First');
+  assert.doesNotThrow(() => h.next());
+  assert.equal(h.pauses, 0);
+});
+
+test('voice choices use stable local IDs, persist, and apply only to the next intro', () => {
+  const voices = [
+    { name: 'Same name', voiceURI: 'local-us', lang: 'en-US', localService: true },
+    { name: 'Same name', voiceURI: 'local-uk', lang: 'en-GB', localService: true },
+    { name: 'Cloud', voiceURI: 'remote', lang: 'en-US', localService: false },
+  ];
+  const h = harness([], voices, 'local-uk');
+  assert.deepEqual(h.dj.status().voices.map((item) => item.id), ['local-uk', 'local-us']);
+  assert.equal(h.dj.status().voiceChoice, 'local-uk');
+  assert.throws(() => h.dj.setVoice('remote'));
+  assert.equal(h.storage.get(djModule.VOICE_STORAGE_KEY), 'local-uk');
+  h.dj.setEnabled(true); h.next();
+  assert.equal(h.spoken[0].voice, voices[1]);
+  h.dj.setVoice('local-us');
+  assert.equal(h.spoken[0].voice, voices[1], 'changing the choice must not alter active speech');
+  assert.equal(h.storage.get(djModule.VOICE_STORAGE_KEY), 'local-us');
+  h.start(); h.end();
+  h.next('Third');
+  assert.equal(h.spoken[1].voice, voices[0]);
+  h.start(); h.end();
+  h.dj.setVoice('');
+  assert.equal(h.dj.status().voiceChoice, '');
+  assert.equal(h.storage.get(djModule.VOICE_STORAGE_KEY), '');
+});
+
+test('unavailable saved voices fall back locally and return when installed voices arrive', () => {
+  const voices = [{ name: 'Original', voiceURI: 'original', lang: 'en-US', localService: true }];
+  const h = harness([], voices, 'later');
+  assert.equal(h.dj.status().voiceFallback, true);
+  assert.equal(h.dj.status().voiceChoice, '');
+  assert.equal(h.dj.status().voice, 'Original');
+  h.dj.setEnabled(true); h.next(); h.start(); h.end();
+  voices.push({ name: 'Later', voiceURI: 'later', lang: 'en-US', localService: true });
+  h.listeners.get('voiceschanged')();
+  assert.equal(h.dj.status().voiceChoice, 'later');
+  assert.equal(h.dj.status().voiceFallback, false);
+  h.next('Third');
+  assert.equal(h.spoken[1].voice, voices[1]);
+  h.start(); h.end();
+  voices.pop();
+  h.listeners.get('voiceschanged')();
+  assert.equal(h.dj.status().voice, 'Original');
+  assert.equal(h.storage.get(djModule.VOICE_STORAGE_KEY), 'later', 'temporary absence must preserve the preference');
+});
+
+test('voice changes from another tab are applied and failed writes keep the current choice', () => {
+  const voices = [
+    { name: 'Original', voiceURI: 'original', lang: 'en-US', localService: true },
+    { name: 'Other', voiceURI: 'other', lang: 'en-US', localService: true },
+  ];
+  const h = harness([], voices);
+  h.storage.set(djModule.VOICE_STORAGE_KEY, 'other');
+  h.listeners.get('storage')({ key: djModule.VOICE_STORAGE_KEY });
+  assert.equal(h.dj.status().voiceChoice, 'other');
+  h.host.localStorage.setItem = () => { throw new Error('Quota'); };
+  assert.throws(() => h.dj.setVoice('original'));
+  assert.equal(h.dj.status().voiceChoice, 'other');
+  h.dj.setEnabled(true); h.next();
+  assert.equal(h.spoken[0].voice, voices[1]);
+});
+
+test('preview uses the selected local voice with DJ off and leaves playback untouched', () => {
+  const voices = [
+    { name: 'Original', voiceURI: 'original', lang: 'en-US', localService: true },
+    { name: 'Selected', voiceURI: 'selected', lang: 'en-GB', localService: true },
+  ];
+  for (const state of [{ paused: false }, { paused: true }, { element: null, paused: true }]) {
+    const h = harness([], voices, 'selected');
+    Object.assign(h.song, state);
+    const stored = [...h.storage];
+    assert.equal(h.dj.status().canPreview, true);
+    h.dj.preview();
+    assert.equal(h.spoken[0].voice, voices[1]);
+    assert.equal(h.spoken[0].lang, 'en-GB');
+    assert.equal(h.spoken[0].text, 'Coming up: First, by Artist.');
+    assert.equal(h.dj.status().previewing, true);
+    h.start(); h.end();
+    assert.equal(h.dj.status().previewing, false);
+    assert.equal(h.song.currentTime, 100);
+    assert.equal(h.song.paused, state.paused);
+    assert.equal(h.pauses, 0);
+    assert.equal(h.plays, 0);
+    assert.equal(h.observing, false);
+    assert.equal(h.clock.timers.size, 0);
+    assert.deepEqual([...h.storage], stored);
+    h.dj.close();
+  }
+});
+
+test('preview toggles to Stop and stale completions cannot stop a later sample', () => {
+  const h = harness();
+  h.dj.preview();
+  const staleEnd = h.spoken[0].onend;
+  h.dj.preview();
+  assert.equal(h.cancels, 1);
+  assert.equal(h.dj.status().previewing, false);
+  h.dj.preview();
+  staleEnd();
+  assert.equal(h.dj.status().previewing, true);
+  assert.equal(h.spoken.length, 2);
+  h.start(); h.end();
+  assert.equal(h.dj.status().previewing, false);
+  assert.equal(h.cancels, 1);
+});
+
+test('voice changes, disable, transport, and close cancel previews without touching music', () => {
+  for (const action of ['voice', 'storage', 'disable', 'transport', 'close']) {
+    const h = harness();
+    h.dj.setEnabled(true);
+    h.dj.preview(); h.start();
+    if (action === 'voice') h.dj.setVoice('');
+    else if (action === 'storage') h.listeners.get('storage')({ key: djModule.VOICE_STORAGE_KEY });
+    else if (action === 'disable') h.dj.setEnabled(false);
+    else if (action === 'transport') h.dj.interrupt();
+    else h.dj.close();
+    assert.equal(h.dj.status().previewing, false, action);
+    assert.equal(h.cancels, 1, action);
+    assert.equal(h.pauses, 0, action);
+    assert.equal(h.plays, 0, action);
+    h.dj.close();
+    assert.equal(h.clock.timers.size, 0, action);
+    assert.equal(h.listeners.size, 0, action);
+    const spoken = h.spoken.length;
+    h.dj.preview();
+    assert.equal(h.spoken.length, spoken, 'closed PiP cannot preview');
+  }
+});
+
+test('previews skip unavailable or occupied speech and recover from errors, cold starts, and missing completion', () => {
+  for (const scenario of ['remote', 'busy', 'missing', 'throw', 'error', 'cold', 'watchdog']) {
+    const h = harness([], scenario === 'remote'
+      ? [{ name: 'Cloud', lang: 'en-US', localService: false }] : undefined);
+    if (scenario === 'busy') h.synth.speaking = true;
+    if (scenario === 'missing') h.pip.SpeechSynthesisUtterance = undefined;
+    if (scenario === 'throw') h.synth.speak = () => { throw new Error('Blocked'); };
+    h.dj.preview();
+    if (['remote', 'busy', 'missing'].includes(scenario)) {
+      assert.equal(h.spoken.length, 0, scenario);
+      assert.equal(h.cancels, 0, scenario);
+    } else if (scenario === 'error') {
+      h.synth.pending = false;
+      h.spoken[0].onerror();
+    } else if (scenario === 'cold') {
+      h.clock.tick(4999);
+      assert.equal(h.dj.status().previewing, true, 'an explicit preview allows a cold voice time to start');
+      h.clock.tick(1);
+      assert.equal(h.cancels, 1);
+    } else if (scenario === 'watchdog') {
+      h.start(); h.clock.tick(45000);
+      assert.equal(h.cancels, 1);
+    }
+    assert.equal(h.dj.status().previewing, false, scenario);
+    assert.equal(h.clock.timers.size, 0, scenario);
+    assert.equal(h.pauses, 0, scenario);
+    assert.equal(h.plays, 0, scenario);
+    h.dj.close();
+  }
+});
+
+test('previews and automatic intros cannot overlap or take over each other', () => {
+  const h = harness();
+  h.dj.setEnabled(true); h.next(); h.start();
+  assert.equal(h.dj.status().canPreview, false);
+  h.dj.preview();
+  assert.equal(h.spoken.length, 1);
+  assert.equal(h.cancels, 0);
+  h.end();
+  assert.equal(h.dj.status().canPreview, true);
+  h.dj.preview();
+  h.next('Third');
+  assert.equal(h.spoken.length, 2, 'a track arriving during a preview must not queue another utterance');
+  assert.equal(h.pauses, 1);
+  h.start(); h.end();
+  h.next('Fourth');
+  assert.equal(h.spoken.length, 3, 'future automatic intros remain enabled');
+  assert.equal(h.pauses, 2);
+  h.dj.close();
+});
+
+test('random mode persists and selects a different local language-matched voice once per song', () => {
+  const voices = [
+    { name: 'French', voiceURI: 'fr', lang: 'fr-FR', localService: true },
+    { name: 'Cloud', voiceURI: 'cloud', lang: 'en-US', localService: false },
+    { name: 'Alpha', voiceURI: 'alpha', lang: 'en-US', localService: true },
+    { name: 'Beta', voiceURI: 'beta', lang: 'en-GB', localService: true },
+  ];
+  const h = harness([entry('Saved artist intro', 'artist')], voices);
+  let draws = 0;
+  h.host.Math.random = () => { draws++; return 0; };
+  h.dj.setVoice(djModule.RANDOM_VOICE);
+  h.dj.setEnabled(true);
+  assert.equal(h.storage.get(djModule.VOICE_STORAGE_KEY), djModule.RANDOM_VOICE);
+  assert.equal(h.dj.status().voiceChoice, djModule.RANDOM_VOICE);
+  assert.equal(h.dj.status().voiceFallback, false);
+  assert.equal(h.spoken.length, 0, 'choosing Random or enabling DJ leaves the current song alone');
+  assert.equal(draws, 0);
+  for (const [index, expected] of ['alpha', 'beta', 'alpha'].entries()) {
+    h.next(`Song ${index}`);
+    assert.equal(h.spoken[index].voice.voiceURI, expected);
+    assert.equal(h.spoken[index].text, 'Saved artist intro');
+    h.dj.update(); h.dj.status();
+    h.listeners.get('voiceschanged')();
+    assert.equal(draws, index + 1, 'refreshing and enumerating must not draw another voice');
+    assert.equal(h.spoken[index].voice.voiceURI, expected);
+    h.start(); h.end();
+    assert.equal(h.plays, index + 1);
+  }
+  h.dj.close();
+});
+
+test('random mode restores from storage and adapts to reordered or removed voices by stable ID', () => {
+  const voices = [
+    { name: 'Same', voiceURI: 'alpha', lang: 'en-US', localService: true },
+    { name: 'Same', voiceURI: 'beta', lang: 'en-US', localService: true },
+  ];
+  const h = harness([], voices, djModule.RANDOM_VOICE);
+  assert.equal(h.dj.status().voiceChoice, djModule.RANDOM_VOICE);
+  h.dj.setEnabled(true); h.next(); h.start(); h.end();
+  const firstId = h.spoken[0].voice.voiceURI;
+  voices.reverse();
+  voices[0] = { ...voices[0] };
+  h.listeners.get('voiceschanged')();
+  h.next('Third');
+  assert.notEqual(h.spoken[1].voice.voiceURI, firstId);
+  h.start(); h.end();
+  voices.splice(0, voices.length, { ...voices.find((item) => item.voiceURI === firstId) });
+  h.listeners.get('voiceschanged')();
+  h.next('Fourth');
+  assert.equal(h.spoken[2].voice.voiceURI, firstId);
+  h.start(); h.end();
+  h.next('Fifth');
+  assert.equal(h.spoken[3].voice.voiceURI, firstId, 'one eligible voice is allowed to repeat');
+  h.dj.close();
+});
+
+test('random mode falls back to other local languages and skips safely when no local voice exists', () => {
+  const voices = [
+    { name: 'French', voiceURI: 'fr', lang: 'fr-FR', localService: true },
+    { name: 'German', voiceURI: 'de', lang: 'de-DE', localService: true },
+    { name: 'Cloud', voiceURI: 'cloud', lang: 'en-US', localService: false },
+  ];
+  const h = harness([], voices, djModule.RANDOM_VOICE);
+  h.dj.setEnabled(true); h.next(); h.start(); h.end();
+  h.next('Third');
+  assert.notEqual(h.spoken[0].voice.voiceURI, h.spoken[1].voice.voiceURI);
+  assert.ok(h.spoken.every((utterance) => utterance.voice.localService === true));
+  h.start(); h.end();
+  voices.splice(0, voices.length);
+  h.listeners.get('voiceschanged')();
+  h.next('Fourth');
+  assert.equal(h.spoken.length, 2);
+  assert.equal(h.pauses, 2, 'no local voice must never hold playback');
+  assert.equal(h.dj.status().voiceChoice, djModule.RANDOM_VOICE);
+  assert.equal(h.dj.status().canPreview, false);
+  assert.equal(h.dj.status().voiceFallback, false);
+  h.dj.close();
+});
+
+test('random previews vary independently and do not advance the song voice sequence', () => {
+  const voices = [
+    { name: 'Alpha', voiceURI: 'alpha', lang: 'en-US', localService: true },
+    { name: 'Beta', voiceURI: 'beta', lang: 'en-US', localService: true },
+  ];
+  const h = harness([], voices, djModule.RANDOM_VOICE);
+  h.dj.setEnabled(true); h.next(); h.start(); h.end();
+  assert.equal(h.spoken[0].voice.voiceURI, 'alpha');
+  h.dj.preview(); h.start(); h.end();
+  h.dj.preview(); h.start(); h.end();
+  assert.equal(h.spoken[1].voice.voiceURI, 'beta');
+  assert.equal(h.spoken[2].voice.voiceURI, 'alpha');
+  h.next('Third');
+  assert.equal(h.spoken[3].voice.voiceURI, 'beta', 'the last song, not the last preview, defines the excluded voice');
+  h.start(); h.end();
+  h.dj.setEnabled(false);
+  h.dj.preview();
+  assert.equal(h.dj.status().previewing, true, 'random previews also work with DJ disabled');
+  h.dj.close();
+});
+
+test('DJ links can name the actual prior track, the incoming track, or both', () => {
+  const h = harness();
+  h.dj.setEnabled(true);
+  h.host.Math.random = () => (fixtureEntries.findIndex((entry) => entry.category === 'back') + 0.1) / fixtureEntries.length;
+  h.next();
+  assert.equal(h.spoken[0].text, 'That was First, by Artist. Stay with me.');
+  assert.doesNotMatch(h.spoken[0].text, /Second/);
+  h.start(); h.end();
+  h.host.Math.random = () => 0.6;
+  h.next('Third', { artist: 'New Artist' });
+  assert.ok(h.spoken[1].text.includes('Second') && h.spoken[1].text.includes('Third'));
+  assert.ok(h.spoken[1].text.includes('Artist') && h.spoken[1].text.includes('New Artist'));
+  h.start(); h.end();
+  h.host.Math.random = () => 0;
+  h.next('Fourth');
+  assert.equal(h.spoken[2].text, 'Coming up: Fourth, by New Artist.');
+  assert.doesNotMatch(h.spoken[2].text, /Third/);
+  h.dj.close();
+});
+
+test('history follows observed tracks with DJ off and ignores incomplete metadata', () => {
+  const h = harness();
+  h.next('Second', { artist: '' });
+  h.dj.setEnabled(true);
+  h.host.Math.random = () => (fixtureEntries.findIndex((entry) => entry.category === 'back') + 0.1) / fixtureEntries.length;
+  h.next('Second', { artist: 'Other Artist' });
+  assert.equal(h.spoken[0].text, 'That was First, by Artist. Stay with me.');
+  h.start(); h.end(); h.dj.setEnabled(false);
+  h.next('Third');
+  h.dj.preview();
+  assert.equal(h.spoken[1].text, 'That was Second, by Other Artist. Stay with me.');
+  assert.equal(h.pauses, 1, 'preview must not pause the newly observed track');
+  h.dj.close();
+});
+
+test('preview keeps its own pool and uses plain continuity copy when metadata is unavailable', () => {
+  const h = harness();
+  h.dj.preview(); h.start(); h.end();
+  h.dj.preview(); h.start(); h.end();
+  assert.equal(h.spoken[0].text, 'Coming up: First, by Artist.');
+  assert.equal(h.spoken[1].text, 'Next up, Artist. This is First.');
+  h.dj.setEnabled(true); h.next();
+  assert.equal(h.spoken[2].text, 'Coming up: Second, by Artist.');
+  h.start(); h.end(); h.dj.setEnabled(false);
+  Object.assign(h.song, { title: 'Plex Music', artist: '', element: null, paused: true });
+  h.dj.preview();
+  assert.equal(h.spoken[3].text, contentModule.entries.find((entry) => entry.category === 'continuity').text);
+  h.start(); h.end();
+  assert.equal(h.pauses, 1);
+  assert.equal(h.plays, 1);
+  assert.equal(h.song.paused, true);
+  h.dj.close();
+});
+
+const wallTime = (hour, minute = 0, second = 0) => new Date(2026, 10, 10, hour, minute, second);
+const savedArtist = () => [entry('A saved artist introduction.', 'artist')];
+
+test('a successful time check leads into the DJ clip and is heard at most once for that boundary', () => {
+  const h = harness(savedArtist(), undefined, '', { now: wallTime(16, 30) });
+  h.dj.setEnabled(true); h.next();
+  assert.ok(h.spoken[0].text.startsWith(`It's half past four. ${contentModule.timeEndings.evening[0]}`));
+  assert.ok(h.spoken[0].text.endsWith('A saved artist introduction.'));
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false, 'preparing a clip does not consume the opportunity');
+  h.start(); h.end();
+  assert.equal(h.storage.get(djModule.TIME_STORAGE_KEY), String(wallTime(16, 30).getTime()));
+  h.setTime(wallTime(16, 32)); h.next('Third');
+  assert.equal(h.spoken[1].text, 'A saved artist introduction.');
+  h.start(); h.end();
+  h.setTime(wallTime(17)); h.next('Fourth');
+  assert.match(h.spoken[2].text, /^It's five o'clock/);
+  h.start(); h.end();
+  assert.equal(h.plays, 3);
+  h.dj.close();
+});
+
+test('the first spoken clip gets one 50 percent decision and a loss is not retried in the same window', () => {
+  for (const [chance, included] of [[0.4999, true], [0.5, false]]) {
+    const h = harness(savedArtist(), undefined, '', { now: wallTime(16, 30) });
+    let draws = 0;
+    h.host.Math.random = () => { draws++; return chance; };
+    h.dj.setEnabled(true); h.next();
+    assert.equal(h.spoken[0].text.startsWith("It's half past four"), included);
+    h.start(); h.end();
+    const firstDraws = draws;
+    for (const title of ['Third', 'Fourth', 'Fifth']) {
+      h.next(title); h.start(); h.end();
+      assert.equal(h.spoken.at(-1).text, 'A saved artist introduction.');
+    }
+    assert.equal(draws, firstDraws, 'rapid track changes must not reroll a declined half-hour check');
+    assert.equal(firstDraws, included ? 2 : 1);
+    assert.equal(h.storage.get(djModule.TIME_STORAGE_KEY), String(wallTime(16, 30).getTime()));
+    h.dj.close();
+  }
+});
+
+test('half-hour decisions survive reopening, cover the whole window, and do not repeat after a backward clock change', () => {
+  for (const chance of [0, 0.75]) {
+    const h = harness(savedArtist(), undefined, '', { now: wallTime(16, 27) });
+    h.host.Math.random = () => chance;
+    h.dj.setEnabled(true); h.next(); h.start(); h.end(); h.dj.close();
+    const reopened = harness([], undefined, '', { storage: h.storage, now: wallTime(16, 33) });
+    reopened.dj.setEnabled(true); reopened.next();
+    assert.equal(reopened.spoken[0].text, 'A saved artist introduction.');
+    reopened.start(); reopened.end();
+    reopened.setTime(wallTime(16, 59)); reopened.next('Third');
+    assert.match(reopened.spoken[1].text, /^We're coming up to five o'clock/);
+    reopened.start(); reopened.end();
+    reopened.setTime(wallTime(16, 30)); reopened.next('Fourth');
+    assert.equal(reopened.spoken[2].text, 'A saved artist introduction.');
+    reopened.dj.close();
+  }
+});
+
+test('time is considered only for a playing clip near a half hour, not by a timer or mid-song enable', () => {
+  const h = harness(savedArtist());
+  h.host.Math.random = () => { throw new Error('No clock draw expected outside the window'); };
+  h.dj.setEnabled(true); h.next(); h.start(); h.end();
+  assert.equal(h.spoken[0].text, 'A saved artist introduction.');
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+  h.dj.setEnabled(false); h.setTime(wallTime(16, 30)); h.next('Third');
+  h.dj.setEnabled(true);
+  assert.equal(h.spoken.length, 1, 'enabling at the boundary does not interrupt the current song');
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+  h.host.Math.random = () => 0;
+  h.next('Fourth'); h.clock.tick(250);
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false, 'a cold canceled clip has not played');
+  h.next('Fifth'); h.start();
+  assert.equal(h.storage.get(djModule.TIME_STORAGE_KEY), String(wallTime(16, 30).getTime()));
+  h.dj.close();
+});
+
+test('preview can audition a clock link without consuming the automatic half-hour decision or changing music', () => {
+  const h = harness([], undefined, '', { now: wallTime(16, 30) });
+  h.song.paused = true;
+  h.dj.preview();
+  assert.match(h.spoken[0].text, /^It's half past four/);
+  h.start(); h.end();
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+  assert.equal(h.song.paused, true);
+  assert.equal(h.pauses, 0);
+  assert.equal(h.plays, 0);
+  h.dj.setEnabled(true); h.next();
+  assert.match(h.spoken[1].text, /^It's half past four/);
+  h.start(); h.end();
+  assert.equal(h.storage.get(djModule.TIME_STORAGE_KEY), String(wallTime(16, 30).getTime()));
+  h.dj.close();
+});
+
+test('a time-state write failure leaves playback intact and keeps the in-session limit', () => {
+  const h = harness(savedArtist(), undefined, '', { now: wallTime(16, 30) });
+  h.host.localStorage.setItem = () => { throw new Error('Unavailable'); };
+  h.dj.setEnabled(true); h.next();
+  assert.doesNotThrow(() => h.start());
+  h.end();
+  h.next('Third');
+  assert.equal(h.spoken[1].text, 'A saved artist introduction.');
+  h.start(); h.end();
+  assert.equal(h.plays, 2);
+  h.dj.close();
+});
+
+test('custom artist scripts keep their authored ending and built-in links are one utterance', () => {
+  const h = harness(savedArtist());
+  h.dj.setEnabled(true); h.next(); h.start(); h.end(); h.clock.tick(3000);
+  assert.equal(h.spoken.length, 1);
+  assert.equal(h.spoken[0].text, 'A saved artist introduction.');
+  assert.equal(h.plays, 1);
+  h.dj.close();
+});

@@ -186,6 +186,45 @@
     }) || document.querySelector('audio, video');
   }
 
+  function getDjPlaybackSnapshot() {
+    const element = getPrimaryMediaElement();
+    const metadata = getMediaSessionMetadata();
+    return {
+      title: metadata.title, artist: metadata.artist, element,
+      mediaSource: element?.currentSrc || element?.src || '',
+      currentTime: Number(element?.currentTime) || 0,
+      duration: Number(element?.duration) || 0,
+      paused: !element || element.paused, ended: Boolean(element?.ended),
+      seeking: Boolean(element?.seeking), muted: Boolean(element?.muted),
+      volume: Number(element?.volume), playbackRate: Number(element?.playbackRate) || 1,
+    };
+  }
+
+  function observeDjPlayback(callback) {
+    const types = ['play', 'playing', 'pause', 'ended', 'emptied', 'loadedmetadata',
+      'durationchange', 'seeking', 'seeked', 'ratechange', 'volumechange'];
+    const mediaEvent = (event) => {
+      if (event.target === getPrimaryMediaElement()) callback(event.type);
+    };
+    const userEvent = (event) => {
+      if (!event.isTrusted) return;
+      if (event.type === 'keydown') {
+        if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+        if ([' ', 'MediaPlayPause', 'MediaTrackNext', 'MediaTrackPrevious', 'MediaStop'].includes(event.key)) callback('user');
+      } else if (['play', 'pause', 'next', 'previous'].some((type) => findPlayerControl(type)?.contains(event.target))) {
+        callback('user');
+      }
+    };
+    for (const type of types) document.addEventListener(type, mediaEvent, true);
+    document.addEventListener('click', userEvent, true);
+    document.addEventListener('keydown', userEvent, true);
+    return () => {
+      for (const type of types) document.removeEventListener(type, mediaEvent, true);
+      document.removeEventListener('click', userEvent, true);
+      document.removeEventListener('keydown', userEvent, true);
+    };
+  }
+
   function isPlaybackPlaying() {
     const mediaElement = getPrimaryMediaElement();
     if (mediaElement) {
@@ -775,6 +814,8 @@
       ensureLauncher: ensureButton,
       ensureLyricsVisible: ensureLyricsVisibleForPip,
       getNowPlayingSnapshot,
+      getDjPlaybackSnapshot,
+      observeDjPlayback,
       getRatingSnapshot,
       getVolumeSnapshot,
       hasPlayerControl,

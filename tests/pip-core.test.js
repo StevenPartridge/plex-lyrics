@@ -6,11 +6,11 @@ const pipCore = require('../pip-core.js');
 test('normalizes and clamps persisted PiP preferences', () => {
   assert.deepEqual(
     pipCore.normalizePreferences({ fontSize: 99, lyricsMode: 'hidden' }),
-    { fontSize: 32, lyricsMode: 'hidden' },
+    { fontSize: 32, lyricsMode: 'hidden', controlsMode: 'auto', djEnabled: false },
   );
   assert.deepEqual(
     pipCore.normalizePreferences({ fontSize: 'bad', lyricsMode: 'bogus' }),
-    { fontSize: 20, lyricsMode: 'open' },
+    { fontSize: 20, lyricsMode: 'open', controlsMode: 'auto', djEnabled: false },
   );
   assert.equal(pipCore.normalizePreferences({ lyricsMode: 'sync' }).lyricsMode, 'open');
 });
@@ -20,6 +20,15 @@ test('font size controls move in readable two-pixel steps', () => {
   assert.equal(pipCore.adjustFontSize(20, -1), 18);
   assert.equal(pipCore.adjustFontSize(32, 1), 32);
   assert.equal(pipCore.adjustFontSize(14, -1), 14);
+});
+
+test('control preferences migrate safely and cannot hide both surfaces', () => {
+  assert.equal(pipCore.normalizePreferences({}).controlsMode, 'auto');
+  assert.equal(pipCore.normalizePreferences({ controlsMode: 'bad' }).controlsMode, 'auto');
+  assert.deepEqual(pipCore.normalizePreferences({ controlsMode: 'hidden', lyricsCollapsed: true }),
+    { controlsMode: 'hidden', lyricsMode: 'open', fontSize: 20, djEnabled: false });
+  assert.deepEqual(pipCore.normalizePreferences({ controlsMode: 'minimal', lyricsMode: 'hidden' }),
+    { controlsMode: 'minimal', lyricsMode: 'hidden', fontSize: 20, djEnabled: false });
 });
 
 test('lyrics can be pinned open or hidden', () => {
@@ -73,4 +82,11 @@ test('formats playback time and signatures deterministically', () => {
     pipCore.getLyricsSnapshotSignature(snapshot),
     pipCore.getLyricsSnapshotSignature(changedActiveLine),
   );
+});
+
+
+test('DJ opt-in requires an explicit boolean and defaults off for old preferences', () => {
+  assert.equal(pipCore.normalizePreferences().djEnabled, false);
+  assert.equal(pipCore.normalizePreferences({ djEnabled: 'true' }).djEnabled, false);
+  assert.equal(pipCore.normalizePreferences({ djEnabled: true }).djEnabled, true);
 });

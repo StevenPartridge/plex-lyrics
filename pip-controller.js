@@ -5,8 +5,8 @@
   const PIP_SIZE_STORAGE_KEY = 'plexLyricsPipSize';
   const PIP_LEGACY_SIZE_STORAGE_KEY = 'plexLyricsCompanionPipSize';
   const PIP_PREFERENCES_STORAGE_KEY = 'plexLyricsPipPreferences';
-  const PIP_MIN_WIDTH = 240;
-  const PIP_MIN_HEIGHT = 320;
+  const PIP_MIN_WIDTH = 96;
+  const PIP_MIN_HEIGHT = 96;
   const PIP_MAX_WIDTH = 2000;
   const PIP_MAX_HEIGHT = 2000;
 
@@ -17,6 +17,7 @@
     const viewModule = window.PlexLyricsPipView;
     let pipWindow = null;
     let pipView = null;
+    let dj = null;
     let pipWindowChromeSize = null;
     let updateTimer = null;
     let pipSizeSaveTimer = null;
@@ -163,11 +164,49 @@
       preferences = {
         ...preferences,
         lyricsMode: currentlyHidden ? 'open' : 'hidden',
+        controlsMode: preferences.controlsMode === 'hidden' ? 'auto' : preferences.controlsMode,
       };
       savePreferences();
       pipView?.closeRatingPicker();
       pipView?.applyPreferences(preferences, { force: true });
       resizePipForLyrics(!currentlyHidden);
+    }
+
+    function changeControlsMode(controlsMode) {
+      const wasLyricsHidden = core.shouldHideLyrics(preferences.lyricsMode);
+      preferences = core.normalizePreferences({ ...preferences, controlsMode });
+      savePreferences();
+      pipView?.closeRatingPicker();
+      pipView?.applyPreferences(preferences, { force: true });
+      if (wasLyricsHidden && preferences.lyricsMode === 'open') resizePipForLyrics(false);
+      else if (preferences.lyricsMode === 'hidden') resizePipForLyrics(true);
+    }
+
+    function updateDjStatus() {
+      if (dj && pipView) pipView.updateDjStatus(dj.status());
+    }
+
+    function toggleDj(enabled) {
+      preferences = { ...preferences, djEnabled: enabled === true };
+      savePreferences();
+      dj?.setEnabled(preferences.djEnabled);
+      pipView?.applyPreferences(preferences);
+    }
+
+    function saveDjText(kind, song, text) {
+      try { dj?.save(kind, song, text); return true; }
+      catch (error) {
+        source.showToast('DJ intro not saved', 'Local storage may be full or unavailable. Existing entries have been kept.');
+        return false;
+      }
+    }
+
+    function changeDjVoice(value) {
+      try { dj?.setVoice(value); }
+      catch (error) {
+        source.showToast('DJ voice not saved', 'Choose an available local voice. Local storage may be full or unavailable.');
+      }
+      updateDjStatus();
     }
 
     function isPipOpen() {
@@ -188,6 +227,8 @@
       if (!browsingPlex) {
         source.ensureLyricsVisible();
       }
+      dj?.update();
+      updateDjStatus();
       pipView.render(source.createLyricsSnapshot({ browsing: browsingPlex }), options);
     }
 
@@ -238,6 +279,8 @@
       pipSizeSaveTimer = null;
       removePipListeners?.();
       removePipListeners = null;
+      dj?.close();
+      dj = null;
       pipView?.teardown();
       pipView = null;
       pipWindow = null;
@@ -268,17 +311,27 @@
             height: Math.max(0, Number(openedPipWindow.outerHeight) - Number(openedPipWindow.innerHeight)) || 0,
           };
           pipView = viewModule.create(openedPipWindow, source, {
+            toggleDj,
+            changeDjVoice,
+            previewDjIntro: () => dj?.preview(),
+            testDjVoice: () => dj?.testVoice(),
+            saveDjText,
+            beforePlaybackChange: () => dj?.interrupt(),
             changeFontSize,
+            changeControlsMode,
             close: closePip,
             scheduleUpdate,
             toggleLyrics,
           }, preferences);
           pipView.mount();
+          dj = window.PlexLyricsPipDj.create(window, openedPipWindow, source, updateDjStatus);
+          dj.setEnabled(preferences.djEnabled);
+          updateDjStatus();
           const handleResize = () => {
             if (pipWindow !== openedPipWindow) return;
             schedulePipSizeSave();
             openedPipWindow.requestAnimationFrame(() => {
-              if (pipWindow === openedPipWindow) pipView?.syncVolumeRangeLength();
+              if (pipWindow === openedPipWindow) pipView?.resize();
             });
           };
           const handlePageHide = () => {

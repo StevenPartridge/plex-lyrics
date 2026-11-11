@@ -26,6 +26,9 @@ build_target() {
   cp "${root}/lyrics-status.js" "${out_dir}/"
   cp "${root}/pip-core.js" "${out_dir}/"
   cp "${root}/plex-adapter.js" "${out_dir}/"
+  cp "${root}/pip-dj-content.js" "${out_dir}/"
+  cp "${root}/pip-speech.js" "${out_dir}/"
+  cp "${root}/pip-dj.js" "${out_dir}/"
   cp "${root}/pip-view.js" "${out_dir}/"
   cp "${root}/pip-controller.js" "${out_dir}/"
   cp "${root}/pip-page.js" "${out_dir}/"
@@ -34,6 +37,18 @@ build_target() {
   cp "${root}/icons/icon-16.png" "${out_dir}/icons/"
   cp "${root}/icons/icon-48.png" "${out_dir}/icons/"
   cp "${root}/icons/icon-128.png" "${out_dir}/icons/"
+
+  node --input-type=module - "${root}" "${out_dir}" <<'NODE'
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const [root, target] = process.argv.slice(2);
+const { SPEECH_FILES } = await import(pathToFileURL(path.join(root, 'scripts/speech-files.mjs')));
+for (const file of SPEECH_FILES) {
+  fs.mkdirSync(path.dirname(path.join(target, file)), { recursive: true });
+  fs.copyFileSync(path.join(root, file), path.join(target, file));
+}
+NODE
 
   node - "${root}/manifest.json" "${out_dir}/manifest.json" "${browser}" <<'NODE'
 const fs = require('node:fs');

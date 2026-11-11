@@ -6,8 +6,11 @@
   const DEFAULT_PREFERENCES = Object.freeze({
     fontSize: 20,
     lyricsMode: 'open',
+    controlsMode: 'auto',
+    djEnabled: false,
   });
   const LYRICS_MODES = new Set(['open', 'hidden']);
+  const CONTROLS_MODES = new Set(['auto', 'minimal', 'hidden']);
 
   function clamp(number, min, max) {
     return Math.min(max, Math.max(min, number));
@@ -61,7 +64,10 @@
       lyricsMode = 'hidden';
     }
 
-    return { fontSize, lyricsMode };
+    const controlsMode = CONTROLS_MODES.has(source.controlsMode) ? source.controlsMode : 'auto';
+    // A hidden controller must always leave lyrics visible.
+    if (controlsMode === 'hidden') lyricsMode = 'open';
+    return { fontSize, lyricsMode, controlsMode, djEnabled: source.djEnabled === true };
   }
 
   function adjustFontSize(fontSize, direction) {

@@ -8,6 +8,12 @@
     let lastRenderedPlaybackSnapshot = null;
     let lastSignature = '';
     let scrollAnimationFrame = null;
+    let lyricMeasureKey = '';
+    let typicalLyricWidth = 0;
+    let measureContext = null;
+    let lastLayout = '';
+    let djStatus = {};
+    let updateDjMenu = () => {};
 
   function getPipDocument() {
     try {
@@ -36,6 +42,8 @@
       return 240;
     }
     const controller = pipDocument.querySelector('.plc-controller');
+    if (pipDocument.body.dataset.layout === 'tiny') return 32;
+    if (pipDocument.body.dataset.layout === 'slim') return 88;
     const identity = pipDocument.querySelector('.plc-identity');
     const transport = pipDocument.querySelector('.plc-transport');
     const playbackStack = pipDocument.querySelector('.plc-playback-stack');
@@ -350,16 +358,18 @@
 
       .plc-timeline {
         grid-column: 1 / -1; grid-row: 3; display: grid;
-        grid-template-columns: 1fr 1fr; gap: 2px 0; align-items: end;
+        grid-template-columns: 1fr 1fr; grid-template-rows: 24px; align-items: end;
         margin: 0 calc(-1 * var(--controller-inset));
       }
       .plc-time {
-        grid-row: 1; padding: 0 var(--controller-inset); color: #a4aebb; font-size: 10px;
-        font-variant-numeric: tabular-nums; font-weight: 550;
+        grid-row: 1; align-self: end; z-index: 1;
+        padding: 0 var(--controller-inset) 7px; pointer-events: none;
+        color: #a4aebb; font-size: 10px; font-variant-numeric: tabular-nums; font-weight: 550;
       }
-      .plc-time:last-child { text-align: right; }
+      .plc-time-elapsed { grid-column: 1; }
+      .plc-time-duration { grid-column: 2; text-align: right; }
       .plc-progress {
-        position: relative; grid-column: 1 / -1; grid-row: 2; width: 100%; height: 24px;
+        position: relative; grid-column: 1 / -1; grid-row: 1; width: 100%; height: 24px;
         padding: 0; border: 0; background: transparent; cursor: pointer;
       }
       .plc-progress::before {
@@ -448,7 +458,10 @@
         overscroll-behavior: contain;
         scroll-padding-block: 40%;
       }
-      .plc-lines { display: flex; min-height: 100%; flex-direction: column; gap: .85em; justify-content: flex-start; }
+      .plc-lines {
+        display: flex; min-height: 100%; flex-direction: column; gap: .85em;
+        justify-content: flex-start; font-size: var(--lyrics-font-size);
+      }
       .plc-line {
         position: relative; margin: 0; padding-left: .72em; border-left: 3px solid transparent;
         overflow-wrap: anywhere; color: #9da7b5;
@@ -529,6 +542,115 @@
         .plc-rating-panel { height: 42px; }
         :root { --controller-inset: 6px; }
         .plc-lyrics-viewport { padding-inline: 16px; }
+      }
+
+      .plc-layout-button {
+        position: fixed; top: 2px; right: 2px; z-index: 10;
+        width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px;
+        color: #cbd2dd; background: #171d27; cursor: pointer;
+        font-size: 17px; line-height: 1;
+      }
+      .plc-layout-button:hover, .plc-layout-button[aria-expanded="true"] { color: var(--gold-bright); background: #303744; }
+      .plc-layout-menu {
+        position: fixed; top: 30px; right: 4px; z-index: 11;
+        width: min(196px, calc(100vw - 8px)); max-height: calc(100% - 34px);
+        overflow-y: auto; padding: 4px; border: 1px solid #46505e; border-radius: 7px;
+        background: #171d27; box-shadow: 0 6px 24px #0009; scrollbar-width: thin;
+      }
+      .plc-layout-option {
+        display: block; width: 100%; min-height: 26px; padding: 4px 6px;
+        border: 0; border-radius: 3px; text-align: left; color: #cbd2dd;
+        background: transparent; font-size: 12px; cursor: pointer;
+      }
+      .plc-layout-option:hover { background: #303744; }
+      .plc-layout-option[aria-pressed="true"] { color: var(--gold-bright); background: #efb44318; }
+      .plc-dj-section { border-top: 1px solid #ffffff18; margin-top: 4px; padding-top: 4px; }
+      .plc-dj-label { display: flex; align-items: center; gap: 7px; min-height: 32px; font-size: 12px; cursor: pointer; }
+      .plc-dj-enabled { accent-color: var(--gold-bright); }
+      .plc-dj-info { color: #aab4c4; font-size: 10px; line-height: 1.4; margin: 2px 5px 5px; }
+      .plc-dj-voice-label { display: block; font-size: 11px; margin: 5px; }
+      .plc-dj-voice-row { display: flex; gap: 4px; margin: 3px 5px 5px; }
+      .plc-dj-voice { box-sizing: border-box; flex: 1; width: 0; min-width: 0; min-height: 32px;
+        background: #11151c; color: #edf1f7; border: 1px solid #ffffff38; border-radius: 4px; font: inherit; font-size: 11px; }
+      .plc-dj-preview { flex: 0 0 auto; width: auto; padding-inline: 5px; }
+      .plc-dj-voice-actions button { flex: 1; text-align: center; }
+      .plc-dj-voice-status { overflow-wrap: anywhere; }
+      .plc-dj-help summary { cursor: pointer; }
+      .plc-dj-editor label { display: block; overflow-wrap: anywhere; font-size: 11px; margin: 4px; }
+      .plc-dj-editor textarea { box-sizing: border-box; width: 100%; resize: vertical; background: #11151c;
+        color: #edf1f7; border: 1px solid #ffffff38; border-radius: 4px; padding: 5px; font: inherit; font-size: 12px; }
+      .plc-dj-actions { display: flex; flex-wrap: wrap; }
+      .plc-dj-actions button { flex: 1; width: auto; padding-inline: 4px; text-align: center; }
+      .plc-layout-option:disabled { opacity: .45; cursor: default; }
+      .plc-layout-font { display: flex; border-top: 1px solid #ffffff18; margin-top: 4px; }
+      .plc-layout-font button { text-align: center; }
+      body[data-layout="full"] .plc-volume-value { transform: translateX(-8px); }
+
+      /* The controller gives up detail before it takes space from the lyrics. */
+      body[data-layout="slim"] .plc-controller {
+        grid-template-columns: minmax(0,1fr); grid-template-rows: auto;
+        padding: 6px 30px 6px 8px; gap: 0; min-height: 0;
+      }
+      body[data-layout="slim"] .plc-primary,
+      body[data-layout="tiny"] .plc-primary { min-height: 0; height: auto; }
+      body[data-layout="slim"] .plc-playback-stack {
+        grid-template-columns: minmax(0,1fr) auto; align-items: center; padding: 0; gap: 8px;
+      }
+      body[data-layout="slim"] .plc-identity { padding: 0; }
+      body[data-layout="slim"] .plc-track-title { font-size: 13px; }
+      body[data-layout="slim"] .plc-track-meta { margin-top: 2px; font-size: 10px; }
+      body[data-layout="slim"] .plc-transport { grid-template-columns: repeat(3, 30px); gap: 4px; }
+      body[data-layout="slim"] .plc-transport-button,
+      body[data-layout="slim"] .plc-transport-button[data-action="playPause"] {
+        width: 30px; height: 30px; margin: 0;
+      }
+      body[data-layout="slim"] .plc-icon { transform: scale(.8); }
+      body:not([data-layout="full"]) .plc-corner-leaf,
+      body:not([data-layout="full"]) .plc-bottom-dock,
+      body:not([data-layout="full"]) .plc-volume,
+      body:not([data-layout="full"]) .plc-timeline,
+      body:not([data-layout="full"]) .plc-kicker { display: none; }
+      body:not([data-layout="full"]) .plc-lyrics-viewport { padding: 12px 8px 24px; }
+      body:not([data-layout="full"]) .plc-lines { gap: .65em; }
+      body:not([data-layout="full"]) .plc-line { padding-left: .5em; border-left-width: 2px; line-height: 1.4; }
+
+      body[data-layout="tiny"] .plc-controller {
+        grid-template-columns: minmax(0,1fr); grid-template-rows: auto;
+        padding: 0 28px 0 0; gap: 0; min-height: 0; box-shadow: none;
+        border-bottom: 1px solid #ffffff12;
+      }
+      body[data-layout="tiny"] .plc-playback-stack { display: block; padding: 0; }
+      body[data-layout="tiny"] .plc-identity,
+      body[data-layout="tiny"] [data-action="previous"],
+      body[data-layout="tiny"] .plc-artwork { display: none; }
+      body[data-layout="tiny"] .plc-transport { grid-template-columns: repeat(2, minmax(0,72px)); gap: 1px; }
+      body[data-layout="tiny"] .plc-transport-button,
+      body[data-layout="tiny"] .plc-transport-button[data-action="playPause"] {
+        width: 100%; height: clamp(22px, 24vh, 30px); margin: 0; border: 0; border-radius: 0;
+        box-shadow: none;
+      }
+      body[data-layout="tiny"] .plc-transport-button:hover { transform: none; }
+      body[data-layout="tiny"] .plc-icon { transform: scale(.7); }
+      body[data-layout="tiny"] .plc-layout-button { height: clamp(22px, 24vh, 28px); top: 0; }
+      body[data-layout="tiny"] .plc-lyrics-viewport { padding: 6px 3px 14px; scrollbar-width: none; }
+      body[data-layout="tiny"] .plc-lines { gap: .55em; }
+      body[data-layout="tiny"] .plc-line { border-left-width: 1px; padding-left: .4em; }
+      body[data-layout="tiny"] .plc-empty-state { padding: 4px 2px; }
+      body[data-layout="tiny"] .plc-empty-state::before { width: 16px; height: 2px; margin-bottom: 6px; }
+      body[data-layout="tiny"] .plc-empty-detail { display: none; }
+      body[data-controls-mode="hidden"] .plc-controller { display: none; }
+      body[data-controls-mode="hidden"] .plc-pip-shell { grid-template-rows: minmax(0,1fr); }
+      body[data-controls-mode="hidden"] .plc-layout-button { top: auto; bottom: 2px; opacity: .55; }
+      body[data-controls-mode="hidden"] .plc-layout-button:hover,
+      body[data-controls-mode="hidden"] .plc-layout-button:focus-visible { opacity: 1; }
+      body[data-controls-mode="hidden"] .plc-layout-menu { top: auto; bottom: 30px; }
+      @media (max-width: 319px) {
+        body[data-layout="slim"] .plc-playback-stack { grid-template-columns: minmax(0,1fr); gap: 5px; }
+        body[data-layout="slim"] .plc-track-meta { display: none; }
+        body[data-layout="slim"] .plc-transport { justify-content: start; }
+      }
+      @media (max-width: 140px) {
+        .plc-layout-option { min-height: 20px; padding: 2px 3px; font-size: 10px; }
       }
     `;
 
@@ -696,7 +818,10 @@
       button.dataset.action = action;
       button.setAttribute('aria-label', label);
       button.title = label;
-      button.addEventListener('click', () => source.clickPlayerControl(action));
+      button.addEventListener('click', () => {
+        handlers.beforePlaybackChange?.();
+        source.clickPlayerControl(action);
+      });
       const icon = pipDocument.createElement('span');
       icon.className = 'plc-icon';
       icon.setAttribute('aria-hidden', 'true');
@@ -720,6 +845,7 @@
       // Enter and Space synthesize a button click without a pointer position.
       if (event.detail === 0) return;
       const rect = event.currentTarget.getBoundingClientRect();
+      handlers.beforePlaybackChange?.();
       source.seekPlaybackToFraction((event.clientX - rect.left) / rect.width);
     });
     progress.addEventListener('keydown', (event) => {
@@ -727,6 +853,7 @@
         return;
       }
       event.preventDefault();
+      handlers.beforePlaybackChange?.();
       source.seekPlaybackByKey(event.key);
     });
     const progressFill = pipDocument.createElement('span');
@@ -811,6 +938,238 @@
 
     controller.append(artwork, closeButton, primary, bottomDock, volume, timeline, status);
     shell.append(controller, viewport);
+    const layoutButton = pipDocument.createElement('button');
+    layoutButton.className = 'plc-layout-button';
+    layoutButton.type = 'button';
+    layoutButton.textContent = '⋯';
+    layoutButton.title = 'Display settings';
+    layoutButton.setAttribute('aria-label', 'Display settings');
+    layoutButton.setAttribute('aria-expanded', 'false');
+    layoutButton.setAttribute('aria-controls', 'plc-layout-menu');
+    const layoutMenu = pipDocument.createElement('div');
+    layoutMenu.className = 'plc-layout-menu';
+    layoutMenu.id = 'plc-layout-menu';
+    layoutMenu.setAttribute('aria-label', 'Display settings');
+    layoutMenu.hidden = true;
+    const closeLayoutMenu = () => {
+      layoutMenu.hidden = true;
+      layoutButton.setAttribute('aria-expanded', 'false');
+    };
+    layoutButton.addEventListener('click', () => {
+      layoutMenu.hidden = !layoutMenu.hidden;
+      layoutButton.setAttribute('aria-expanded', String(!layoutMenu.hidden));
+      setRatingPickerOpen(pipDocument, false);
+    });
+    for (const [mode, label] of [['auto', 'Auto controls'], ['minimal', 'Minimal'], ['hidden', 'Hide controls']]) {
+      const option = createToolButton(pipDocument, mode, label, label);
+      option.className = 'plc-layout-option';
+      option.dataset.controlsMode = mode;
+      option.addEventListener('click', () => {
+        handlers.changeControlsMode?.(mode);
+        closeLayoutMenu();
+        layoutButton.focus();
+      });
+      layoutMenu.appendChild(option);
+    }
+    const menuFonts = pipDocument.createElement('div');
+    menuFonts.className = 'plc-layout-font';
+    for (const [direction, label] of [[-1, 'A−'], [1, 'A+']]) {
+      const button = createToolButton(pipDocument, direction < 0 ? 'fontDown' : 'fontUp', label,
+        direction < 0 ? 'Decrease lyric text size' : 'Increase lyric text size');
+      button.className = 'plc-layout-option';
+      button.addEventListener('click', () => changeFontSize(direction));
+      menuFonts.appendChild(button);
+    }
+    const menuLyrics = createToolButton(pipDocument, 'toggleLyrics', 'Hide lyrics', 'Hide lyrics');
+    menuLyrics.className = 'plc-layout-option plc-menu-lyrics';
+    menuLyrics.addEventListener('click', () => {
+      toggleLyricsVisibility();
+      closeLayoutMenu();
+      layoutButton.focus();
+    });
+    layoutMenu.append(menuFonts, menuLyrics);
+    const djSection = pipDocument.createElement('div');
+    djSection.className = 'plc-dj-section';
+    const djLabel = pipDocument.createElement('label');
+    djLabel.className = 'plc-dj-label';
+    const djCheckbox = pipDocument.createElement('input');
+    djCheckbox.type = 'checkbox';
+    djCheckbox.className = 'plc-dj-enabled';
+    djCheckbox.checked = preferences.djEnabled;
+    djCheckbox.addEventListener('change', () => handlers.toggleDj?.(djCheckbox.checked));
+    const djLabelText = pipDocument.createElement('span');
+    djLabelText.textContent = 'DJ intros';
+    djLabel.append(djCheckbox, djLabelText);
+    const djInfo = pipDocument.createElement('p');
+    djInfo.className = 'plc-dj-info';
+    const voiceLabel = pipDocument.createElement('label');
+    voiceLabel.className = 'plc-dj-voice-label';
+    voiceLabel.textContent = 'DJ voice';
+    voiceLabel.htmlFor = 'plc-dj-voice';
+    const voiceRow = pipDocument.createElement('div');
+    voiceRow.className = 'plc-dj-voice-row';
+    const voiceSelect = pipDocument.createElement('select');
+    voiceSelect.id = 'plc-dj-voice';
+    voiceSelect.className = 'plc-dj-voice';
+    voiceSelect.setAttribute('aria-describedby', 'plc-dj-voice-status');
+    voiceSelect.addEventListener('change', () => handlers.changeDjVoice?.(voiceSelect.value));
+    const previewButton = pipDocument.createElement('button');
+    previewButton.type = 'button';
+    previewButton.className = 'plc-layout-option plc-dj-preview';
+    previewButton.addEventListener('click', () => handlers.previewDjIntro?.());
+    previewButton.title = 'Play a random intro with the selected DJ voice';
+    const testVoiceButton = pipDocument.createElement('button');
+    testVoiceButton.type = 'button';
+    testVoiceButton.className = 'plc-layout-option plc-dj-preview';
+    testVoiceButton.title = 'Compare voices using the same short sentence';
+    testVoiceButton.addEventListener('click', () => handlers.testDjVoice?.());
+    voiceRow.append(voiceSelect);
+    const voiceActions = pipDocument.createElement('div');
+    voiceActions.className = 'plc-dj-voice-row plc-dj-voice-actions';
+    voiceActions.append(testVoiceButton, previewButton);
+    const voiceInfo = pipDocument.createElement('p');
+    voiceInfo.id = 'plc-dj-voice-status';
+    voiceInfo.className = 'plc-dj-info plc-dj-voice-status';
+    voiceInfo.setAttribute('role', 'status');
+    const voiceHelp = pipDocument.createElement('details');
+    voiceHelp.className = 'plc-dj-info plc-dj-help';
+    const voiceHelpLabel = pipDocument.createElement('summary');
+    voiceHelpLabel.textContent = 'Improve voice quality';
+    const voiceHelpText = pipDocument.createElement('p');
+    voiceHelpText.textContent = 'Heart and Puck are included and work offline. Bella, Emma, and Michael offer more built-in choices. Speech prepares in the background; music is paused only when the audio is ready. System voices are optional.';
+    voiceHelpText.textContent += /Mac/i.test(pipWindow.navigator?.platform || '')
+      ? ' For more system voices, download an Enhanced or Premium voice in System Settings → Accessibility → Read & Speak (Spoken Content on older macOS), then restart this browser.'
+      : ' For more system voices, install one in your system speech settings, then restart this browser.';
+    voiceHelpText.textContent += ' A system voice can be substituted by the browser without reporting it; use Test voice to compare.';
+    voiceHelp.append(voiceHelpLabel, voiceHelpText);
+    const voiceLabelText = (item) => {
+      let language = item.lang;
+      try { language = new Intl.DisplayNames(['en'], { type: 'language' }).of(item.lang.replace(/_/g, '-')); }
+      catch (ignored) { /* Keep the browser's language tag when it cannot be displayed. */ }
+      const quality = item.quality && !item.name.includes(item.quality) ? ` · ${item.quality}` : '';
+      return `${item.name}${quality} · ${language}${item.character ? ' · character' : ''}`;
+    };
+    let voiceOptionsSignature = '';
+    const editor = pipDocument.createElement('div');
+    editor.className = 'plc-dj-editor';
+    editor.hidden = true;
+    const editorTitle = pipDocument.createElement('label');
+    editorTitle.htmlFor = 'plc-dj-text';
+    const text = pipDocument.createElement('textarea');
+    text.id = 'plc-dj-text';
+    text.maxLength = 500;
+    text.rows = 4;
+    let editing = null;
+    const editButtons = [];
+    for (const kind of ['song', 'artist']) {
+      const button = pipDocument.createElement('button');
+      button.type = 'button';
+      button.className = `plc-layout-option plc-dj-${kind}`;
+      button.addEventListener('click', () => {
+        const song = source.getNowPlayingSnapshot();
+        editing = { kind, song: { title: song.title, artist: song.artist } };
+        editorTitle.textContent = kind === 'song' ? `${song.title} — ${song.artist}` : song.artist;
+        text.value = djStatus[`${kind}Text`] || (kind === 'song'
+          ? `About to play ${song.title} by ${song.artist}.` : `Here's a song by ${song.artist}.`);
+        editor.hidden = false;
+        text.focus();
+      });
+      editButtons.push([kind, button]);
+    }
+    const editorActions = pipDocument.createElement('div');
+    editorActions.className = 'plc-dj-actions';
+    for (const action of ['Save', 'Remove', 'Cancel']) {
+      const button = pipDocument.createElement('button');
+      button.type = 'button';
+      button.className = 'plc-layout-option';
+      button.textContent = action;
+      button.addEventListener('click', () => {
+        if (action === 'Cancel' || (editing && handlers.saveDjText?.(editing.kind, editing.song,
+          action === 'Remove' ? '' : text.value))) {
+          editor.hidden = true;
+          editing = null;
+        }
+      });
+      editorActions.appendChild(button);
+    }
+    editor.append(editorTitle, text, editorActions);
+    djSection.append(djLabel, djInfo, voiceLabel, voiceRow, voiceActions, voiceInfo, voiceHelp,
+      ...editButtons.map(([, button]) => button), editor);
+    layoutMenu.appendChild(djSection);
+    updateDjMenu = () => {
+      djInfo.textContent = djStatus.error || (djStatus.voice
+        ? `${djStatus.count || 0} saved · ${djStatus.builtInCount || 0} DJ lines`
+        : 'No local voice available. Intros will be skipped.');
+      const voices = djStatus.voices || [];
+      const signature = JSON.stringify(voices);
+      if (signature !== voiceOptionsSignature) {
+        voiceOptionsSignature = signature;
+        const optionFor = (item, label) => {
+          const option = pipDocument.createElement('option');
+          option.value = item.id;
+          option.textContent = label;
+          return option;
+        };
+        const options = [optionFor({ id: '' }, djStatus.hasBuiltInVoices ? 'Auto · Heart (built-in)' : 'Auto · narration')];
+        if (djStatus.hasBuiltInVoices) {
+          options.push(optionFor({ id: 'kokoro:random' }, 'Random · built-in'));
+          options.push(optionFor({ id: 'system:auto' }, 'Auto · system'));
+        }
+        options.push(optionFor({ id: 'random' }, djStatus.hasBuiltInVoices ? 'Random · system' : 'Random · narration'));
+        for (const [label, matches] of [
+          ['Built-in voices', (item) => item.builtIn && item.featured],
+          ['More built-in voices', (item) => item.builtIn && !item.featured],
+          ['System narration', (item) => !item.builtIn && !item.character && item.matchesLanguage],
+          ['System · other languages', (item) => !item.builtIn && !item.character && !item.matchesLanguage],
+          ['System · character & novelty', (item) => !item.builtIn && item.character],
+        ]) {
+          const members = voices.filter(matches);
+          if (!members.length) continue;
+          const group = pipDocument.createElement('optgroup');
+          group.label = label;
+          group.append(...members.map((item) => optionFor(item, voiceLabelText(item))));
+          options.push(group);
+        }
+        voiceSelect.replaceChildren(...options);
+      }
+      voiceSelect.value = djStatus.voiceChoice || '';
+      voiceSelect.disabled = voices.length === 0;
+      const selected = voices.find((item) => item.id === djStatus.voiceId)
+        || voices.find((item) => item.name === djStatus.voice && item.lang === djStatus.voiceLang);
+      const description = selected ? voiceLabelText(selected) : djStatus.voice;
+      const mode = ['random', 'kokoro:random'].includes(djStatus.voiceChoice) ? 'Random'
+        : djStatus.voiceChoice === 'system:auto' ? 'System auto' : selected?.builtIn ? 'Built-in'
+          : djStatus.voiceChoice ? 'Selected' : 'Auto';
+      voiceInfo.textContent = djStatus.speechNotice || (djStatus.preparing
+        ? djStatus.previewing ? 'Preparing sample…' : 'Preparing intro… Music keeps playing.'
+        : djStatus.speakingVoice ? `Playing · requested voice: ${djStatus.speakingVoice}`
+          : djStatus.voiceLoading ? 'Preparing built-in voice…'
+            : description ? `${mode}: ${description}` : 'No local voice available.');
+      if (djStatus.voiceFallback) voiceInfo.textContent += ' Saved voice unavailable; using Auto until it returns.';
+      voiceSelect.title = voiceInfo.textContent;
+      previewButton.textContent = djStatus.previewing && !djStatus.testingVoice ? 'Stop' : 'Preview intro';
+      previewButton.setAttribute('aria-label', djStatus.previewing && !djStatus.testingVoice
+        ? 'Stop DJ intro preview' : 'Preview a random DJ intro');
+      previewButton.disabled = !djStatus.canPreview || djStatus.testingVoice;
+      testVoiceButton.textContent = djStatus.testingVoice ? 'Stop sample' : 'Test voice';
+      testVoiceButton.disabled = !djStatus.canPreview || (djStatus.previewing && !djStatus.testingVoice);
+      for (const [kind, button] of editButtons) {
+        button.disabled = !djStatus.canEdit;
+        button.textContent = `${djStatus[`${kind}Text`] ? 'Edit' : 'Add'} ${kind} intro…`;
+      }
+    };
+    updateDjMenu();
+    pipDocument.addEventListener('pointerdown', (event) => {
+      if (!layoutMenu.contains(event.target) && !layoutButton.contains(event.target)) closeLayoutMenu();
+    });
+    pipDocument.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !layoutMenu.hidden) {
+        event.preventDefault();
+        closeLayoutMenu();
+        layoutButton.focus();
+      }
+    });
+    shell.append(layoutButton, layoutMenu);
     pipDocument.head.replaceChildren(style);
     pipDocument.body.replaceChildren(shell);
     applyPresentationState(pipDocument, { force: true });
@@ -829,8 +1188,19 @@
       return;
     }
     const lyricsHidden = core.shouldHideLyrics(preferences.lyricsMode);
-    pipDocument.documentElement.style.setProperty('--lyrics-font-size', `${preferences.fontSize}px`);
     pipDocument.body.dataset.lyricsHidden = lyricsHidden ? 'true' : 'false';
+    pipDocument.body.dataset.controlsMode = preferences.controlsMode;
+    const djCheckbox = pipDocument.querySelector('.plc-dj-enabled');
+    if (djCheckbox) djCheckbox.checked = preferences.djEnabled;
+    for (const option of pipDocument.querySelectorAll('.plc-layout-option[data-controls-mode]')) {
+      option.setAttribute('aria-pressed', String(option.dataset.controlsMode === preferences.controlsMode));
+    }
+    const menuLyrics = pipDocument.querySelector('.plc-menu-lyrics');
+    if (menuLyrics) {
+      menuLyrics.textContent = lyricsHidden ? 'Show lyrics' : 'Hide lyrics';
+      menuLyrics.setAttribute('aria-label', menuLyrics.textContent);
+    }
+    syncResponsiveLayout(pipDocument);
 
     const viewport = pipDocument.querySelector('.plc-lyrics-viewport');
     if (viewport) {
@@ -850,13 +1220,11 @@
       lyricsControl.dataset.lyricsHidden = lyricsHidden ? 'true' : 'false';
     }
 
-    const fontDownButton = pipDocument.querySelector('.plc-tool[data-action="fontDown"]');
-    const fontUpButton = pipDocument.querySelector('.plc-tool[data-action="fontUp"]');
-    if (fontDownButton) {
+    for (const fontDownButton of pipDocument.querySelectorAll('[data-action="fontDown"]')) {
       fontDownButton.hidden = lyricsHidden;
       fontDownButton.disabled = preferences.fontSize <= core.FONT_SIZE_MIN;
     }
-    if (fontUpButton) {
+    for (const fontUpButton of pipDocument.querySelectorAll('[data-action="fontUp"]')) {
       fontUpButton.hidden = lyricsHidden;
       fontUpButton.disabled = preferences.fontSize >= core.FONT_SIZE_MAX;
     }
@@ -878,6 +1246,50 @@
       return;
     }
     range.style.width = `${Math.max(58, Math.round(track.getBoundingClientRect().height))}px`;
+  }
+
+  function syncResponsiveLayout(pipDocument) {
+    const width = Number(pipWindow.innerWidth) || 320;
+    const height = Number(pipWindow.innerHeight) || 600;
+    const lyricsVisible = preferences.lyricsMode !== 'hidden';
+    const needsSlim = (width < 320 && (lyricsVisible || width < 240)) || (lyricsVisible && height < 560);
+    const layout = preferences.controlsMode === 'minimal' || width < 220 || (lyricsVisible && height < 180)
+      ? 'tiny' : (needsSlim ? 'slim' : 'full');
+    pipDocument.body.dataset.layout = layout;
+    if (lastLayout && lastLayout !== layout) {
+      cancelLyricsScrollAnimation();
+      setRatingPickerOpen(pipDocument, false);
+    }
+    lastLayout = layout;
+    fitLyrics(pipDocument);
+  }
+
+  function measureLyrics(pipDocument, snapshot) {
+    const key = snapshot.lines.map((line) => core.hashText(line.text)).join(',');
+    if (key === lyricMeasureKey) return;
+    lyricMeasureKey = key;
+    const texts = snapshot.lines.filter((line) => !line.empty && line.text.trim()).map((line) => line.text);
+    if (!texts.length) {
+      typicalLyricWidth = 0;
+      return;
+    }
+    if (!measureContext) measureContext = pipDocument.createElement('canvas').getContext?.('2d');
+    if (!measureContext) return;
+    measureContext.font = '650 20px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    const widths = texts.map((text) => measureContext.measureText(text).width).sort((a, b) => a - b);
+    // Keep a stable size across active lines; one unusually long line must not shrink the whole song.
+    typicalLyricWidth = clamp(widths[Math.floor((widths.length - 1) * .95)], 240, 600);
+  }
+
+  function fitLyrics(pipDocument) {
+    const viewport = pipDocument.querySelector('.plc-lyrics-viewport');
+    const width = Number(pipWindow.innerWidth) || 320;
+    const layout = pipDocument.body.dataset.layout;
+    const inset = layout === 'full' ? 36 : (layout === 'slim' ? 16 : 6);
+    const available = Math.max(1, (viewport?.clientWidth || width) - inset - 24);
+    const scale = typicalLyricWidth ? Math.min(1, available / typicalLyricWidth) : Math.min(1, width / 320);
+    const fontSize = Math.max(6, Math.max(7, 20 * scale) * preferences.fontSize / 20);
+    pipDocument.documentElement.style.setProperty('--lyrics-font-size', `${fontSize.toFixed(2)}px`);
   }
 
   function formatRatingValue(rating) {
@@ -1170,6 +1582,7 @@
       element.textContent = line.text;
       element.addEventListener('click', () => {
         if (element.dataset.seekable === 'true') {
+          handlers.beforePlaybackChange?.();
           source.seekToLyricLine(index, element.dataset.textHash);
         }
       });
@@ -1178,6 +1591,7 @@
           return;
         }
         event.preventDefault();
+        handlers.beforePlaybackChange?.();
         source.seekToLyricLine(index, element.dataset.textHash);
       });
     }
@@ -1294,6 +1708,8 @@
       : (snapshot.mode === 'plain' ? 'Plain lyrics from Plex' : 'Waiting for Plex lyrics'));
     if (status.textContent !== statusText) status.textContent = statusText;
     syncLyricsLines(pipDocument, linesRoot, snapshot);
+    measureLyrics(pipDocument, snapshot);
+    fitLyrics(pipDocument);
     if (trackChanged) {
       resetLyricsViewportToTop(viewport);
     } else if (snapshot.activeIndex >= 0 && !viewport.hidden) {
@@ -1306,6 +1722,7 @@
 
 
     return Object.freeze({
+      updateDjStatus(status) { djStatus = status; updateDjMenu(); },
       applyPreferences(nextPreferences, options = {}) {
         preferences = core.normalizePreferences(nextPreferences);
         applyPresentationState(getPipDocument(), options);
@@ -1316,6 +1733,14 @@
       measureCompactControllerHeight,
       mount: setupPipDocument,
       render: renderPip,
+      resize() {
+        const pipDocument = getPipDocument();
+        if (!pipDocument) return;
+        cancelLyricsScrollAnimation();
+        syncResponsiveLayout(pipDocument);
+        syncVolumeRangeLength(pipDocument);
+        scrollActiveLine();
+      },
       syncVolumeRangeLength,
       teardown() {
         cancelLyricsScrollAnimation();

@@ -346,6 +346,63 @@ test('song changes reset lyrics to the top before later active-line tracking res
   assert.ok(viewport.scrollTop > 0, 'a later active timed line should resume viewport tracking');
 });
 
+test('responsive view fits a stable lyric width and reflows the active line on resize', () => {
+  const { pipDocument, viewport } = createPipDocument();
+  const properties = new Map();
+  pipDocument.documentElement.style.setProperty = (name, value) => properties.set(name, value);
+  let measurements = 0;
+  const createPipElement = pipDocument.createElement;
+  pipDocument.createElement = (tag) => tag === 'canvas' ? {
+    getContext: () => ({ measureText(text) { measurements += 1; return { width: text.length * 10 }; } }),
+  } : createPipElement(tag);
+  const { source } = createAdapterHarness({
+    body: {}, documentElement: {}, getElementById: () => null,
+    querySelector: () => null, querySelectorAll: () => [],
+  });
+  const pipWindow = {
+    document: pipDocument, closed: false, innerWidth: 320, innerHeight: 600,
+    matchMedia: () => ({ matches: true }), cancelAnimationFrame() {},
+    requestAnimationFrame(callback) { callback(0); return 1; },
+  };
+  const view = pipViewModule.create(pipWindow, source, {}, pipCore.DEFAULT_PREFERENCES);
+  const snapshot = lyricSnapshot(0);
+  snapshot.lines.push({ ...snapshot.lines[0], active: false, text: 'x'.repeat(400) });
+  view.render(snapshot);
+  assert.equal(pipDocument.body.dataset.layout, 'full');
+  const font = () => parseFloat(properties.get('--lyrics-font-size'));
+  assert.equal(font(), 20, 'one extreme line must not make every lyric tiny');
+  snapshot.lines[0].active = false;
+  snapshot.lines[1].active = true;
+  snapshot.activeIndex = 1;
+  view.render(snapshot);
+  assert.equal(measurements, 3, 'active-line changes reuse the song measurement');
+  pipWindow.innerWidth = 96;
+  pipWindow.innerHeight = 96;
+  viewport.clientHeight = 72;
+  viewport.scrollTop = 0;
+  view.resize();
+  assert.equal(pipDocument.body.dataset.layout, 'tiny');
+  assert.equal(font(), 7);
+  assert.ok(viewport.scrollTop > 0, 'resize must follow the active lyric in the new viewport');
+  view.applyPreferences({ fontSize: 24 });
+  assert.equal(font(), 8.4, 'text controls still work at the smallest size');
+  pipWindow.innerWidth = 320;
+  pipWindow.innerHeight = 320;
+  view.resize();
+  assert.equal(pipDocument.body.dataset.layout, 'slim');
+  view.applyPreferences({ controlsMode: 'minimal' });
+  assert.equal(pipDocument.body.dataset.layout, 'tiny');
+  view.applyPreferences({ controlsMode: 'hidden' });
+  assert.equal(pipDocument.body.dataset.controlsMode, 'hidden');
+  assert.equal(viewport.hidden, false);
+  view.applyPreferences({ controlsMode: 'auto' });
+  pipWindow.innerHeight = 600;
+  view.resize();
+  assert.equal(pipDocument.body.dataset.layout, 'full');
+  assert.equal(font(), 20);
+  view.teardown();
+});
+
 test('browsing Plex suppresses stale hidden lyrics without misreporting missing lyrics', () => {
   const button = createElement({ left: 0, top: 0, width: 40, height: 40 });
   button.setAttribute('data-testid', 'lyricsButton');
@@ -444,4 +501,31 @@ test('late React timestamps enable seeking and stale lyric clicks cannot seek a 
   audio.currentTime = 2;
   source.seekToLyricLine(0, displayedHash);
   assert.equal(audio.currentTime, 2, 'a click on the previous snapshot must not seek the next song');
+});
+
+test('DJ adapter reads the active media and scopes event listeners with complete cleanup', () => {
+  const media = { duration: 180, currentTime: 179.5, paused: false, ended: false, volume: 0.4, playbackRate: 2, currentSrc: 'track-a' };
+  const listeners = new Map();
+  const document = {
+    querySelectorAll: () => [media], querySelector: () => media,
+    addEventListener: (type, listener) => listeners.set(type, listener),
+    removeEventListener: (type) => listeners.delete(type),
+  };
+  const { source } = createAdapterHarness(document, { mediaSession: { metadata: { title: 'Song', artist: 'Artist' } } });
+  const snapshot = source.getDjPlaybackSnapshot();
+  assert.equal(snapshot.title, 'Song');
+  assert.equal(snapshot.element, media);
+  assert.equal(snapshot.mediaSource, 'track-a');
+  assert.equal(snapshot.playbackRate, 2);
+  assert.equal(snapshot.currentTime, 179.5);
+  const calls = [];
+  const stop = source.observeDjPlayback((type) => calls.push(type));
+  listeners.get('playing')({ target: {}, type: 'playing' });
+  listeners.get('playing')({ target: media, type: 'playing' });
+  listeners.get('keydown')({ type: 'keydown', isTrusted: false, key: ' ' });
+  listeners.get('keydown')({ type: 'keydown', isTrusted: true, key: ' ', target: { closest: () => ({}) } });
+  listeners.get('keydown')({ type: 'keydown', isTrusted: true, key: 'MediaPlayPause' });
+  assert.deepEqual(calls, ['playing', 'user']);
+  stop();
+  assert.equal(listeners.size, 0);
 });

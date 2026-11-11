@@ -11,7 +11,7 @@
     "preview": "python3 scripts/serve-harness.py",
     "harness": "node --test tests/pip-page-regressions.test.js tests/pip-update-scheduler.test.js tests/pip-harness-contract.test.js",
     "lint": "node scripts/check-source.mjs",
-    "test": "node --test tests/lyrics-status.test.js tests/pip-core.test.js tests/pip-speech.test.js tests/speech-engine.test.js tests/pip-controller.test.js tests/release.test.js",
+    "test": "node --test tests/lyrics-status.test.js tests/pip-core.test.js tests/pip-dj-content.test.js tests/pip-dj.test.js tests/pip-speech.test.js tests/speech-engine.test.js tests/pip-controller.test.js tests/release.test.js",
     "verify": "node scripts/verify.mjs",
     "speech:vendor": "node scripts/vendor-speech.mjs"
   },

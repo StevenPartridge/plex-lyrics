@@ -1,0 +1,124 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const test = require('node:test');
+const content = require('../pip-dj-content.js');
+
+const context = { current: { title: 'Current Song', artist: 'Current Artist' },
+  previous: { title: 'Previous Song', artist: 'Previous Artist' } };
+
+test('preloading uses only known metadata and never consumes the shuffled intro pool', () => {
+  const deck = content.createDeck(() => 0);
+  const untouched = content.createDeck(() => 0);
+  const texts = content.preloadTexts(context.current);
+  assert.equal(texts.length, 18);
+  assert.ok(texts.every((text) => !/\{[^}]+\}/.test(text)));
+  assert.ok(texts.some((text) => text.includes('Current Song')));
+  assert.equal(content.preloadTexts(null).length, 6);
+  assert.deepEqual(deck.next(context), untouched.next(context));
+});
+
+test('the authored catalogue contains short, uniquely identified links that render cleanly', () => {
+  assert.ok(content.entries.length > 0);
+  assert.equal(new Set(content.entries.map((entry) => entry.id)).size, content.entries.length);
+  for (const entry of content.entries) {
+    assert.ok(['incoming', 'back', 'link', 'continuity'].includes(entry.category));
+    assert.equal(entry.lines, undefined);
+    assert.ok(entry.text.split(/\s+/).length <= 30, entry.id);
+    assert.doesNotMatch(content.createDeck(() => 0, [entry]).next(context).text, /[{}]|undefined/);
+  }
+});
+
+test('song references appear only when the required metadata is known', () => {
+  const incoming = { id: 'test-incoming', category: 'incoming', text: '{title} by {artist}' };
+  const back = { id: 'test-back', category: 'back', text: '{previousTitle} by {previousArtist}' };
+  const link = { id: 'test-link', category: 'link', text: '{previousTitle} by {previousArtist}, then {title} by {artist}' };
+  assert.equal(content.createDeck(() => 0, [back]).next({ current: context.current }), null);
+  assert.equal(content.createDeck(() => 0, [link]).next({ current: context.current }), null);
+  assert.equal(content.createDeck(() => 0, [incoming]).next({}), null);
+  assert.match(content.createDeck(() => 0, [incoming]).next(context).text, /Current Song.*Current Artist/);
+  assert.match(content.createDeck(() => 0, [back]).next(context).text, /Previous Song.*Previous Artist/);
+  const both = content.createDeck(() => 0, [link]).next(context).text;
+  for (const value of Object.values(context).flatMap(Object.values)) assert.ok(both.includes(value));
+  const noMetadata = content.createDeck(() => 0).next({});
+  assert.equal(noMetadata.category, 'continuity');
+  assert.doesNotMatch(noMetadata.text, /[{}]|undefined/);
+});
+
+test('same-artist handovers identify the artist once and keep both song titles', () => {
+  const same = { current: { title: 'New Track', artist: 'The Band' },
+    previous: { title: 'Old Track', artist: 'THE BAND' } };
+  for (const entry of content.entries.filter((entry) => entry.category === 'link')) {
+    const text = content.createDeck(() => 0, [entry]).next(same).text;
+    assert.equal(text.toLowerCase().split('the band').length - 1, 1, entry.id);
+    assert.ok(text.includes('Old Track') && text.includes('New Track'), entry.id);
+  }
+});
+
+test('eligible links play through before repeating, including when prior-track context becomes available', () => {
+  let seed = 271828;
+  const deck = content.createDeck(() => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296));
+  const seen = new Set();
+  let previous = '';
+  const initiallyEligible = content.entries.filter((entry) => ['incoming', 'continuity'].includes(entry.category)).length;
+  for (let index = 0; index < initiallyEligible; index++) {
+    const entry = deck.next({ current: context.current });
+    assert.ok(['incoming', 'continuity'].includes(entry.category));
+    assert.equal(seen.has(entry.id), false); seen.add(entry.id); previous = entry.id;
+  }
+  for (let index = initiallyEligible; index < content.entries.length; index++) {
+    const entry = deck.next(context);
+    assert.equal(seen.has(entry.id), false); seen.add(entry.id); previous = entry.id;
+  }
+  assert.equal(seen.size, content.entries.length);
+  const next = deck.next(context);
+  assert.notEqual(next.id, previous);
+});
+
+test('time checks use a three-minute local window and describe proximity truthfully', () => {
+  const at = (minute, second = 0, millisecond = 0) => new Date(2026, 10, 10, 16, minute, second, millisecond);
+  assert.equal(content.timeCheck(at(26, 59, 999)), null);
+  assert.equal(content.timeCheck(at(33, 0, 1)), null);
+  assert.equal(content.timeCheck(at(10)), null);
+  const before = content.timeCheck(at(27));
+  const exact = content.timeCheck(at(30));
+  const after = content.timeCheck(at(33));
+  assert.equal(before.boundary, at(30).getTime());
+  assert.equal(after.boundary, exact.boundary);
+  assert.match(before.lines[0], /^We're coming up to half past four/);
+  assert.match(exact.lines[0], /^It's half past four/);
+  assert.match(after.lines[0], /^Just after half past four/);
+  assert.equal(content.timeCheck(new Date('invalid')), null);
+});
+
+test('time copy handles noon, midnight, and time-of-day personality', () => {
+  const lines = (hour, minute = 0) => content.timeCheck(new Date(2026, 10, 10, hour, minute)).lines.join(' ');
+  assert.match(lines(0), /twelve o'clock/);
+  assert.match(lines(12), /twelve o'clock/);
+  assert.ok(lines(7, 30).includes(`half past seven. ${content.timeEndings.morning[0]}`));
+  assert.ok(lines(16, 30).includes(`half past four. ${content.timeEndings.evening[0]}`));
+  for (const [part, hours] of Object.entries({ morning: [5, 7, 11], afternoon: [12, 15], evening: [16, 21], night: [0, 4, 22, 23] })) {
+    for (const hour of hours) {
+      const actual = content.timeCheck(new Date(2026, 10, 10, hour, 0)).lines;
+      assert.equal(actual.length, content.timeEndings[part].length);
+      content.timeEndings[part].forEach((ending, index) => assert.ok(actual[index].endsWith(` ${ending}`)));
+    }
+  }
+  const midnight = content.timeCheck(new Date(2026, 10, 10, 23, 59));
+  assert.equal(midnight.boundary, new Date(2026, 10, 11, 0, 0).getTime());
+  assert.match(midnight.lines[0], /coming up to twelve o'clock/);
+});
+
+test('half-hour identities work with quarter-hour timezones and repeated daylight-saving hours', () => {
+  const run = (zone, code) => {
+    const result = spawnSync(process.execPath, ['-e', `const c=require('./pip-dj-content.js'); ${code}`], {
+      cwd: path.resolve(__dirname, '..'), env: { ...process.env, TZ: zone }, encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const quarter = run('Asia/Kathmandu', `const d=new Date(2026,10,10,16,30); console.log(JSON.stringify(c.timeCheck(d)));`);
+  assert.match(quarter.lines[0], /half past four/);
+  const repeated = run('America/Los_Angeles', `const a=c.timeCheck(new Date('2026-11-01T01:30:00-07:00')); const b=c.timeCheck(new Date('2026-11-01T01:30:00-08:00')); console.log(JSON.stringify([a.boundary,b.boundary]));`);
+  assert.equal(repeated[1] - repeated[0], 3600000);
+});

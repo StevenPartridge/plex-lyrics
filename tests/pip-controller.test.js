@@ -17,6 +17,7 @@ function createControllerHarness() {
   const pipListeners = new Map();
   const viewCalls = [];
   const sourceCalls = [];
+  const djCalls = [];
   let createdView = null;
 
   const pipWindow = {
@@ -76,6 +77,7 @@ function createControllerHarness() {
       assert.equal(receivedSource, source);
       viewCalls.push(['create', preferences]);
       createdView = {
+        updateDjStatus() {},
         applyPreferences(nextPreferences, options) {
           viewCalls.push(['applyPreferences', nextPreferences, options]);
         },
@@ -91,7 +93,7 @@ function createControllerHarness() {
         render(snapshot, options) {
           viewCalls.push(['render', snapshot, options]);
         },
-        syncVolumeRangeLength() {},
+        resize() { viewCalls.push(['resize']); },
         teardown() {
           viewCalls.push(['teardown']);
         },
@@ -102,6 +104,18 @@ function createControllerHarness() {
   };
 
   const hostWindow = {
+    PlexLyricsPipDj: { create() {
+      djCalls.push(['create']);
+      return {
+        setEnabled(value) { djCalls.push(['enabled', value]); },
+        setVoice(value) { djCalls.push(['voice', value]); },
+        preview() { djCalls.push(['preview']); },
+        testVoice() { djCalls.push(['testVoice']); },
+        update() {}, status() { return {}; }, save() {},
+        interrupt() { djCalls.push(['interrupt']); },
+        close() { djCalls.push(['close']); },
+      };
+    } },
     PlexLyricsPipCore: pipCore,
     PlexLyricsPipPlexAdapter: { create: () => source },
     PlexLyricsPipView: viewModule,
@@ -146,6 +160,7 @@ function createControllerHarness() {
     pipListeners,
     pipWindow,
     sourceCalls,
+    djCalls,
     storage,
     get view() {
       return createdView;
@@ -174,7 +189,7 @@ test('controller owns preference migration, sizing, and PiP teardown', async () 
   );
 
   const createdView = harness.viewCalls.find(([name]) => name === 'create');
-  assert.deepEqual(createdView[1], { fontSize: 24, lyricsMode: 'hidden' });
+  assert.deepEqual(createdView[1], { fontSize: 24, lyricsMode: 'hidden', controlsMode: 'auto', djEnabled: false });
 
   harness.view.handlers.toggleLyrics();
   assert.ok(harness.viewCalls.some(([name, width, height]) => (
@@ -184,7 +199,7 @@ test('controller owns preference migration, sizing, and PiP teardown', async () 
   harness.view.handlers.toggleLyrics();
   assert.deepEqual(
     JSON.parse(harness.storage.get('plexLyricsPipPreferences')),
-    { fontSize: 22, lyricsMode: 'hidden' },
+    { fontSize: 22, lyricsMode: 'hidden', controlsMode: 'auto', djEnabled: false },
   );
   assert.deepEqual(
     JSON.parse(harness.storage.get('plexLyricsPipSize')),
@@ -212,6 +227,55 @@ test('controller owns preference migration, sizing, and PiP teardown', async () 
 });
 
 const countCalls = (calls, name) => calls.filter(([call]) => call === name).length;
+
+test('tiny expanded dimensions survive resize, controller-only mode, close, and reopen', async () => {
+  const h = createControllerHarness();
+  h.controller.start();
+  await h.controller.open();
+  h.view.handlers.toggleLyrics();
+  h.pipWindow.innerWidth = 96;
+  h.pipWindow.innerHeight = 128;
+  h.pipListeners.get('resize')();
+  h.clock.tick(350);
+  assert.equal(countCalls(h.viewCalls, 'resize'), 1);
+  assert.deepEqual(JSON.parse(h.storage.get('plexLyricsPipSize')), { width: 96, height: 128 });
+  h.view.handlers.toggleLyrics();
+  h.pipWindow.innerHeight = 96;
+  h.pipListeners.get('resize')();
+  h.clock.tick(350);
+  h.view.handlers.toggleLyrics();
+  assert.equal(h.pipWindow.innerWidth, 96);
+  assert.equal(h.pipWindow.innerHeight, 128);
+  h.controller.close();
+  h.pipWindow.closed = false;
+  await h.controller.open();
+  assert.deepEqual(h.viewCalls.filter(([name]) => name === 'requestWindow').at(-1)[1], {
+    width: 96, height: 128, disallowReturnToOpener: true, preferInitialWindowPlacement: false,
+  });
+  h.controller.stop();
+});
+
+test('hiding controls restores lyrics and expanded size, with a persistent way back', async () => {
+  const h = createControllerHarness();
+  await h.controller.open();
+  h.view.handlers.changeControlsMode('hidden');
+  assert.equal(h.pipWindow.innerHeight, 700);
+  assert.deepEqual(JSON.parse(h.storage.get('plexLyricsPipPreferences')), {
+    fontSize: 24, lyricsMode: 'open', controlsMode: 'hidden', djEnabled: false,
+  });
+  h.view.handlers.changeControlsMode('minimal');
+  assert.equal(h.pipWindow.innerHeight, 700, 'control choices must not resize a lyric-visible window');
+  h.controller.close();
+  h.pipWindow.closed = false;
+  await h.controller.open();
+  assert.equal(h.viewCalls.filter(([name]) => name === 'create').at(-1)[1].controlsMode, 'minimal');
+  h.view.handlers.changeControlsMode('hidden');
+  h.view.handlers.toggleLyrics();
+  assert.deepEqual(JSON.parse(h.storage.get('plexLyricsPipPreferences')), {
+    fontSize: 24, lyricsMode: 'hidden', controlsMode: 'auto', djEnabled: false,
+  });
+  h.controller.close();
+});
 
 for (const eventType of ['pointerdown', 'keydown', 'wheel']) {
   test(`trusted ${eventType} gives the Plex tab control until blur`, async () => {
@@ -335,4 +399,27 @@ test('old PiP pagehide callbacks cannot clear a replacement session', async () =
   assert.equal(countCalls(h.viewCalls, 'teardown'), before);
   h.controller.close();
   assert.equal(replacement.closed, true);
+});
+
+
+test('DJ is off by default, persists opt-in, and is scoped to the PiP lifetime', async () => {
+  const h = createControllerHarness();
+  h.controller.start();
+  assert.equal(h.djCalls.length, 0);
+  await h.controller.open();
+  assert.deepEqual(h.djCalls, [['create'], ['enabled', false]]);
+  h.view.handlers.toggleDj(true);
+  assert.equal(JSON.parse(h.storage.get('plexLyricsPipPreferences')).djEnabled, true);
+  h.view.handlers.changeDjVoice('local-test');
+  assert.deepEqual(h.djCalls.at(-1), ['voice', 'local-test']);
+  h.view.handlers.previewDjIntro();
+  assert.deepEqual(h.djCalls.at(-1), ['preview']);
+  h.view.handlers.testDjVoice();
+  assert.deepEqual(h.djCalls.at(-1), ['testVoice']);
+  h.view.handlers.beforePlaybackChange();
+  assert.deepEqual(h.djCalls.at(-1), ['interrupt']);
+  h.pipListeners.get('pagehide')();
+  assert.deepEqual(h.djCalls.at(-1), ['close']);
+  h.controller.stop();
+  assert.equal(h.djCalls.filter(([name]) => name === 'close').length, 1);
 });

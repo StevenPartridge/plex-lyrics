@@ -10,6 +10,8 @@
     .harness-tools { position: fixed; top: 24px; left: 24px; width: 230px; font-size: 13px; color: #b9c0cb; }
     .harness-tools button { width: auto; padding: 0 16px; background: #2b3442; border: 1px solid #526076; border-radius: 8px; color: white; cursor: pointer; }
     .harness-tools p { line-height: 1.6; }
+    .harness-tools label { display: block; margin: 8px 0; }
+    .harness-tools input { width: 64px; }
     @media (max-width: 850px) { .harness-tools { position: static; width: auto; margin: 24px; } }
     #plex-fixture { position: fixed; left: -1000px; top: 0; width: 500px; }
     [class*="AudioVideoLyrics-scroller"] { width: 400px; height: 500px; }
@@ -33,6 +35,8 @@
     <button id="browse-plex" type="button">Browse Plex</button>
     <p id="browse-state" role="status">Plex lyrics are open.</p>
     <p>Browse Plex closes its lyrics panel. The PiP should let you browse for as long as you like. Click inside PiP to resume lyrics.</p>
+    <label>Width <input id="pip-width" type="number" min="96" max="2000" value="320"></label>
+    <label>Height <input id="pip-height" type="number" min="96" max="2000" value="600"></label>
   </aside>
   <iframe id="pip-frame" title="Mock Picture-in-Picture window"></iframe>
   <div id="plex-fixture">
@@ -84,6 +88,13 @@
     const pipFrame = document.getElementById('pip-frame');
     pipFrame.style.width = `${Number(harnessParams.get('width')) || 320}px`;
     pipFrame.style.height = `${Number(harnessParams.get('height')) || 600}px`;
+    for (const dimension of ['width', 'height']) {
+      const input = document.getElementById(`pip-${dimension}`);
+      input.value = parseInt(pipFrame.style[dimension], 10);
+      input.addEventListener('input', () => {
+        if (Number(input.value) >= 96) pipFrame.style[dimension] = `${Number(input.value)}px`;
+      });
+    }
     if (harnessParams.has('reset')) {
       localStorage.removeItem('plexLyricsPipPreferences');
     }
@@ -102,9 +113,19 @@
     Object.defineProperties(audio, {
       duration: { value: Number(harnessParams.get('duration')) || 186 },
       currentTime: { value: Number(harnessParams.get('currentTime')) || 76, writable: true },
-      paused: { value: false },
+      paused: { value: false, writable: true },
       ended: { value: false },
     });
+    const playPauseButton = document.querySelector('[data-testid="pauseButton"]');
+    const setPlaybackPaused = (paused) => {
+      audio.paused = paused;
+      playPauseButton.dataset.testid = audio.paused ? 'playButton' : 'pauseButton';
+      playPauseButton.setAttribute('aria-label', audio.paused ? 'Play' : 'Pause');
+      audio.dispatchEvent(new Event(paused ? 'pause' : 'playing'));
+    };
+    audio.pause = () => setPlaybackPaused(true);
+    audio.play = () => { setPlaybackPaused(false); return Promise.resolve(); };
+    playPauseButton.addEventListener('click', () => setPlaybackPaused(!audio.paused));
     window.setInterval(() => {
       audio.dataset.mockCurrentTime = String(audio.currentTime);
       audio.dataset.mockPaused = String(audio.paused);
@@ -155,6 +176,7 @@
       navigator.mediaSession.metadata.artist = nextTrackArtist;
       navigator.mediaSession.metadata.album = nextTrackAlbum;
       audio.currentTime = 0.2;
+      audio.play();
       if (harnessParams.has('simulateTrackLyrics')) {
         lyricRows.forEach((row, index) => {
           row.querySelector('span').textContent = `New song lyric ${index + 1}`;
@@ -219,8 +241,8 @@
     const mockChromeWidth = Math.max(0, mockPipWindow.outerWidth - mockPipWindow.innerWidth);
     const mockChromeHeight = Math.max(0, mockPipWindow.outerHeight - mockPipWindow.innerHeight);
     mockPipWindow.resizeTo = (outerWidth, outerHeight) => {
-      pipFrame.style.width = `${Math.max(240, outerWidth - mockChromeWidth)}px`;
-      pipFrame.style.height = `${Math.max(200, outerHeight - mockChromeHeight)}px`;
+      pipFrame.style.width = `${Math.max(96, outerWidth - mockChromeWidth)}px`;
+      pipFrame.style.height = `${Math.max(96, outerHeight - mockChromeHeight)}px`;
     };
     Object.defineProperty(window, 'documentPictureInPicture', {
       value: { requestWindow: async () => mockPipWindow },
@@ -229,8 +251,47 @@
   <script src="../lyrics-status.js?harness"></script>
   <script src="../pip-core.js?harness"></script>
   <script src="../plex-adapter.js?harness"></script>
+  <script src="../pip-dj-content.js?harness"></script>
+  <script src="../pip-speech.js?harness"></script>
+  <script src="../pip-dj.js?harness"></script>
   <script src="../pip-view.js?harness"></script>
   <script src="../pip-controller.js?harness"></script>
+  <script>
+    // The fixture supplies the same port handoff as the isolated extension bridge.
+    let speechFrame;
+    let speechFrameReady = false;
+    let speechPorts = [];
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || event.origin !== location.origin
+        || event.data?.type !== 'plex-lyrics-speech-connect' || event.ports.length !== 1) return;
+      const forward = (port) => speechFrame.contentWindow.postMessage(
+        { type: 'plex-lyrics-speech-port' }, location.origin, [port]);
+      if (speechFrameReady) { forward(event.ports[0]); return; }
+      speechPorts.push(event.ports[0]);
+      if (speechFrame) return;
+      speechFrame = document.createElement('iframe');
+      speechFrame.hidden = true;
+      speechFrame.src = '../speech/engine.html';
+      speechFrame.onload = () => {
+        speechFrameReady = true;
+        speechPorts.forEach(forward);
+        speechPorts = [];
+      };
+      document.body.appendChild(speechFrame);
+    });
+    // Pin a real DJ link to compare its wording without waiting for a random draw.
+    const djSample = window.PlexLyricsPipDjContent.entries.find((entry) => entry.id === harnessParams.get('djSample'));
+    if (djSample) {
+      const djContent = window.PlexLyricsPipDjContent;
+      window.PlexLyricsPipDjContent = Object.freeze({
+        ...djContent,
+        createDeck: (random) => djContent.createDeck(random, [djSample]),
+      });
+      const label = document.createElement('p');
+      label.textContent = `Pinned DJ sample: ${djSample.id} (${djSample.category}). Use Preview, or enable DJ intros then Next.`;
+      document.querySelector('.harness-tools').appendChild(label);
+    }
+  </script>
   <script src="../pip-page.js?harness"></script>
   <script>
     window.setTimeout(() => document.getElementById('plex-lyrics-pip-button').click(), 650);
