@@ -17,7 +17,9 @@ Preserve dirty user changes. Inspect `git status` and the relevant diff before e
 - Run the complete release-grade workflow with `npm run verify`.
 - Package both browsers with `npm run build`, or one browser with `npm run build:chrome` / `npm run build:firefox`.
 
-`manifest.json` is the only release-version source. Bump it exactly once when finalizing a release. Packaging projects that manifest into browser-specific variants and writes ignored output below `build/marketplace/<UTC timestamp>/`.
+For a release or publishable-build request, follow `docs/release-checklist.md` and run `npm run release -- <new-version>`. Add the matching changelog entry first; the command advances `manifest.json` exactly once and verifies both browser packages. Hand off only the ZIPs from that successful run, with their version and paths. Ordinary `build` and `verify` runs preserve the version and produce development packages.
+
+`manifest.json` is the only release-version source. Packaging projects that manifest into browser-specific variants and writes ignored output below `build/marketplace/<UTC timestamp>/`.
 
 After temporarily loading Firefox or Zen, the user may need to enable the optional site permission named `Access your data for https://app.plex.tv` before the content scripts can run.
 

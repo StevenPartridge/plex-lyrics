@@ -10,25 +10,31 @@
 
 ## Version and metadata
 
-- [ ] Update `manifest.json` exactly once to the target version.
-- [ ] Update `CHANGELOG.md` and any marketplace release copy.
+- [ ] Choose a version higher than the current manifest and the last store upload. Add its entry at the top of `CHANGELOG.md` and update any marketplace release copy.
+- [ ] Leave the version bump to `npm run release -- <new-version>`; `manifest.json` remains the only release-version source.
 - [ ] Do not copy the release version into `package.json`.
 
 ## Automated verification
 
-- [ ] Run `npm run verify` with no errors, Firefox warnings, or notices.
+- [ ] Run `npm run release -- <new-version>` with no errors, Firefox warnings, or notices. It rejects reused versions, bumps the manifest, and runs the complete `verify` workflow. If verification fails, it restores the manifest when no concurrent edit occurred; fix the failure and retry the same command.
 - [ ] Record the reported timestamped build directory.
 - [ ] Confirm both ZIP filenames use the manifest version.
+- [ ] Confirm `unzip -p <firefox-zip> manifest.json` contains the new version. Hand off the Firefox ZIP for Mozilla, its version, and the successful build directory. Only archives from the successful release run are publishable.
 - [ ] Confirm the reproducibility assertion passes.
 
 ## Visual harness
 
 - [ ] Compare expanded 320×600 output with the known-good baseline.
 - [ ] Compare compact controller output and restored expanded size.
-- [ ] Check the close leaf, bottom dock, rating-open state, 240 px minimum width, no-lyrics state, and artwork.
+- [ ] Resize the harness through 96 × 96, 160 × 160, 240 × 320, 320 × 320, 320 × 600, and 480 × 160. Check transport targets, active-line visibility, and text scaling in each layout.
+- [ ] Use Minimal and Hide controls, then restore Auto. Check A−/A+ in a tiny window and verify the menu remains reachable with controls hidden.
+- [ ] Close and reopen PiP at a small saved size. Check native minimum dimensions in Chrome and Firefox/Zen separately from the harness.
+- [ ] Check the close leaf, bottom dock, rating-open state, no-lyrics state, and artwork at 240 px wide.
 - [ ] Exercise track reset and continuing active-line scroll.
 - [ ] Use the harness Browse Plex control, wait at least ten seconds, then focus PiP and confirm lyrics resume.
 - [ ] Check keyboard focus, half-star selection, seek keys, and readable empty states.
+- [ ] Test Heart and Puck, extra built-in choices, and a system voice. During cold generation and canceled/late intros, music must keep playing; only complete ready audio may acquire a pause. Check cache reuse, voice changes, seek/next/disable/close during preparation and audio, and correct resume position.
+- [ ] Verify bundled speech asset checksums and matching JS/WASM; include notices and corresponding third-party source materials in the store source submission. Confirm there are no external model/CDN/analytics requests and both archives remain below Firefox’s 200 MB upload limit.
 
 ## Manual Plex smoke test
 
@@ -36,7 +42,7 @@
 - [ ] Temporarily install the Chrome package.
 - [ ] On real Plex playback, test open/focus/close, song changes, timed/plain/no/error lyrics, lyric seeking, transport, progress, volume/mute, rating, compact/expanded sizing, and persisted preferences.
 - [ ] Return to Plex and browse its queue or playlists without lyrics reopening, including in controller-only mode. Switch tabs, focus another application, and return to PiP to check all resume paths in each browser.
-- [ ] Confirm no Up Next UI, new network request, analytics, or broader host access appears.
+- [ ] Confirm no Up Next UI, external network request, analytics, or broader host access appears. Speech asset reads must remain inside the packaged extension.
 
 ## Git handoff
 
