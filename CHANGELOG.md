@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.17 · 2026-11-11
+
+- Bundle offline Kokoro speech with Heart and Puck, plus Bella, Emma, and Michael; keep optional system voices and existing saved choices.
+- Preload the model and reusable speech, cache exact text/voice audio in bounded memory, and keep music playing until a complete intro is ready. Cancel stale generation and skip late intros without acquiring a pause.
+- Add DJ Script Studio for browsing, adding, editing, and deleting built-in links and time checks, with context previews, local voice auditions, draft undo, JSON import/export, and conflict-safe catalogue saves.
+- Replace the joke/riddle experiment with 42 short DJ links that identify the incoming song, previous song, both, or simply keep the music moving. References use observed playback metadata, with alternatives for two songs by the same artist.
+- Give the first spoken automatic intro within three minutes of each local hour or half-hour one 50% chance of a time/daypart check. Remember either outcome across PiP sessions; blocked speech and previews do not use up the chance.
+- Make Preview audition random DJ links from its own pool without changing playback, including while DJ intros are off.
+- Add opt-in DJ intros using editable local song/artist text with bundled or optional system voices, active only while PiP is open. No cloud TTS or queue access.
+- Add a saved local DJ voice picker with bundled and installed browser/system choices; missing system voices visibly fall back to Auto.
+- Add a fixed Test voice/Stop sample button for voice comparisons, alongside the separate random intro preview.
+- Add a persistent Random local voice option that changes DJ voices per song, prefers your browser's language, and avoids consecutive voice repeats when possible.
+- Prefer narration voices and labelled Enhanced/Premium variants in system Auto and Random; group character voices separately and expose speech failures without silently retrying another voice.
+- Check immediately on media events and more frequently near predicted track endings; cancel system speech that misses its 250 ms startup deadline.
+- Preserve playback ownership across manual controls, late speech, track changes, and PiP teardown.
+
+## 2.16 · 2026-09-19
+
+- Adapt the controller to full, slim, and tiny windows, with play/pause and next in the smallest layout and content support down to 96 × 96 pixels.
+- Add persistent Auto, Minimal, and Hide controls options in a display menu that remains available at every size.
+- Scale lyric text and spacing to typical line width while preserving active-line tracking and manual text-size adjustment.
+- Remember small expanded sizes across controller-only mode and reopening.
+- Add a release command that requires a higher version and matching release notes before verifying both browser packages.
+
 ## 2.15 · 2026-09-04
 
 - Yield Plex's lyrics panel to the listener while browsing, then resume on tab departure or PiP focus. Keep media controls updating throughout.
