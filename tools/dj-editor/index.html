@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DJ Script Studio · Plex Lyrics</title>
+  <link rel="stylesheet" href="/editor.css">
+  <script src="/content.js" defer></script>
+  <script src="/editor.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="DJ Script Studio home"><span class="mark" aria-hidden="true">▸</span><span>PLEX LYRICS <span class="brand-sub">/ DJ SCRIPT STUDIO</span></span></a>
+    <div class="top-actions"><span id="save-state">Connecting…</span><button id="discard" hidden>Discard draft</button><button id="save" class="primary" disabled>Save to catalogue</button></div>
+  </header>
+  <div class="intro"><div><p class="eyebrow">THE WORDS BETWEEN THE SONGS</p><h1>Give your DJ a voice.</h1><p>Browse the library, shape a line, and hear how it lands.</p></div><div class="library-stat"><strong id="total">—</strong><span>lines in the library</span></div></div>
+  <div id="notice" role="status" aria-live="polite" hidden><span id="notice-text"></span><button id="undo" hidden>Undo deletion</button></div>
+  <main class="workspace" id="workspace" aria-busy="true">
+    <aside class="sidebar" aria-label="Library categories"><p class="section-label">LIBRARY</p><nav id="filters" aria-label="Filter scripts"></nav><div class="sidebar-bottom"><p>Built-in catalogue</p><code>pip-dj-content.js</code><p>Saved changes apply after reloading the extension and Plex.</p><button id="export">Export JSON</button><button id="import">Import JSON</button><input id="import-file" type="file" accept=".json,application/json" hidden></div></aside>
+    <section class="library" aria-label="Script library">
+      <div class="library-top"><div class="list-title"><h2 id="list-title">All scripts</h2><button id="add" class="primary small">+ Add line</button></div><label class="search-label"><span class="sr-only">Search scripts</span><input type="search" id="search" placeholder="Search words or IDs…"></label><p id="result-count" class="muted"></p></div>
+      <div id="script-list" class="script-list"></div>
+    </section>
+    <section class="editor" aria-label="Script editor">
+      <div id="empty-editor" class="empty"><h2>Your next great link starts here.</h2><p>Select a script, or add a new line to this category.</p></div>
+      <div id="editor-content" hidden>
+        <div class="editor-heading"><div><p class="section-label">ON THE WRITING DESK</p><h2 id="entry-heading"></h2></div><div class="row-actions"><button id="duplicate" title="Duplicate this line">Duplicate</button><button id="delete" class="danger">Delete</button></div></div>
+        <div id="link-fields" class="field-grid"><label>Script ID<input id="entry-id" spellcheck="false" maxlength="80"></label><label>Category<select id="category"><option value="incoming">Incoming song</option><option value="back">Previous song</option><option value="link">Song handover</option><option value="continuity">General link</option></select></label></div>
+        <p id="category-help" class="helper"></p>
+        <label class="text-label" for="text">Script <span id="word-count"></span></label><textarea id="text" rows="4" placeholder="What should the DJ say?"></textarea>
+        <div id="tokens" class="tokens" aria-label="Insert a placeholder"></div>
+        <div id="same-artist-fields" hidden><label class="text-label" for="same-text">When both songs share an artist <span id="same-word-count"></span></label><textarea id="same-text" rows="3"></textarea><p class="helper">Include both titles and mention {artist} once.</p></div>
+        <p id="validation" class="validation" role="status"></p>
+        <section class="preview" aria-label="Live script preview"><div class="preview-top"><p class="section-label">SOUND CHECK</p><span id="eligibility" class="pill"></span></div>
+          <div id="song-context"><label>Preview scenario<select id="scenario"><option value="different">Different artists</option><option value="same">Same artist</option><option value="current">First song · no previous track</option><option value="previous">Previous track only</option><option value="none">No track metadata</option></select></label>
+            <div class="track-grid"><fieldset id="previous-track"><legend>JUST PLAYED</legend><label>Title<input id="previous-title" value="Dreams"></label><label>Artist<input id="previous-artist" value="Fleetwood Mac"></label></fieldset><fieldset id="current-track"><legend>COMING IN</legend><label>Title<input id="current-title" value="Midnight City"></label><label>Artist<input id="current-artist" value="M83"></label></fieldset></div>
+          </div>
+          <div id="time-context" hidden><label>Local date &amp; time<input id="preview-time" type="datetime-local" step="1"></label><p class="helper">Time checks can be added within three minutes of :00 or :30, with a 50% chance once per boundary.</p></div>
+          <blockquote id="spoken-text"></blockquote><p id="preview-help" class="helper"></p>
+          <div class="voice-controls"><label>Local preview voice<select id="voice"><option value="">Loading voices…</option></select></label><button id="listen" class="primary">▶ Listen</button></div><p id="speech-status" class="helper" role="status"></p>
+        </section>
+        <p class="editor-footnote">Drafts stay in this browser. “Save to catalogue” writes the built-in scripts in this checkout.</p>
+      </div>
+    </section>
+  </main>
+  <dialog id="import-dialog"><h2>Replace the working draft?</h2><p id="import-summary"></p><p>This changes the draft. Save to catalogue when you’re ready to write it to disk.</p><div class="dialog-actions"><button id="cancel-import">Cancel</button><button id="confirm-import" class="primary">Use imported draft</button></div></dialog>
+</body>
+</html>

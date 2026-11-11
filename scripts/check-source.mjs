@@ -22,9 +22,10 @@ const scriptFiles = fs.readdirSync(path.join(root, 'scripts'))
   .filter((file) => file.endsWith('.mjs'))
   .map((file) => path.join('scripts', file));
 
+const editorFiles = ['tools/dj-editor/editor.js'];
 const speechFiles = ['speech/bridge.js', 'speech/engine.mjs', 'speech/session.mjs',
   'speech/resources.mjs', 'speech/worker.mjs'];
-for (const file of [...runtimeFiles, ...speechFiles, ...testFiles, ...scriptFiles]) {
+for (const file of [...runtimeFiles, ...speechFiles, ...testFiles, ...scriptFiles, ...editorFiles]) {
   const result = spawnSync(process.execPath, ['--check', file], {
     cwd: root,
     encoding: 'utf8',

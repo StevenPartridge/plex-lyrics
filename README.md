@@ -7,7 +7,9 @@ Plex lyrics are useful, but the web player keeps them tied to the Plex tab. This
 ## Features
 
 - Opens a focused lyrics Picture-in-Picture view from Plex Web.
-- Uses a touch-first controller layout with large previous, play/pause, next, and seek controls.
+- Uses full media controls in roomy windows, a slim transport bar in smaller windows, and play/pause plus next in the smallest windows.
+- Fits lyric text to the song's typical line width as the window narrows, keeping one size across active-line changes.
+- Offers Auto, Minimal, and hidden media controls through the `⋯` display menu, which stays available in every size.
 - Shows track title, artist, album, elapsed time, duration, and volume.
 - Gives volume a dedicated full-height column beside now-playing, playback, progress, and the bottom dock.
 - Mirrors Plex's displayed album art behind the controller with a soft directional fade.
@@ -24,7 +26,8 @@ Plex lyrics are useful, but the web player keeps them tied to the Plex tab. This
 - Mirrors Plex-provided timed or plain lyrics without fetching another source.
 - Makes synced lyric lines clickable (and keyboard accessible) to jump to half a second before that line begins.
 - Distinguishes no lyrics and Plex lyric load errors inside the PiP empty state.
-- Stores the last PiP viewport size, lyric text size, and lyric visibility mode as local UI preferences.
+- Stores the last PiP viewport size, lyric text size, lyric visibility, and media-control mode as local UI preferences.
+- Offers optional local speech intros for selected songs or artists, only while PiP is open.
 - Keeps the toolbar icon passive; there is no popup or background keep-open mode.
 
 ## Browser Support
@@ -65,13 +68,39 @@ The public marketplace build injects only on `https://app.plex.tv/*`. Self-hoste
 8. Return to Plex to browse freely. When you switch tabs, leave the browser, or focus PiP, lyrics resume automatically.
 9. Close PiP when you are done.
 
+Resize PiP to switch layouts automatically. The content supports sizes down to 96 × 96 pixels, though your browser may enforce a larger window minimum. Open `⋯` and choose `Minimal` for just play/pause and next, or `Hide controls` to give the window to lyrics. Choose `Auto controls` to restore the responsive controller. The same menu contains lyric size and visibility controls at sizes where the full controller is hidden.
+
+### Optional DJ intros
+
+Open `⋯` and enable **DJ intros**; it starts off. Songs without saved text draw from 42 short DJ links: some introduce the incoming song, some look back at the previous song, some name both, and some simply keep you company between tracks. Eligible lines play before their pool refills, with no immediate repeat. Closing PiP starts a fresh pool next time.
+
+Each link is one spoken clip. Previous-song references use only tracks observed while PiP is open, including with DJ intros off. The incoming song is the one that just started; the extension does not look ahead into Plex's queue. Links between two songs by the same artist avoid repeating the artist's name. Your saved song and artist text still takes priority and keeps its own ending. The earlier joke and riddle experiment is retired; its [editorial audit](docs/dj-humor-audit.md) remains as history.
+
+Near each local `:00` or `:30`—within three minutes either side—the first automatic clip that actually starts gets one 50% chance to include a time check. Both outcomes are remembered locally, so more song changes or reopening PiP do not reroll that half-hour. The wording distinguishes “coming up to,” “it's,” and “just after” the time, with a brief line suited to the time of day. There is no scheduled interruption if no song starts nearby. Preview may include a time check without using up the automatic chance.
+
+Choose **DJ voice** to use the bundled **Heart** or **Puck** voices. **Auto · Heart (built-in)** is the default. **Bella**, **Emma**, and **Michael** are included under More built-in voices, and **Random · built-in** varies the speaker per song. All five share the same packaged Kokoro model and run entirely on your device, without installing system voices, downloading a model at first use, or contacting a speech service. The model and runtime make the extension download substantially larger. [Bundled speech sources and licenses](speech/NOTICE.md).
+
+System voices remain optional in their own narration, other-language, and character/novelty groups. **Auto · system** prefers ordinary narration and labelled Premium/Enhanced variants; **Random · system** avoids consecutive speaker repeats when possible. Existing saved system voice choices and the old random preference are preserved. The resolved choice and any missing-voice fallback appear below the picker. The browser can silently substitute a system voice; bundled voices use the selected voice style directly.
+
+Use **Test voice** for the same short sentence with each voice, independently of the intro shuffle and clock announcements. It works with DJ off and never changes music playback. The button becomes **Stop sample**, including while speech is preparing. Repeated samples reuse the local cache. **Improve voice quality** explains the built-in and optional system choices.
+
+Use **Preview intro** below the voice picker to hear a random built-in DJ link immediately. It uses the selected DJ voice or Random mode, works with DJ intros off, and keeps music's current play/pause state. It uses the current and previously observed song when available; without metadata, it uses a general music link. Preview has its own shuffled pool and always auditions built-in material, even if the current song has saved custom text. The button becomes **Stop** during the preview; changing voices, disabling DJ, using PiP transport/seek controls, or closing PiP cancels it. Preview is unavailable during an automatic intro or while the speech engine is otherwise occupied.
+
+For a custom intro, choose **Add song intro…** (or **Add artist intro…**) for what is currently playing, then save the suggested announcement or your own text. Song-specific text takes priority over artist text, then the built-in pool. Use the same editor to edit or remove an entry. Entries are plain text, limited to 500 characters each, so a growing library needs no stored audio files or TTS service. The built-in lines do not modify your saved entries.
+
+Intros apply to new songs detected in their first 0.75 seconds; enabling DJ or opening PiP does not interrupt the current song. For built-in voices, the model preloads when DJ is enabled, and reusable lines, references to the currently known song, and short saved scripts prepare in the background without consuming the shuffle or clock decision. An exact text/voice worker cache holds at most 24 MiB or 32 clips; each open PiP also retains at most 8 MiB or eight decoded clips for instant reuse while the worker is busy. Generation runs off the Plex interface; interactive requests go ahead of queued preload work.
+
+Music **keeps playing during generation**. Only a prepared intro may briefly pause the current track. Uncached song names are available only after that song starts, so an intro can arrive a few seconds into it. If preparation exceeds 15 seconds, playback changes, a seek occurs, or audio is blocked, the intro is skipped. The pause position is captured when ready audio starts, so completion resumes at that position. System voices retain a 250 ms speech-start deadline. Every spoken run has a 45-second watchdog. This is best-effort timing, not gapless insertion. Consecutive repeats with the same title/artist do not trigger another intro.
+
+Closing PiP or disabling DJ cancels pending speech and releases only a pause owned by that intro. Manual transport or seeking cancels without forcing playback to resume. Generated speech is never written to disk or sent elsewhere. The model/cache worker releases its memory two minutes after the last PiP client closes; navigating away also discards it. Packaged asset reads replace external downloads; there is no queue inspection, analytics, or cloud speech service. Bulk catalogue import and fact gathering remain future work.
+
 ## Manual Smoke Test
 
 - Open PiP from the injected `Lyrics PiP` button: PiP should open after the trusted page click.
 - Timed lyrics: the current Plex line should be highlighted and smoothly scrolled in PiP.
 - Timed lyric seeking: clicking a future or earlier line should seek to 0.5 seconds before its Plex timestamp without changing play/pause state; `Enter` and `Space` should work from a focused line too.
 - Plain lyrics: the PiP should show the lyric sheet without implying live sync.
-- Lyrics control: `A− · Hide · A+` should resize lyrics in 2 px steps or hide them; hidden mode should collapse this to `Show Lyrics` and remember both settings.
+- Lyrics control: `A− · Hide · A+` should adjust the preferred lyric size or hide lyrics. The displayed size scales to fit the window. Hidden mode should collapse this to `Show Lyrics` and remember both settings.
 - Pinned controller: `Hide` should remove the lyric area and shrink PiP around now-playing, rating, volume, progress, and playback controls; `Show Lyrics` should restore its previous expanded size.
 - Bottom dock: the contextual lyrics control and compact star rating trigger should stay on one row at normal widths and adapt without horizontal overflow at the 240 px minimum.
 - Close leaf: the top-left × should occupy only the corner at rest, expand to show `Close` on hover/focus, and retain a 44 px hit target.
@@ -84,12 +113,15 @@ The public marketplace build injects only on `https://app.plex.tv/*`. Self-hoste
 - Browsing Plex: return to the Plex tab, open its queue or another playlist, and keep browsing for at least ten seconds. The extension must not reopen lyrics. Media controls in PiP should remain available.
 - Resume: switch tabs, focus another application, or return to PiP. Plex lyrics should reopen and tracking should resume. Return to Plex again to confirm it yields each time.
 - Close PiP: Plex lyrics should stop being forced open.
+- DJ: use Preview with DJ off, music playing, and music paused; check the selected voice and unchanged playback state. Check incoming, previous, and both-song references after changing tracks, including consecutive songs by the same artist. Check Stop, voice changes, and close cancel preview. Enable DJ intros and play another song without saved text; music should resume after one short clip. Near `:00` or `:30`, a time check may play once, without rerolling on subsequent songs or reopening PiP. Choose another DJ voice and check persistence. Save a song or artist intro and check it keeps its own wording. Test next/seek, disable, and close during speech. With DJ off or no local voice, automatic playback should be uninterrupted.
 
 ## Privacy
 
-Plex Lyrics PiP does not fetch lyrics, call external APIs, run analytics, or transmit listening data elsewhere. Lyric text, artwork URLs, and track metadata stay in the current Plex page and PiP window. When you explicitly choose a star score, the extension operates Plex Web's existing rating control so Plex can save that rating. Artwork and ratings are not persisted by the extension. The only extension-saved values are the last expanded PiP viewport size, lyric text size, and lyric visibility mode, stored locally as UI preferences.
+Plex Lyrics PiP does not fetch lyrics, call external APIs, run analytics, or transmit listening data elsewhere. Lyric text, artwork URLs, and track metadata stay on your device in the Plex page, PiP, and the local speech worker as needed. When you explicitly choose a star score, the extension operates Plex Web's existing rating control so Plex can save that rating. Artwork and ratings are not persisted by the extension. The extension saves the expanded PiP viewport size, lyric text size, lyric visibility, media-control mode, DJ opt-in, DJ voice choice, last considered half-hour timestamp, and user-authored song/artist intro text locally. These use Plex Web origin local storage, which is accessible to that origin and is cleared with its site data; they are not synced to Plex or across browsers. Built-in speech uses only the packaged Kokoro weights, voice styles, and WASM engine. Generated audio remains in a bounded memory cache and is never persisted or transmitted. Optional system speech uses only voices reported by the browser as local (`SpeechSynthesisVoice.localService`); remote voices are excluded.
 
 ## Packaging
+
+For a store upload, add the new version's notes to `CHANGELOG.md`, then run `npm run release -- <new-version>`. This command requires a version higher than the current manifest, advances it once, and runs the complete verification workflow. Use the ZIPs reported by that successful release run. A failed verification restores the manifest if it has not been edited concurrently, so the same target version can be retried.
 
 Install the pinned developer tooling with `npm ci`, then run the complete verification workflow:
 
@@ -103,8 +135,12 @@ For packaging without the full verification pass, run:
 npm run build
 ```
 
-The script writes deterministic Chrome and Firefox review ZIPs under `build/marketplace/` and includes only the intended runtime files, icons, README, and license. `manifest.json` is the only release-version source.
+The script writes deterministic Chrome and Firefox review ZIPs under `build/marketplace/` and includes only the intended runtime files, icons, README, and license. `manifest.json` is the only release-version source. The `build` and `verify` commands preserve the current version for development; use `release` when preparing a new store upload.
 
 For an uncached visual preview of the production runtime, run `npm run preview` and open [the local harness](http://127.0.0.1:4173/tests/pip-harness.html?reset). Its Browse Plex button exercises the foreground interaction policy without a Plex account. Use `npm run preview -- --port 4175` if the default port is busy.
+
+To browse and author the built-in DJ catalogue, run `npm run dj:edit` and open [DJ Script Studio](http://127.0.0.1:4174/). Filter or search links and time-check endings, add or duplicate a line, edit or delete it, and preview it with sample track metadata and installed local voices. Same-artist and missing-metadata scenarios show when each script is eligible. Changes remain a browser-local draft until **Save to catalogue** writes `pip-dj-content.js`; reload the extension and Plex afterward. JSON export/import provides a portable draft copy. Saving refuses to overwrite concurrent source edits. Each daypart retains at least one ending, and the library retains one general link. Use `npm run dj:edit -- --port 4176` for another port. The loopback-only tool is development tooling and is excluded from browser packages.
+
+To exercise a specific DJ link in the harness, add `&djSample=incoming-01`, `&djSample=back-01`, or `&djSample=link-01`. Incoming links work with Preview immediately. Previous/both-song links need an observed track change first; enable DJ intros and press Next. This fixture pins a real catalogue entry without changing the packaged runtime.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md), and [docs/release-checklist.md](docs/release-checklist.md) for the development and release process.
