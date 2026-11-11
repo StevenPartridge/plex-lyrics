@@ -1,0 +1,112 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const speechModule = require('../pip-speech.js');
+const FakeClock = require('./helpers/fake-clock.js');
+
+function harness() {
+  const clock = new FakeClock();
+  const messages = [];
+  const sources = [];
+  let client;
+  let closes = 0;
+  class Context {
+    state = 'running'; destination = {};
+    resume() { this.state = 'running'; return Promise.resolve(); }
+    close() { closes++; this.state = 'closed'; return Promise.resolve(); }
+    createBuffer() { return { copyToChannel() {} }; }
+    createGain() { return { gain: {}, connect() {}, disconnect() {} }; }
+    createBufferSource() {
+      const source = { connect() {}, disconnect() {}, start() { this.started = true; }, stop() { this.stopped = true; } };
+      sources.push(source); return source;
+    }
+  }
+  const host = {
+    location: { origin: 'https://app.plex.tv' },
+    MessageChannel: class {
+      constructor() {
+        client = { start() {}, close() {}, postMessage(message) { messages.push(message); } };
+        this.port1 = client; this.port2 = {};
+      }
+    },
+    postMessage(message, origin, ports) {
+      assert.equal(message.type, 'plex-lyrics-speech-connect');
+      assert.equal(origin, 'https://app.plex.tv'); assert.equal(ports.length, 1);
+    },
+    setTimeout: clock.setTimeout.bind(clock), clearTimeout: clock.clearTimeout.bind(clock),
+  };
+  const speech = speechModule.create(host, { AudioContext: Context });
+  const reply = (id, overrides = {}) => client.onmessage({ data: { id,
+    audio: new Float32Array([0.1, -0.1]).buffer, sampleRate: 24000, ...overrides } });
+  return { speech, clock, messages, sources, reply, get closes() { return closes; } };
+}
+
+test('packaged audio is prepared without playback and starts only when explicitly requested', async () => {
+  const h = harness();
+  const promise = h.speech.prepare('Sample', 'kokoro:af_heart');
+  assert.equal(h.sources.length, 0);
+  h.reply(h.messages.at(-1).id, { cached: true });
+  const clip = await promise;
+  assert.equal(clip.cached, true); assert.equal(clip.canPlay(), true);
+  assert.equal(h.sources.length, 0);
+  let starts = 0; let ends = 0;
+  const stop = clip.play({ volume: 0.4, onstart() { starts++; }, onend() { ends++; } });
+  assert.equal(starts, 1); assert.equal(h.sources[0].started, true);
+  const staleEnd = h.sources[0].onended;
+  stop(); staleEnd();
+  assert.equal(ends, 0); assert.equal(h.sources[0].stopped, true);
+  h.speech.close(); assert.equal(h.closes, 1); assert.equal(clip.canPlay(), false);
+});
+
+test('canceling preparation drops late worker results and clears every request timer', async () => {
+  const h = harness(); const abort = new AbortController();
+  const promise = h.speech.prepare('Sample', 'kokoro:am_puck', abort.signal);
+  const id = h.messages.at(-1).id;
+  abort.abort();
+  await assert.rejects(promise, /canceled/);
+  assert.deepEqual(h.messages.at(-1), { type: 'cancel', id });
+  h.reply(id);
+  assert.equal(h.sources.length, 0); assert.equal(h.clock.timers.size, 0);
+  h.speech.close();
+});
+
+test('recent decoded clips bypass a worker busy with background preloads, with a bounded LRU', async () => {
+  const h = harness();
+  for (let index = 0; index < 9; index++) {
+    const pending = h.speech.prepare(`Sample ${index}`, 'kokoro:af_heart');
+    h.reply(h.messages.at(-1).id); await pending;
+  }
+  const count = h.messages.length;
+  const cached = await h.speech.prepare('Sample 8', 'kokoro:af_heart');
+  assert.equal(cached.cached, true);
+  assert.equal(h.messages.length, count, 'cached playback cannot wait behind inference in the worker');
+  const evicted = h.speech.prepare('Sample 0', 'kokoro:af_heart');
+  assert.equal(h.messages.length, count + 1, 'the oldest decoded clip must be evicted');
+  h.reply(h.messages.at(-1).id); await evicted;
+  h.speech.close();
+});
+
+test('warm requests coalesce; errors and closing reject pending work without starting audio', async () => {
+  const h = harness();
+  const first = h.speech.warm(); const second = h.speech.warm();
+  assert.equal(first, second); assert.equal(h.messages.length, 1);
+  h.reply(h.messages.at(-1).id, { ready: true }); await first;
+  assert.equal(h.speech.status(), 'ready');
+  const failed = h.speech.prepare('Sample', 'kokoro:af_bella');
+  h.reply(h.messages.at(-1).id, { error: 'Unavailable' });
+  await assert.rejects(failed, /Unavailable/);
+  const pending = h.speech.prepare('Sample', 'kokoro:bf_emma');
+  h.speech.close();
+  await assert.rejects(pending, /closed/);
+  assert.equal(h.clock.timers.size, 0); assert.equal(h.sources.length, 0);
+});
+
+test('unresponsive engines time out and malformed PCM is never played', async () => {
+  const h = harness();
+  const stalled = h.speech.prepare('Sample', 'kokoro:af_heart');
+  h.clock.tick(40000);
+  await assert.rejects(stalled, /timed out/);
+  const invalid = h.speech.prepare('Sample', 'kokoro:am_michael');
+  h.reply(h.messages.at(-1).id, { audio: new Float32Array([NaN]).buffer });
+  await assert.rejects(invalid, /Invalid built-in speech/);
+  assert.equal(h.sources.length, 0); h.speech.close();
+});

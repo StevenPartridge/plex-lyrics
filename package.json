@@ -11,10 +11,14 @@
     "preview": "python3 scripts/serve-harness.py",
     "harness": "node --test tests/pip-page-regressions.test.js tests/pip-update-scheduler.test.js tests/pip-harness-contract.test.js",
     "lint": "node scripts/check-source.mjs",
-    "test": "node --test tests/lyrics-status.test.js tests/pip-core.test.js tests/pip-controller.test.js tests/release.test.js",
-    "verify": "node scripts/verify.mjs"
+    "test": "node --test tests/lyrics-status.test.js tests/pip-core.test.js tests/pip-speech.test.js tests/speech-engine.test.js tests/pip-controller.test.js tests/release.test.js",
+    "verify": "node scripts/verify.mjs",
+    "speech:vendor": "node scripts/vendor-speech.mjs"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
+    "onnxruntime-web": "1.22.0",
+    "phonemizer": "1.2.1",
     "web-ext": "10.4.0"
   },
   "engines": {
