@@ -439,7 +439,8 @@ function createMountedViewHarness(source = {}, handlers = {}) {
   };
   pipDocument.createElementNS = (_namespace, name) => pipDocument.createElement(name);
   pipDocument.head = createElement();
-  pipDocument.addEventListener = () => {};
+  const documentListeners = new Map();
+  pipDocument.addEventListener = (type, fn) => documentListeners.set(type, fn);
   const previousDocument = globalThis.document;
   globalThis.document = { documentElement: { lang: 'en' } };
   try {
@@ -447,7 +448,7 @@ function createMountedViewHarness(source = {}, handlers = {}) {
       document: pipDocument, closed: false, requestAnimationFrame: () => 1,
     }, source, handlers);
     view.mount();
-    return { view, created };
+    return { view, created, documentListeners };
   } finally {
     globalThis.document = previousDocument;
   }
@@ -485,6 +486,100 @@ function createVoicePickerHarness() {
   view.updateDjStatus(status);
   return { view, picker, status, choices };
 }
+
+function createDraftEditorHarness() {
+  const calls = [];
+  const song = { title: 'Captured song', artist: 'Captured artist' };
+  let status = { canEdit: true, canPreview: true, songText: 'Saved song text.', artistText: 'Saved artist text.' };
+  let h;
+  const handlers = {
+    getDjText(kind, target) { calls.push(['read', kind, { ...target }]); return `Saved ${kind} text.`; },
+    hearDjDraft(text) { calls.push(['hear', text]); status = { ...status, previewing: true, hearingDraft: true }; h.view.updateDjStatus(status); },
+    stopDjDraftPreview() { calls.push(['stopDraft']); status = { ...status, previewing: false, hearingDraft: false }; h?.view.updateDjStatus(status); },
+    saveDjText(...args) { calls.push(['save', ...args]); return true; },
+  };
+  h = createMountedViewHarness({ getNowPlayingSnapshot: () => song }, handlers);
+  h.view.updateDjStatus(status);
+  const byText = (value) => h.created.find((el) => el.textContent === value);
+  const text = h.created.find((el) => el.id === 'plc-dj-text');
+  const hear = h.created.find((el) => el.className.includes('plc-dj-hear'));
+  const click = (el) => el.dispatchEvent({ type: 'click' });
+  return { ...h, calls, song, text, hear, byText, click,
+    setStatus(next) { status = { ...status, ...next }; h.view.updateDjStatus(status); },
+  };
+}
+
+test('Hear draft forwards unsaved text and Save/Remove retain the editor target through metadata and status refreshes', () => {
+  for (const kind of ['song', 'artist']) for (const action of ['Save', 'Remove']) {
+    const h = createDraftEditorHarness();
+    h.click(h.byText(`Edit ${kind} intro…`));
+    assert.deepEqual(h.calls.at(-1), ['read', kind, { title: 'Captured song', artist: 'Captured artist' }]);
+    assert.equal(h.text.value, `Saved ${kind} text.`);
+    h.text.value = '  Unsaved\nverbatim draft.  '; h.text.dispatchEvent({ type: 'input' });
+    h.click(h.hear);
+    assert.deepEqual(h.calls.at(-1), ['hear', h.text.value]);
+    assert.equal(h.calls.some(([name]) => name === 'save'), false);
+    assert.equal(h.hear.textContent, 'Stop');
+    assert.equal(h.hear.getAttribute('aria-label'), 'Stop draft preview');
+    assert.equal(h.byText('Preview intro').disabled, true);
+    assert.equal(h.byText('Test voice').disabled, true);
+    h.song.title = 'Next song'; h.song.artist = 'Next artist';
+    h.setStatus({ songText: 'Other song text.', artistText: 'Other artist text.', canEdit: false });
+    assert.equal(h.text.value, '  Unsaved\nverbatim draft.  ', 'refresh never replaces the open draft');
+    h.click(h.byText(action));
+    assert.deepEqual(h.calls.at(-1), ['save', kind, { title: 'Captured song', artist: 'Captured artist' }, action === 'Save' ? h.text.value : '']);
+    assert.equal(h.created.find((el) => el.className === 'plc-dj-editor').hidden, true);
+    h.view.teardown();
+  }
+});
+
+test('opening an editor reads the captured target even when periodic status still describes the previous song', () => {
+  const h = createDraftEditorHarness();
+  h.song.title = 'Just arrived'; h.song.artist = 'New artist';
+  h.click(h.byText('Edit song intro…'));
+  assert.deepEqual(h.calls.at(-1), ['read', 'song', { title: 'Just arrived', artist: 'New artist' }]);
+  h.click(h.byText('Save'));
+  assert.deepEqual(h.calls.at(-1), ['save', 'song', { title: 'Just arrived', artist: 'New artist' }, 'Saved song text.']);
+  h.view.teardown();
+});
+
+test('draft validation, Stop, editing, editor switching, cancel, menu dismissal and teardown use draft-only cancellation', () => {
+  const h = createDraftEditorHarness();
+  const info = h.created.find((el) => el.id === 'plc-dj-draft-info');
+  const menu = h.created.find((el) => el.id === 'plc-layout-menu');
+  const menuButton = h.created.find((el) => el.className === 'plc-layout-button');
+  assert.equal(info.getAttribute('role'), 'status');
+  assert.equal(h.text.getAttribute('aria-describedby'), info.id);
+  h.click(h.byText('Edit song intro…'));
+  for (const value of ['', ' \n ', 'a'.repeat(501)]) {
+    h.text.value = value; h.text.dispatchEvent({ type: 'input' });
+    assert.equal(h.hear.disabled, true);
+    assert.equal(h.text.getAttribute('aria-invalid'), 'true');
+    assert.match(info.textContent, value.length > 500 ? /500/ : /Enter text/);
+    const before = h.calls.length; h.click(h.hear); assert.equal(h.calls.length, before);
+  }
+  h.text.value = 'a'.repeat(500); h.text.dispatchEvent({ type: 'input' });
+  assert.equal(h.hear.disabled, false);
+  assert.equal(h.text.getAttribute('aria-invalid'), 'false');
+  h.setStatus({ previewing: true, testingVoice: true });
+  assert.equal(h.hear.disabled, true, 'Test voice owns speech');
+  h.setStatus({ previewing: false, testingVoice: false });
+  h.click(h.hear); h.click(h.hear);
+  assert.deepEqual(h.calls.at(-1), ['hear', h.text.value], 'the same action toggles Stop through the DJ');
+  for (const dismiss of ['input', 'switch', 'Cancel', 'Save', 'Remove', 'toggle menu', 'Escape', 'outside', 'teardown']) {
+    h.setStatus({ hearingDraft: false, previewing: false });
+    h.click(h.byText('Edit song intro…')); h.click(h.hear);
+    const before = h.calls.filter(([name]) => name === 'stopDraft').length;
+    if (dismiss === 'input') h.text.dispatchEvent({ type: 'input' });
+    else if (dismiss === 'switch') h.click(h.byText('Edit artist intro…'));
+    else if (['Cancel', 'Save', 'Remove'].includes(dismiss)) h.click(h.byText(dismiss));
+    else if (dismiss === 'toggle menu') { menu.hidden = false; h.click(menuButton); }
+    else if (dismiss === 'Escape') { menu.hidden = false; h.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {} }); }
+    else if (dismiss === 'outside') h.documentListeners.get('pointerdown')({ target: {} });
+    else h.view.teardown();
+    assert.ok(h.calls.filter(([name]) => name === 'stopDraft').length > before, dismiss);
+  }
+});
 
 test('voice picker preserves a pending selection across periodic status refreshes', () => {
   const { view, picker, status, choices } = createVoicePickerHarness();

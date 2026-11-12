@@ -952,11 +952,13 @@
     layoutMenu.setAttribute('aria-label', 'Display settings');
     layoutMenu.hidden = true;
     const closeLayoutMenu = () => {
+      handlers.stopDjDraftPreview?.();
       layoutMenu.hidden = true;
       layoutButton.setAttribute('aria-expanded', 'false');
     };
     layoutButton.addEventListener('click', () => {
-      layoutMenu.hidden = !layoutMenu.hidden;
+      if (!layoutMenu.hidden) closeLayoutMenu();
+      else layoutMenu.hidden = false;
       layoutButton.setAttribute('aria-expanded', String(!layoutMenu.hidden));
       setRatingPickerOpen(pipDocument, false);
     });
@@ -1098,6 +1100,18 @@
     text.id = 'plc-dj-text';
     text.maxLength = 500;
     text.rows = 4;
+    text.setAttribute('aria-describedby', 'plc-dj-draft-info');
+    const draftInfo = pipDocument.createElement('div');
+    draftInfo.id = 'plc-dj-draft-info';
+    draftInfo.className = 'plc-dj-info';
+    draftInfo.setAttribute('role', 'status');
+    draftInfo.setAttribute('aria-live', 'polite');
+    const draftError = () => !text.value?.trim() ? 'Enter text to hear a draft.'
+      : text.value.length > 500 ? 'Keep the draft at 500 characters or fewer.' : '';
+    text.addEventListener('input', () => {
+      handlers.stopDjDraftPreview?.();
+      updateDjMenu();
+    });
     let editing = null;
     const editButtons = [];
     for (const kind of ['song', 'artist']) {
@@ -1105,24 +1119,35 @@
       button.type = 'button';
       button.className = `plc-layout-option plc-dj-${kind}`;
       button.addEventListener('click', () => {
+        handlers.stopDjDraftPreview?.();
         const song = source.getNowPlayingSnapshot();
         editing = { kind, song: { title: song.title, artist: song.artist } };
         editorTitle.textContent = kind === 'song' ? `${song.title} — ${song.artist}` : song.artist;
-        text.value = djStatus[`${kind}Text`] || (kind === 'song'
+        // Read by the captured target, not a periodic status that may describe the previous song.
+        text.value = handlers.getDjText?.(kind, editing.song) || (kind === 'song'
           ? `About to play ${song.title} by ${song.artist}.` : `Here's a song by ${song.artist}.`);
         editor.hidden = false;
+        updateDjMenu();
         text.focus();
       });
       editButtons.push([kind, button]);
     }
     const editorActions = pipDocument.createElement('div');
     editorActions.className = 'plc-dj-actions';
+    const hearDraftButton = pipDocument.createElement('button');
+    hearDraftButton.type = 'button';
+    hearDraftButton.className = 'plc-layout-option plc-dj-hear';
+    hearDraftButton.addEventListener('click', () => {
+      if (editing && (!draftError() || djStatus.hearingDraft)) handlers.hearDjDraft?.(text.value);
+    });
+    editorActions.appendChild(hearDraftButton);
     for (const action of ['Save', 'Remove', 'Cancel']) {
       const button = pipDocument.createElement('button');
       button.type = 'button';
       button.className = 'plc-layout-option';
       button.textContent = action;
       button.addEventListener('click', () => {
+        handlers.stopDjDraftPreview?.();
         if (action === 'Cancel' || (editing && handlers.saveDjText?.(editing.kind, editing.song,
           action === 'Remove' ? '' : text.value))) {
           editor.hidden = true;
@@ -1131,7 +1156,7 @@
       });
       editorActions.appendChild(button);
     }
-    editor.append(editorTitle, text, editorActions);
+    editor.append(editorTitle, text, draftInfo, editorActions);
     djSection.append(djLabel, djInfo, frequencyLabel, frequencyRow, frequencyHelp, timeLabel,
       voiceLabel, voiceRow, voiceActions, voiceInfo, voiceHelp,
       ...editButtons.map(([, button]) => button), editor);
@@ -1194,12 +1219,21 @@
       if (djStatus.voiceFallback) voiceInfo.textContent += ' Saved voice unavailable; using Auto until it returns.';
       // Rewriting an unchanged tooltip dismisses Firefox/Zen's native select popup.
       if (voiceSelect.title !== voiceInfo.textContent) voiceSelect.title = voiceInfo.textContent;
-      previewButton.textContent = djStatus.previewing && !djStatus.testingVoice ? 'Stop' : 'Preview intro';
-      previewButton.setAttribute('aria-label', djStatus.previewing && !djStatus.testingVoice
+      previewButton.textContent = djStatus.previewing && !djStatus.testingVoice && !djStatus.hearingDraft ? 'Stop' : 'Preview intro';
+      previewButton.setAttribute('aria-label', djStatus.previewing && !djStatus.testingVoice && !djStatus.hearingDraft
         ? 'Stop DJ intro preview' : 'Preview a random DJ intro');
-      previewButton.disabled = !djStatus.canPreview || djStatus.testingVoice;
+      previewButton.disabled = !djStatus.canPreview || djStatus.testingVoice || djStatus.hearingDraft;
       testVoiceButton.textContent = djStatus.testingVoice ? 'Stop sample' : 'Test voice';
       testVoiceButton.disabled = !djStatus.canPreview || (djStatus.previewing && !djStatus.testingVoice);
+      hearDraftButton.textContent = djStatus.hearingDraft ? 'Stop' : 'Hear draft';
+      hearDraftButton.setAttribute('aria-label', djStatus.hearingDraft ? 'Stop draft preview' : 'Hear draft');
+      hearDraftButton.disabled = !editing || !djStatus.canPreview || Boolean(draftError())
+        || (djStatus.previewing && !djStatus.hearingDraft);
+      text.setAttribute('aria-invalid', String(Boolean(draftError())));
+      const draftMessage = draftError() || djStatus.speechNotice || (djStatus.hearingDraft
+        ? djStatus.preparing ? 'Preparing draft…' : 'Playing draft…'
+        : 'Hear unsaved text with the selected voice. Save keeps it.');
+      if (draftInfo.textContent !== draftMessage) draftInfo.textContent = draftMessage;
       for (const [kind, button] of editButtons) {
         button.disabled = !djStatus.canEdit;
         button.textContent = `${djStatus[`${kind}Text`] ? 'Edit' : 'Add'} ${kind} intro…`;
@@ -1794,6 +1828,7 @@
       },
       syncVolumeRangeLength,
       teardown() {
+        handlers.stopDjDraftPreview?.();
         cancelLyricsScrollAnimation();
         lastRenderedPlaybackSnapshot = null;
         lastSignature = '';

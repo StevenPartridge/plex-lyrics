@@ -10,6 +10,8 @@
   const PRELOAD_SECONDS = 30;
   const INTRO_SONG_INTERVAL = 3;
   const MAX_TEXT = 500;
+  const PREVIEW_VOLUME = 0.6;
+  const MUTED_PREVIEW_NOTICE = 'Plex is muted or at zero volume. Unmute or raise its volume to hear previews.';
   const VOICE_SAMPLE = "Here's the next song. Settle in, turn it up, and enjoy the music.";
   const normalize = (value) => String(value || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -307,34 +309,69 @@
       emit();
     }
 
+    function stopDraftPreview() {
+      if (previewRun?.kind === 'draft') stopPreview();
+    }
+
+    function previewVolume() {
+      // An actual media element makes volume meaningful even with missing metadata or paused music.
+      // Without one (or with a non-finite reading), use a moderate, deterministic level.
+      const song = read();
+      if (!song?.element) return PREVIEW_VOLUME;
+      if (song.muted) return 0;
+      return Number.isFinite(song.volume) ? Math.min(1, Math.max(0, song.volume)) : PREVIEW_VOLUME;
+    }
+
+    function previewPlaybackChanged(type) {
+      if (!previewRun) return;
+      if (['user', 'seeking', 'play', 'pause'].includes(type)) stopPreview();
+      else if (type === 'volumechange' && previewVolume() === 0) {
+        speechNotice = MUTED_PREVIEW_NOTICE;
+        stopPreview();
+      }
+    }
+
     function canPreview() {
       return Boolean(!closed && !pipWindow.closed && (previewRun || (!active && voice
         && (voice.builtIn || pipWindow.SpeechSynthesisUtterance) && !busySpeech())));
     }
 
-    function preview(testVoice = false) {
-      if (previewRun) { stopPreview(); return; }
+    function preview(kind = 'intro', text) {
+      if (previewRun) { if (previewRun.kind === kind) stopPreview(); return; }
+      if (kind === 'draft' && (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT)) {
+        speechNotice = 'Enter draft text between 1 and 500 characters to hear it.';
+        emit(); return;
+      }
       if (!canPreview()) return;
       let plan;
       let utterance;
       try {
+        const volume = previewVolume();
+        if (volume === 0) {
+          speechNotice = MUTED_PREVIEW_NOTICE;
+          emit(); return;
+        }
         if (randomMode()) voice = randomVoice(previousPreviewVoice || previousSongVoice);
         if (!voice) return;
-        plan = testVoice ? { text: VOICE_SAMPLE } : scriptFor(source.getNowPlayingSnapshot(), true);
+        plan = kind === 'draft' ? { text } : kind === 'voice' ? { text: VOICE_SAMPLE }
+          : scriptFor(source.getNowPlayingSnapshot(), true);
         if (!plan) return;
-        utterance = prepareUtterance(plan.text, voice, 1);
+        utterance = prepareUtterance(plan.text, voice, volume);
       } catch (ignored) { return; }
       speechNotice = '';
-      const run = { preview: true, testVoice, utterance, commit: plan.commit };
+      const run = { preview: true, kind, utterance, commit: plan.commit };
       previewRun = run;
+      // DJ-off previews still observe native Plex transport/seek and mute changes.
+      if (!enabled) run.stopObserving = source.observeDjPlayback(previewPlaybackChanged);
       run.watchdog = hostWindow.setTimeout(() => endSpeech(run), 45000);
       if (voice.builtIn) prepareSpeech(run);
       else speak(run);
-      previousPreviewVoice = voiceFamily(utterance.voice);
+      if (kind !== 'draft') previousPreviewVoice = voiceFamily(utterance.voice);
     }
 
     function clearRun(run) {
       run.abort?.abort();
+      run.stopObserving?.();
       hostWindow.clearTimeout(run.deadline);
       hostWindow.clearTimeout(run.watchdog);
       run.utterance.onstart = run.utterance.onend = run.utterance.onerror = null;
@@ -427,6 +464,14 @@
     function speak(run) {
       if (!isCurrentRun(run)) return;
       if (closed || pipWindow.closed) { endSpeech(run, true, false); return; }
+      if (run.preview) {
+        // Preparation can take seconds: sample Plex again immediately before playback.
+        run.utterance.volume = previewVolume();
+        if (run.utterance.volume === 0) {
+          speechNotice = MUTED_PREVIEW_NOTICE;
+          endSpeech(run, false, false); return;
+        }
+      }
       if (!run.preview) {
         const current = read();
         if (!enabled || !same(run.song, current) || !current.paused || current.seeking || current.ended
@@ -562,6 +607,7 @@
     }
 
     function mediaChanged(type) {
+      previewPlaybackChanged(type);
       if (type === 'user' || type === 'seeking') interrupt();
       if (['ended', 'emptied', 'loadedmetadata', 'playing'].includes(type)) watchUntil = now() + 1500;
       tick();
@@ -592,6 +638,7 @@
 
     function save(kind, song, text) {
       if (closed) return;
+      stopDraftPreview();
       const key = keyFor(kind, song);
       const clean = String(text || '').trim();
       if (!key || clean.length > MAX_TEXT) throw new Error('Choose a song and keep the intro under 500 characters.');
@@ -606,8 +653,11 @@
       emit();
     }
 
+    const textFor = (kind, song) => entries.get(keyFor(kind, song))?.text || '';
+
     return Object.freeze({
-      setEnabled, setListeningPreferences, setVoice, preview: () => preview(), testVoice: () => preview(true), update: tick, interrupt, save,
+      setEnabled, setListeningPreferences, setVoice, preview: () => preview(), testVoice: () => preview('voice'),
+      previewDraft: (text) => preview('draft', text), stopDraftPreview, textFor, update: tick, interrupt, save,
       status() {
         const song = source.getNowPlayingSnapshot();
         return {
@@ -621,7 +671,8 @@
           preparing: Boolean((previewRun || active)?.preparing),
           voiceLoading: speech?.status() === 'loading',
           hasBuiltInVoices: builtInVoices.length > 0,
-          testingVoice: Boolean(previewRun?.testVoice),
+          testingVoice: previewRun?.kind === 'voice',
+          hearingDraft: previewRun?.kind === 'draft',
           canPreview: canPreview(), previewing: Boolean(previewRun),
           voices: availableVoices().map((item) => ({ id: voiceKey(item), name: item.name, lang: item.lang,
             builtIn: Boolean(item.builtIn), featured: Boolean(item.featured),
@@ -632,8 +683,8 @@
           voiceFallback: Boolean(preferredVoice && !reservedChoice()
             && !availableVoices().some((item) => voiceKey(item) === preferredVoice)),
           canEdit: Boolean(songKey(song)) && !error,
-          songText: entries.get(songKey(song))?.text || '',
-          artistText: entries.get(keyFor('artist', song))?.text || '',
+          songText: textFor('song', song),
+          artistText: textFor('artist', song),
         };
       },
       close() {

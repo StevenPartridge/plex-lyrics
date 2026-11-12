@@ -112,6 +112,9 @@ function createControllerHarness() {
         setVoice(value) { djCalls.push(['voice', value]); },
         preview() { djCalls.push(['preview']); },
         testVoice() { djCalls.push(['testVoice']); },
+        previewDraft(text) { djCalls.push(['draft', text]); },
+        stopDraftPreview() { djCalls.push(['stopDraft']); },
+        textFor(kind, song) { djCalls.push(['textFor', kind, song]); return 'Saved target text.'; },
         update() {}, status() { return {}; }, save() {},
         interrupt() { djCalls.push(['interrupt']); },
         close() { djCalls.push(['close']); },
@@ -417,6 +420,13 @@ test('DJ is off by default, persists opt-in, and is scoped to the PiP lifetime',
   assert.deepEqual(h.djCalls.at(-1), ['preview']);
   h.view.handlers.testDjVoice();
   assert.deepEqual(h.djCalls.at(-1), ['testVoice']);
+  h.view.handlers.hearDjDraft('Unsaved, verbatim.');
+  assert.deepEqual(h.djCalls.at(-1), ['draft', 'Unsaved, verbatim.']);
+  h.view.handlers.stopDjDraftPreview();
+  assert.deepEqual(h.djCalls.at(-1), ['stopDraft']);
+  const target = { title: 'Captured song', artist: 'Captured artist' };
+  assert.equal(h.view.handlers.getDjText('song', target), 'Saved target text.');
+  assert.deepEqual(h.djCalls.at(-1), ['textFor', 'song', target]);
   h.view.handlers.beforePlaybackChange();
   assert.deepEqual(h.djCalls.at(-1), ['interrupt']);
   h.pipListeners.get('pagehide')();

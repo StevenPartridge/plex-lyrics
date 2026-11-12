@@ -29,15 +29,16 @@ function harness(saved = [], voices = [{ name: 'Local', lang: 'en-US', localServ
   ]);
   const listeners = new Map();
   const spoken = [];
-  let mediaListener = null;
+  const mediaListeners = new Set();
+  const mediaEvent = (type) => { for (const listener of [...mediaListeners]) listener(type); };
   let plays = 0;
   let pauses = 0;
   let cancels = 0;
   const song = { title: 'First', artist: 'Artist', currentTime: 100, duration: 180, mediaSource: 'first',
     paused: false, ended: false, seeking: false, muted: false, volume: 0.6, playbackRate: 1 };
   song.element = {
-    pause() { pauses++; song.paused = true; mediaListener?.('pause'); },
-    play() { plays++; song.paused = false; mediaListener?.('playing'); return Promise.resolve(); },
+    pause() { pauses++; song.paused = true; mediaEvent('pause'); },
+    play() { plays++; song.paused = false; mediaEvent('playing'); return Promise.resolve(); },
   };
   const synth = {
     speaking: false, pending: false, paused: false,
@@ -57,7 +58,7 @@ function harness(saved = [], voices = [{ name: 'Local', lang: 'en-US', localServ
   };
   const source = {
     getDjPlaybackSnapshot: () => ({ ...song }), getNowPlayingSnapshot: () => ({ ...song }),
-    observeDjPlayback(fn) { mediaListener = fn; return () => { mediaListener = null; }; },
+    observeDjPlayback(fn) { mediaListeners.add(fn); return () => mediaListeners.delete(fn); },
   };
   const previousSpeech = globalThis.PlexLyricsPipSpeech;
   if (options.speech) globalThis.PlexLyricsPipSpeech = { create: () => options.speech };
@@ -65,11 +66,11 @@ function harness(saved = [], voices = [{ name: 'Local', lang: 'en-US', localServ
   try { dj = djModule.create(host, pip, source); }
   finally { globalThis.PlexLyricsPipSpeech = previousSpeech; }
   return {
-    dj, clock, song, synth, pip, host, listeners, storage, spoken,
+    dj, clock, song, synth, pip, host, source, listeners, storage, spoken,
     setTime(date) { wallStart = Number(date) - clock.now; },
     get plays() { return plays; }, get pauses() { return pauses; }, get cancels() { return cancels; },
-    get observing() { return Boolean(mediaListener); },
-    event: (type) => mediaListener?.(type),
+    get observing() { return mediaListeners.size > 0; },
+    event: mediaEvent,
     next(title = 'Second', overrides = {}) {
       Object.assign(song, { title, mediaSource: title, currentTime: 0.05, paused: false, ...overrides });
       dj.update();
@@ -131,6 +132,248 @@ const bitsFor = (title) => album.songs.find((item) => item.title === title).text
 
 const outgoingTexts = (song) => contentModule.preloadTexts(song)
   .filter((text) => !contentModule.preloadTexts(null).includes(text));
+
+test('Hear draft auditions exact unsaved text in the selected system voice with DJ off, playing or paused', () => {
+  const voices = ['First voice', 'Chosen voice'].map((name) => ({ name, voiceURI: name, lang: 'en-GB', localService: true }));
+  for (const paused of [false, true]) {
+    const h = harness([entry('Saved song'), entry('Saved artist', 'artist')], voices, 'Chosen voice',
+      { now: new Date(2026, 10, 10, 14, 30) });
+    h.song.paused = paused;
+    const stored = [...h.storage];
+    const draft = '  Unsaved draft.\nSay exactly this, {title}.  ';
+    let draws = 0; h.host.Math.random = () => { draws++; return 0; };
+    h.dj.previewDraft(draft);
+    assert.equal(h.spoken[0].text, draft, 'no trimming, substitution, saved text, catalogue or clock prefix');
+    assert.equal(h.spoken[0].voice, voices[1]);
+    assert.equal(h.spoken[0].volume, 0.6);
+    assert.equal(h.dj.status().hearingDraft, true);
+    assert.equal(h.dj.status().testingVoice, false);
+    h.next('Changed metadata', { paused });
+    h.start(); h.end();
+    assert.equal(draws, 0, 'fixed-voice draft never draws a script or clock decision');
+    assert.equal(h.dj.status().hearingDraft, false);
+    assert.deepEqual([...h.storage], stored);
+    assert.equal(h.song.paused, paused);
+    assert.equal(h.plays + h.pauses, 0);
+    assert.equal(h.observing, false);
+    h.dj.close();
+  }
+});
+
+test('draft validation refuses empty, non-string and over-limit text without generation, storage or playback', () => {
+  const h = builtInHarness();
+  const stored = [...h.storage];
+  for (const draft of ['', ' \n\t', null, undefined, 12, {}, 'a'.repeat(501)]) {
+    h.dj.previewDraft(draft);
+    assert.match(h.dj.status().speechNotice, /between 1 and 500/);
+    assert.equal(h.dj.status().hearingDraft, false);
+  }
+  assert.equal(h.requests.length, 0);
+  assert.deepEqual([...h.storage], stored);
+  h.dj.previewDraft('a'.repeat(500));
+  assert.equal(h.requests[0].text.length, 500, 'the limit itself is accepted');
+  assert.equal(h.dj.status().speechNotice, '');
+  h.dj.close();
+});
+
+test('drafts leave saved targets and authored rotations alone until an explicit captured-target Save', () => {
+  const saved = [entry('Original song.'), entry('Original artist.', 'artist'),
+    { kind: 'song', title: 'Other', artist: 'Someone else', text: 'Keep this entry.' }];
+  const h = harness(saved);
+  const target = { title: 'Second', artist: 'Artist' };
+  assert.equal(h.dj.textFor('song', target), 'Original song.');
+  assert.equal(h.dj.textFor('artist', target), 'Original artist.');
+  const before = h.storage.get(djModule.STORAGE_KEY);
+  h.dj.previewDraft('Draft replacing neither entry.'); h.start(); h.end();
+  assert.equal(h.storage.get(djModule.STORAGE_KEY), before);
+  h.next('Different now playing', { artist: 'Different artist' });
+  h.dj.save('song', target, 'Saved only on request.');
+  assert.equal(h.dj.textFor('song', target), 'Saved only on request.');
+  assert.equal(h.dj.textFor('artist', target), 'Original artist.');
+  assert.equal(h.dj.textFor('song', saved[2]), 'Keep this entry.');
+  assert.equal(h.dj.textFor('song', h.song), '');
+  h.dj.close();
+  const audition = harness(); const untouched = harness();
+  for (const run of [audition, untouched]) Object.assign(run.song, { title: 'Peaches', artist: albumArtist });
+  audition.dj.previewDraft('This is not a bundled bit.'); audition.start(); audition.end();
+  for (const run of [audition, untouched]) { run.dj.setEnabled(true); run.next('Lump'); run.start(); }
+  assert.equal(audition.spoken.at(-1).text, untouched.spoken.at(-1).text, 'automatic authored rotation is unchanged');
+  audition.end(); untouched.end();
+  audition.dj.preview(); untouched.dj.preview();
+  assert.equal(audition.spoken.at(-1).text, untouched.spoken.at(-1).text, 'independent authored preview rotation is unchanged');
+  audition.dj.close(); untouched.dj.close();
+});
+
+test('built-in drafts use the chosen voice and the current Plex volume after async preparation', async () => {
+  for (const choice of ['kokoro:af_heart', 'kokoro:am_puck', 'kokoro:af_bella']) {
+    for (const paused of [false, true]) {
+      const h = builtInHarness(choice, [entry('Saved intro')]);
+      h.song.paused = paused; h.song.volume = 0.4;
+      const stored = [...h.storage];
+      h.dj.previewDraft('  A new unsaved draft.  ');
+      assert.equal(h.requests[0].voice, choice);
+      assert.equal(h.requests[0].text, '  A new unsaved draft.  ');
+      assert.equal(h.dj.status().preparing, true);
+      assert.equal(h.clips.length, 0);
+      assert.equal(h.plays + h.pauses, 0, 'music continues throughout generation');
+      h.song.volume = 0.18;
+      h.resolve(); await settleSpeech();
+      assert.equal(h.clips[0].volume, 0.18);
+      assert.equal(h.dj.status().hearingDraft, true);
+      h.clips[0].onend();
+      assert.equal(h.dj.status().hearingDraft, false);
+      assert.equal(h.song.paused, paused);
+      assert.equal(h.plays + h.pauses, 0);
+      assert.deepEqual([...h.storage], stored);
+      h.dj.close();
+    }
+  }
+});
+
+test('every preview purpose clamps Plex volume, uses a 60% unavailable fallback, and refuses muted playback', async () => {
+  const scenarios = [
+    [{ volume: 0.27 }, 0.27], [{ volume: 4 }, 1], [{ volume: NaN }, 0.6],
+    [{ volume: Infinity }, 0.6], [{ element: null, volume: 0.99, muted: true }, 0.6],
+    [{ title: '', artist: '', paused: true, volume: 0.12 }, 0.12],
+    [{ muted: true, volume: 0.8 }, 0], [{ muted: true, volume: NaN }, 0],
+    [{ volume: 0 }, 0], [{ volume: -1 }, 0],
+  ];
+  for (const builtIn of [false, true]) for (const action of ['preview', 'testVoice', 'previewDraft']) {
+    for (const [state, expected] of scenarios) {
+      const h = builtIn ? builtInHarness() : harness();
+      Object.assign(h.song, state);
+      h.dj[action]('My draft.');
+      if (expected === 0) {
+        assert.match(h.dj.status().speechNotice, /muted or at zero volume/);
+        assert.equal(h.dj.status().previewing, false);
+        assert.equal(builtIn ? h.requests.length : h.spoken.length, 0);
+      } else {
+        if (builtIn) { h.resolve(); await settleSpeech(); }
+        assert.equal((builtIn ? h.clips : h.spoken)[0].volume, expected, `${action}: ${JSON.stringify(state)}`);
+      }
+      assert.equal(h.plays + h.pauses, 0);
+      h.dj.close();
+    }
+  }
+  const h = builtInHarness();
+  h.dj.previewDraft('Pending draft.');
+  h.song.muted = true; // No event: the final sample still catches it.
+  h.resolve(); await settleSpeech();
+  assert.equal(h.clips.length, 0);
+  assert.match(h.dj.status().speechNotice, /muted/);
+  h.dj.close();
+});
+
+test('draft cancellation invalidates late generation and old callbacks across every lifecycle path', async () => {
+  for (const stage of ['preparing', 'playing']) for (const action of [
+    'stop', 'edit/close editor', 'save', 'remove', 'failed save', 'voice', 'voice storage',
+    'disable', 'transport', 'native seek', 'native play', 'native pause', 'native user', 'mute', 'close',
+  ]) {
+    const h = builtInHarness();
+    h.dj.previewDraft('Old draft.');
+    if (stage === 'playing') { h.resolve(); await settleSpeech(); }
+    const stale = h.clips[0];
+    if (action === 'stop') h.dj.previewDraft('Old draft.');
+    else if (action === 'edit/close editor') h.dj.stopDraftPreview();
+    else if (action === 'save' || action === 'remove') h.dj.save('song', h.song, action === 'save' ? 'Saved.' : '');
+    else if (action === 'failed save') assert.throws(() => h.dj.save('invalid', h.song, 'Invalid.'));
+    else if (action === 'voice') h.dj.setVoice('kokoro:am_puck');
+    else if (action === 'voice storage') h.listeners.get('storage')({ key: djModule.VOICE_STORAGE_KEY });
+    else if (action === 'disable') h.dj.setEnabled(false);
+    else if (action === 'transport') h.dj.interrupt();
+    else if (action.startsWith('native ')) h.event(action.replace('native ', '').replace('seek', 'seeking'));
+    else if (action === 'mute') { h.song.muted = true; h.event('volumechange'); h.song.muted = false; }
+    else h.dj.close();
+    assert.equal(h.dj.status().hearingDraft, false, `${stage}: ${action}`);
+    assert.equal(h.requests[0].signal.aborted, true);
+    if (stage === 'preparing') { h.resolve(0); await settleSpeech(); assert.equal(h.clips.length, 0); }
+    if (action !== 'close') {
+      h.dj.previewDraft('New draft.');
+      stale?.onstart(); stale?.onend();
+      assert.equal(h.dj.status().hearingDraft, true, 'stale callbacks cannot end a new draft');
+      h.resolve(); await settleSpeech();
+      assert.equal(h.clips.at(-1).text, 'New draft.');
+    }
+    assert.equal(h.plays + h.pauses, 0);
+    h.dj.close();
+    assert.equal(h.clock.timers.size, 0);
+    assert.equal(h.observing, false);
+  }
+});
+
+test('system draft Stop and stale callbacks cannot cancel another preview or automatic speech', () => {
+  const h = harness();
+  h.dj.previewDraft('First draft.');
+  const stale = { ...h.spoken[0] };
+  h.dj.stopDraftPreview();
+  h.dj.preview();
+  h.dj.stopDraftPreview(); h.dj.previewDraft('Cannot take over random preview.');
+  stale.onstart(); stale.onend(); stale.onerror();
+  assert.equal(h.dj.status().previewing, true);
+  assert.equal(h.dj.status().hearingDraft, false);
+  assert.equal(h.spoken.length, 2);
+  h.start(); h.end();
+  h.dj.testVoice(); h.dj.stopDraftPreview();
+  assert.equal(h.dj.status().testingVoice, true);
+  h.start(); h.end();
+  h.dj.setEnabled(true); h.next();
+  h.dj.previewDraft('Cannot take over automatic speech.'); h.dj.stopDraftPreview();
+  assert.equal(h.spoken.length, 4);
+  assert.equal(h.song.paused, true);
+  h.start(); h.end();
+  assert.equal(h.song.paused, false);
+  h.dj.close();
+});
+
+test('DJ-off preview observation hands back cleanly when enabling DJ during a draft', () => {
+  const h = harness();
+  h.dj.previewDraft('Off by default.');
+  assert.equal(h.observing, true, 'native cancellation works while DJ is off');
+  h.dj.setEnabled(true);
+  h.start(); h.end();
+  assert.equal(h.observing, true, 'finishing a preview does not remove automatic playback observation');
+  h.next(); h.start(); h.end();
+  assert.equal(h.pauses, 1);
+  assert.equal(h.plays, 1);
+  h.dj.previewDraft('Enabled draft.'); h.event('seeking');
+  assert.equal(h.dj.status().hearingDraft, false);
+  h.dj.close();
+  assert.equal(h.observing, false);
+  assert.equal(h.clock.timers.size, 0);
+});
+
+test('draft auditions preserve automatic frequency, clock chance, text and random voice rotations', async () => {
+  for (const voiceChoice of ['random', 'kokoro:random']) {
+    const builtIn = voiceChoice.startsWith('kokoro');
+    const voices = ['Alpha', 'Beta'].map((name) => ({ name, voiceURI: name, lang: 'en-US', localService: true }));
+    const make = () => builtIn ? builtInHarness(voiceChoice) : harness([], voices, voiceChoice);
+    const h = make(); const untouched = make();
+    for (const run of [h, untouched]) {
+      run.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false }); run.dj.setEnabled(true);
+      if (builtIn) { await settleSpeech(); run.completePreload(); await settleSpeech(); }
+      run.next(); if (builtIn) run.clips.at(-1).onend(); else { run.start(); run.end(); }
+    }
+    h.dj.previewDraft('No clock or rotation.');
+    if (builtIn) { h.resolve(); await settleSpeech(); h.clips.at(-1).onend(); } else { h.start(); h.end(); }
+    for (const run of [h, untouched]) {
+      run.next('Third'); run.next('Fourth');
+      if (builtIn) { await settleSpeech(); run.completePreload(); await settleSpeech(); }
+      run.next('Fifth');
+    }
+    const actual = builtIn ? h.clips : h.spoken; const baseline = builtIn ? untouched.clips : untouched.spoken;
+    assert.equal(actual.length, baseline.length + 1, 'draft does not restart frequency spacing');
+    assert.equal(actual.at(-1).text, baseline.at(-1).text);
+    assert.deepEqual(actual.at(-1).voice, baseline.at(-1).voice);
+    assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+    h.dj.close(); untouched.dj.close();
+  }
+  const h = harness([], undefined, '', { now: new Date(2026, 10, 10, 14, 30) });
+  h.dj.previewDraft('Verbatim, without a time check.'); h.start(); h.end();
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+  h.dj.setEnabled(true); h.next();
+  assert.match(h.spoken.at(-1).text, /half past two/);
+  h.dj.close();
+});
 
 test('production outgoing preloads and ready selection cover all twelve templates before repeating', async () => {
   const h = builtInHarness();
