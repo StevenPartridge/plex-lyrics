@@ -10,6 +10,9 @@ const context = { current: { title: 'Current Song', artist: 'Current Artist' },
 
 const presidents = content.songCatalogues.find((item) => item.id === 'pusa-1995');
 const song = (title) => ({ title, artist: presidents.artists[0] });
+const modestMouse = content.songCatalogues.find((item) => item.id === 'modest-mouse-good-news-2004');
+const interludes = new Set(['Horn Intro', 'Dig Your Grave', 'Interlude (Milo)']);
+const mouseSong = (title) => ({ title, artist: 'Modest Mouse' });
 
 test('album data has unique identities, unambiguous aliases and two or three bounded bits per song', () => {
   const ids = new Set();
@@ -25,7 +28,9 @@ test('album data has unique identities, unambiguous aliases and two or three bou
       assert.equal(new Set(entry.texts).size, entry.texts.length);
       for (const text of entry.texts) {
         assert.ok(text.trim() && text === text.trim() && text.length < 500);
-        assert.ok(text.split(/\s+/).length >= 15 && text.split(/\s+/).length <= 35);
+        const short = catalogue.id === 'modest-mouse-good-news-2004' && interludes.has(entry.title);
+        const words = text.split(/\s+/).length;
+        assert.ok(words >= (short ? 8 : 15) && words <= (short ? 22 : 35));
       }
       for (const artist of catalogue.artists) for (const title of [entry.title, ...entry.aliases]) {
         assert.ok(normalize(artist) && normalize(title));
@@ -55,6 +60,53 @@ test('the bundled album matches all 39 researched scripts in original track orde
       assert.ok(text.split(/\s+/).length >= 15 && text.split(/\s+/).length <= 35);
     }
   });
+});
+
+test('Good News covers the standard sixteen tracks with all 45 researched links and shorter interludes', () => {
+  const expected = ['Horn Intro', 'The World at Large', 'Float On', 'Ocean Breathes Salty',
+    'Dig Your Grave', 'Bury Me with It', 'Dance Hall', 'Bukowski', "This Devil's Workday", 'The View',
+    'Satin in a Coffin', 'Interlude (Milo)', 'Blame It on the Tetons', 'Black Cadillacs', 'One Chance',
+    'The Good Times Are Killing Me'];
+  assert.deepEqual(modestMouse.songs.map((item) => item.title), expected);
+  assert.equal(new Set(modestMouse.songs.flatMap((item) => item.texts)).size, 45);
+  const document = fs.readFileSync(path.join(__dirname, '../docs/dj-catalogues/modest-mouse-good-news-2004.md'), 'utf8');
+  const sections = [...document.matchAll(/^## (\d{2})\. ([^\n]+)\n([\s\S]*?)(?=^## |$(?![\s\S]))/gm)];
+  assert.equal(sections.length, 16);
+  sections.forEach((section, index) => {
+    const entry = modestMouse.songs[index];
+    assert.equal(Number(section[1]), index + 1);
+    assert.equal(entry.title, section[2]);
+    assert.equal(entry.texts.length, interludes.has(entry.title) ? 2 : 3);
+    assert.deepEqual(entry.texts, [...section[3].matchAll(/```text\n([^`]+)\n```/g)].map((match) => match[1]));
+    for (const text of entry.texts) assert.doesNotMatch(text, /https?:|```|\[S\d+\]|\{[^}]+\}/);
+  });
+});
+
+test('Good News matching keeps bonuses and explicit alternate editions outside the standard catalogue', () => {
+  const deck = content.createSongDeck(() => 0);
+  for (const entry of modestMouse.songs) assert.ok(deck.get(mouseSong(entry.title)));
+  assert.equal(deck.get({ title: '  Ｆｌｏａｔ  Ｏｎ  ', artist: '  MODEST MOUSE ' }), deck.get(mouseSong('Float On')));
+  assert.equal(deck.get(mouseSong('This Devil’s Workday')), deck.get(mouseSong("This Devil's Workday")));
+  for (const title of ["I've Got It All (Most)", 'Float On (Dan the Automator Remix)', 'Bukowski (Live)',
+    'Dance Hall (Demo)', 'Interlude', 'The View (Remix)']) assert.equal(deck.get(mouseSong(title)), null);
+  assert.equal(deck.get({ title: 'The View', artist: 'Another Artist' }), null);
+  assert.equal(deck.get({ title: 'Float On', artist: presidents.artists[0] }), null);
+});
+
+test('Good News rotations and two-song predictions cover every interlude and wrap without consuming bits', () => {
+  const deck = content.createSongDeck(() => 0);
+  for (let round = 0; round < 7; round++) {
+    for (const [index, entry] of modestMouse.songs.entries()) {
+      const current = mouseSong(entry.title);
+      Object.defineProperty(current, 'upNext', { get() { throw new Error('No Plex queue reads'); } });
+      const plan = deck.get(current);
+      assert.equal(plan.text, entry.texts[round % entry.texts.length]);
+      const predicted = [1, 2].map((offset) => deck.get(mouseSong(modestMouse.songs[(index + offset) % 16].title)).text);
+      assert.deepEqual(deck.preloadTexts(current), [...predicted, plan.text]);
+      assert.equal(deck.get(current), plan);
+      plan.commit();
+    }
+  }
 });
 
 test('curated song matching accepts explicit aliases without treating other artists or editions as matches', () => {

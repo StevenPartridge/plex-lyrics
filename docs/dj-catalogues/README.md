@@ -26,8 +26,10 @@ the album data and rotation code.
 
 This example illustrates fields; its placeholder texts are too short to ship.
 Use a stable, unique lowercase ID, at least one artist name and song, and two or
-three distinct plain-text bits per song. Each bit must be 15–35 words and fewer
-than 500 JavaScript string characters. Supply `aliases: []` when none are needed.
+three distinct plain-text bits per song. Full-song bits must be 15–35 words;
+short interludes may use 8–22 words. Name those exceptions in the album's coverage
+test. Every bit must be fewer than 500 JavaScript string characters.
+Supply `aliases: []` when none are needed.
 The existing mapping freezes the objects and their arrays.
 
 Artist and title matching uses Unicode NFKC, collapsed whitespace, trimming, and

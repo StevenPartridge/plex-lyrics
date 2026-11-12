@@ -76,7 +76,7 @@
     });
   }
 
-  // Researched scripts and evidence: docs/dj-catalogues/pusa-1995.md.
+  // Researched scripts and evidence: docs/dj-catalogues/ (one document per album).
   const songCatalogues = [{
     id: 'pusa-1995',
     artists: ['The Presidents of the United States of America',
@@ -146,6 +146,88 @@
         "Soundgarden's Kim Thayil guests on Naked and Famous. The album credits call his contribution guitar noodles, which is a wonderfully casual label for that much Seattle guitar firepower.",
         "Under the grin, Naked and Famous has a sharp eye for Los Angeles and the business of being noticed. The joke works because the ambition is just a little too recognizable.",
         "Naked and Famous closes the Presidents' debut with a career goal that sounds exhausting in winter. Fame has its complications. A decent coat solves at least one of them.",
+      ] },
+    ],
+  }, {
+    id: 'modest-mouse-good-news-2004',
+    artists: ['Modest Mouse'],
+    songs: [
+      { title: "Horn Intro", aliases: [], texts: [
+        "The Dirty Dozen Brass Band open the door. Modest Mouse don't knock quietly.",
+        "Nine seconds of Horn Intro. A very small welcome mat with a very large horn section.",
+      ] },
+      { title: "The World at Large", aliases: [], texts: [
+        "Isaac Brock is credited with piano, keyboards, and whistling on The World at Large. For a song about wandering, he brought quite a bit of furniture.",
+        "The World at Large makes restlessness sound almost peaceful. The music settles into a gentle sway while the narrator keeps looking for somewhere else. A moving van disguised as a lullaby.",
+        "Before Float On offers its famous reassurance, The World at Large leaves the questions hanging. Listen to how much room Modest Mouse give a quiet voice and a wandering thought.",
+      ] },
+      { title: "Float On", aliases: [], texts: [
+        "That strummed part in Float On belongs to Dann Gallucci. Isaac Brock told GQ he played the high, chiming line instead. Two guitar parts, one remarkably durable good mood.",
+        "Float On reached number one on the Modern Rock chart. A song this reassuring becoming a hit suggests even alternative radio occasionally needs somebody to say things might work out.",
+        "The lovely trick in Float On is that the guitar still sounds slightly nervous. Optimism doesn't require perfect confidence. Sometimes it just needs a bass line willing to keep walking.",
+      ] },
+      { title: "Ocean Breathes Salty", aliases: [], texts: [
+        "Isaac Brock expected people to connect with Float On, but told SPIN that Ocean Breathes Salty surprised him. Apparently, even the songwriter doesn't always know which feelings will fill a room.",
+        "Ocean Breathes Salty puts bright guitars around a conversation with death. That contrast is the hook beneath the hook: you can move to it before the weight of it arrives.",
+        "There's affection and an argument sharing the same air in Ocean Breathes Salty. Modest Mouse make room for both, which feels more honest than tidying grief into a neat little box.",
+      ] },
+      { title: "Dig Your Grave", aliases: [], texts: [
+        "That's Isaac Brock on ukulele in Dig Your Grave. Small instrument, rather serious assignment.",
+        "Dig Your Grave takes about twelve seconds. Even the album's detours have somewhere urgent to be.",
+      ] },
+      { title: "Bury Me with It", aliases: [], texts: [
+        "The Rising Star Fife and Drum Band add drums to Bury Me with It. That extra percussion helps explain why this particular protest sounds ready to march through the wall.",
+        "Bury Me with It treats free time like something worth defending with your whole chest. A useful record for the moment your work calendar starts developing territorial ambitions.",
+        "Listen to Isaac Brock switch from conversational to combustible in Bury Me with It. The song keeps finding another gear, and none of those gears appear to be reverse.",
+      ] },
+      { title: "Dance Hall", aliases: [], texts: [
+        "Among the instruments credited to Dann Gallucci on Dance Hall is glockenspiel. Even this much racket apparently needed a little sparkle. Somewhere inside the commotion, somebody packed the sensible shoes.",
+        "Dance Hall gives the rhythm a hard shove and lets Isaac Brock bark over the top. It's dancing with elbows: a little awkward, very committed, and difficult to ignore.",
+        "If Dance Hall were a dance lesson, the instructor would have lost the clipboard by now. Fortunately, Modest Mouse seem much more interested in momentum than anybody's correct foot placement.",
+      ] },
+      { title: "Bukowski", aliases: [], texts: [
+        "Bukowski turns a literary reference into an uncomfortable self-examination. Admiring somebody's writing and wanting to live like them are very different propositions. Modest Mouse let the banjo referee the argument.",
+        "Producer Dennis Herring also plays accordion on Bukowski. Alongside Isaac Brock's banjo and Tom Peloso's upright bass, it gives the song the feel of a tavern with difficult questions.",
+        "The banjo in Bukowski doesn't offer much front-porch comfort. It circles and nags while the song wrestles with control. A surprisingly effective instrument for making a pleasant evening complicated.",
+      ] },
+      { title: "This Devil's Workday", aliases: [], texts: [
+        "The Dirty Dozen Brass Band return on This Devil's Workday, tangled around Isaac Brock's banjo. It's an inspired pairing: a tiny string instrument standing its ground in a brass stampede.",
+        "This Devil's Workday feels like a parade taking a wrong turn into a nightmare. The horns make the corners sharper, while that repeating banjo figure keeps everybody moving.",
+        "The devil having a workday raises practical questions about lunch breaks. Modest Mouse answer none of them, but the banjo makes the office sound delightfully unmanageable.",
+      ] },
+      { title: "The View", aliases: [], texts: [
+        "Eric Judy's bass gives The View a wonderfully stubborn pulse. The guitars can twitch and the voice can argue; underneath, that groove sounds determined to get everyone across the room.",
+        "The View keeps changing the angle on what counts as good fortune. Conveniently, it also supplies a beat, so you can have your existential crisis without abandoning the dance floor.",
+        "Modest Mouse make The View feel both wiry and strangely buoyant. Listen for the space between the clipped guitar figures. Sometimes the empty bit is what makes the whole thing bounce.",
+      ] },
+      { title: "Satin in a Coffin", aliases: [], texts: [
+        "Satin in a Coffin pairs Isaac Brock's banjo with Tom Peloso's acoustic bass. Those woody sounds give the menace a physical shape, like something creaking just outside the room.",
+        "Satin in a Coffin offers luxury furnishings under fairly discouraging circumstances. Modest Mouse have a gift for making an elegant phrase feel like a threat delivered through clenched teeth.",
+        "Listen to the drums lock into that stern march on Satin in a Coffin. The banjo darts around it, but the rhythm never seems willing to let anybody leave early.",
+      ] },
+      { title: "Interlude (Milo)", aliases: [], texts: [
+        "Milo Chaska Judy gets the vocal credit on Interlude, with Eric Judy on organ. A small, gentle change of company.",
+        "After Satin in a Coffin, Interlude offers a softer room to sit in. Even this album knows when to exhale.",
+      ] },
+      { title: "Blame It on the Tetons", aliases: [], texts: [
+        "That's Dann Gallucci on piano and Tom Peloso on fiddle in Blame It on the Tetons. They give this restless album a little room to stretch its legs.",
+        "Blame It on the Tetons puts an entire mountain range on the list of possible culprits. Some days, accepting personal responsibility apparently requires exhausting every available geographical alternative first.",
+        "Stay with the piano and strings as Blame It on the Tetons opens out. The song spends so long circling blame that the instrumental space afterward feels like finally stepping outside.",
+      ] },
+      { title: "Black Cadillacs", aliases: [], texts: [
+        "Black Cadillacs moves from an uneasy opening into a full-band shove. Modest Mouse squeeze a remarkable amount of friction into a short song, then leave before anybody can smooth it over.",
+        "The clouds in Black Cadillacs look like a funeral procession. It's a beautifully gloomy image for a song that refuses to sit still. Even the weather gets a dramatic entrance.",
+        "Don't let the title Black Cadillacs suggest a smooth ride. This one corners sharply, rattles on purpose, and seems to regard the passenger's comfort as somebody else's department.",
+      ] },
+      { title: "One Chance", aliases: [], texts: [
+        "One Chance brings the arrangement back to guitars, bass, and Benjamin Weikel's drums. After all the album's unusual colors, that directness gives the quieter feelings somewhere solid to land.",
+        "One Chance sounds less interested in grand answers than in holding on to the people nearby. For a band so good at cosmic anxiety, that smaller scale lands with surprising force.",
+        "There's something tender about One Chance making room for ordinary attachments amid all this album's doom. Even an existential crisis has to work around the people expecting you home.",
+      ] },
+      { title: "The Good Times Are Killing Me", aliases: [], texts: [
+        "The Flaming Lips contribute instruments and mixing to The Good Times Are Killing Me, with Dave Fridmann also mixing. Modest Mouse close the album with some suitably strange company.",
+        "The Good Times Are Killing Me sounds like the party has finally received its invoice. Everybody knows the tune, nobody likes the total, and the singalong carries on anyway.",
+        "That loose, communal feeling makes The Good Times Are Killing Me a wonderfully uneasy farewell. The music puts an arm around your shoulder while the title suggests calling a cab.",
       ] },
     ],
   }].map((catalogue) => Object.freeze({ ...catalogue,

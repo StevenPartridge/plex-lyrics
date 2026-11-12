@@ -125,6 +125,63 @@ const album = contentModule.songCatalogues.find((item) => item.id === 'pusa-1995
 const albumArtist = album.artists[0];
 const bitsFor = (title) => album.songs.find((item) => item.title === title).texts;
 
+test('every Good News song and variant prewarms and plays through production DJ selection in Heart and Puck', async () => {
+  const mouse = contentModule.songCatalogues.find((item) => item.id === 'modest-mouse-good-news-2004');
+  for (const voice of ['kokoro:af_heart', 'kokoro:am_puck']) {
+    const h = builtInHarness(voice);
+    Object.assign(h.song, { title: mouse.songs.at(-1).title, artist: 'Modest Mouse' });
+    h.dj.setEnabled(true); await settleSpeech();
+    const heard = new Set();
+    for (let round = 0; round < 3; round++) {
+      for (const entry of mouse.songs) {
+        const expected = entry.texts[round % entry.texts.length];
+        assert.ok(h.preloads.at(-1).texts.includes(expected), `${entry.title} is prepared before its boundary`);
+        assert.ok(h.preloads.at(-1).texts.length <= 8);
+        h.completePreload();
+        const before = h.clips.length;
+        h.next(entry.title);
+        assert.equal(h.clips.length, before + 1, `${entry.title} starts synchronously`);
+        assert.equal(h.clips.at(-1).text, expected);
+        assert.equal(h.clips.at(-1).voice, voice);
+        assert.equal(h.requests.length, 0, 'automatic playback never requests foreground preparation');
+        heard.add(expected);
+        h.clips.at(-1).onend(); await settleSpeech();
+      }
+    }
+    assert.equal(heard.size, 45);
+    h.dj.close();
+  }
+});
+
+test('Good News interludes retain ready successors, saved override priority and late-result skipping', async () => {
+  const mouse = contentModule.songCatalogues.find((item) => item.id === 'modest-mouse-good-news-2004');
+  const bits = (title) => mouse.songs.find((item) => item.title === title).texts;
+  const h = builtInHarness('kokoro:am_puck');
+  Object.assign(h.song, { title: 'Ocean Breathes Salty', artist: 'Modest Mouse' });
+  h.dj.setEnabled(true); await settleSpeech();
+  assert.deepEqual(h.preloads[0].texts.slice(0, 2), [bits('Dig Your Grave')[0], bits('Bury Me with It')[0]]);
+  h.completePreload(); h.next('Dig Your Grave', { duration: 12 }); h.clips.at(-1).onend();
+  h.next('Bury Me with It', { duration: 229 });
+  assert.equal(h.clips.at(-1).text, bits('Bury Me with It')[0], 'no generation needed during the twelve-second track');
+  h.clips.at(-1).onend(); h.dj.close();
+
+  const saved = [{ kind: 'artist', artist: 'Modest Mouse', text: 'My saved artist intro.' },
+    { kind: 'song', title: 'Float On', artist: 'Modest Mouse', text: 'My saved song intro.' }];
+  const override = builtInHarness('kokoro:am_puck', saved);
+  Object.assign(override.song, { title: 'The World at Large', artist: 'Modest Mouse' });
+  override.dj.setEnabled(true); await settleSpeech();
+  override.cache(bits('Float On')[0], 'kokoro:am_puck');
+  override.next('Float On');
+  assert.equal(override.pauses, 0, 'a cold custom override cannot fall through to a ready album bit');
+  await settleSpeech(); override.song.currentTime = 5; override.completePreload(); await settleSpeech();
+  assert.equal(override.pauses, 0, 'finishing preparation late leaves the song playing');
+  override.next('Ocean Breathes Salty');
+  assert.equal(override.clips.at(-1).text, 'My saved artist intro.'); override.clips.at(-1).onend();
+  override.next('Float On');
+  assert.equal(override.clips.at(-1).text, 'My saved song intro.'); override.clips.at(-1).onend();
+  override.dj.close();
+});
+
 test('automatic song bits rotate per song while previews keep their own rotation and storage stays untouched', () => {
   const h = harness([], undefined, '', { content: contentModule });
   const saved = h.storage.get(djModule.STORAGE_KEY);
