@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.21 · 2026-11-11
+
+- Bundle 84 researched DJ bits for all 29 standard-album tracks on the Presidents of the United States of America's 1995 debut and Modest Mouse's Good News for People Who Love Bad News, including shorter links for its interludes. Keep source notes outside the packaged catalogue.
+- Shuffle alternatives independently for each song, preserve saved song and artist overrides, and count a bit only when speech starts. Choose another ready unheard alternative when a reservation is cold, with no immediate repeat across refills.
+- Prioritize preparation for the next two tracks in the authored album sequence so a long song can cover an interlude and its successor. Retain bounded local caches, selected voices, and boundary-only playback without Plex queue inspection or late interruptions.
+
 ## 2.20 · 2026-11-11
 
 - Start automatic built-in intros only from audio already decoded at the song boundary. Skip cold or late intros instead of interrupting a song after it has begun.
