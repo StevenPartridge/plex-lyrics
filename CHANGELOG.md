@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.25 · 2026-11-12
+
+- Add accessible Skip intro during automatic DJ speech, including system startup. Cancel only that intro and immediately release its unchanged owned pause; user transport/pause/seek and changed media/source/song retain control. Keep DJ opt-in, listening frequency, heard rotations and preview Stop independent; reject repeated/stale callbacks across completion, errors and replacement runs.
+- Put listening frequency and voice first in the existing DJ controls, with script editing behind a compact Intro scripts disclosure. Closing the level cancels draft playback and stale generation while retaining its unsaved text and captured target. Support Enter/Space, staged Escape dismissal, and safe focus after intro/editor exits, preserving PiP layout and menu sizing.
+
 ## 2.24 · 2026-11-12
 
 - Add accessible Hear draft / Stop controls to the song and artist editor. Audition exact unsaved text with the selected built-in or local system voice, even with DJ off and music playing or paused; save only on explicit Save, retaining the editor's captured song/artist target across metadata changes.
