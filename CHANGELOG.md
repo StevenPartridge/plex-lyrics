@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.23 · 2026-11-12
+
+- Add DJ listening frequency: Every eligible song, Every few songs, or Only songs or artists with intros. Every few songs skips two song changes after an automatic intro actually starts; cold, blocked, failed, late, or canceled clips leave the next boundary eligible without consuming script or voice turns.
+- Include saved song scripts, saved artist scripts, and both researched song catalogues in authored-only mode, retaining that priority and excluding generic continuity/outgoing links. Keep explicit previews independent of automatic frequency.
+- Add a separate saved hour/half-hour announcement switch. Preserve the existing window, 50% decision, persisted no-reroll guard, and claim only on valid speech start. Disabled time checks and frequency skips leave future chances available.
+- Synchronize DJ preferences between Plex tabs and migrate to Every eligible song and time checks on without changing DJ opt-in. Preserve boundary-only ready audio, authored lookahead, local cache limits, and the existing PiP surfaces.
+
 ## 2.22 · 2026-11-12
 
 - Rotate the two outgoing-song preload slots across all twelve announcement templates, using actual outgoing metadata and favoring templates not yet heard in this PiP session.
