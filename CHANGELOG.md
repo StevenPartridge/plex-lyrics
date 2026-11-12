@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.24 · 2026-11-12
+
+- Add accessible Hear draft / Stop controls to the song and artist editor. Audition exact unsaved text with the selected built-in or local system voice, even with DJ off and music playing or paused; save only on explicit Save, retaining the editor's captured song/artist target across metadata changes.
+- Share preview ownership, cancellation and deadlines without drawing catalogue text, adding time checks, or advancing automatic script/voice turns. Cancel on edits, editor lifecycle actions, voice changes, transport/seek, disabling DJ and PiP close, rejecting stale generation and callbacks. Preserve independent Preview intro and Test voice purposes and the existing frequency/time controls.
+- Match all preview speech to current Plex media volume, clamped to 0–100% and checked again after generation. Use 60% when no meaningful volume snapshot is available; muted or zero-volume playback skips speech with clear feedback, and muting cancels an active preview. Preserve music's play/pause state throughout.
+
 ## 2.23 · 2026-11-12
 
 - Add DJ listening frequency: Every eligible song, Every few songs, or Only songs or artists with intros. Every few songs skips two song changes after an automatic intro actually starts; cold, blocked, failed, late, or canceled clips leave the next boundary eligible without consuming script or voice turns.
