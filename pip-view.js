@@ -1002,6 +1002,40 @@
     djLabel.append(djCheckbox, djLabelText);
     const djInfo = pipDocument.createElement('p');
     djInfo.className = 'plc-dj-info';
+    const frequencyLabel = pipDocument.createElement('label');
+    frequencyLabel.className = 'plc-dj-voice-label';
+    frequencyLabel.textContent = 'Listening frequency';
+    frequencyLabel.htmlFor = 'plc-dj-frequency';
+    const frequencyRow = pipDocument.createElement('div');
+    frequencyRow.className = 'plc-dj-voice-row';
+    const frequencySelect = pipDocument.createElement('select');
+    frequencySelect.id = 'plc-dj-frequency';
+    frequencySelect.className = 'plc-dj-voice';
+    for (const [value, label] of [['every', 'Every eligible song'], ['few', 'Every few songs'],
+      ['authored', 'Only songs or artists with intros']]) {
+      const option = pipDocument.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      frequencySelect.appendChild(option);
+    }
+    frequencySelect.value = preferences.djFrequency;
+    frequencySelect.addEventListener('change', () => handlers.changeDjFrequency?.(frequencySelect.value));
+    frequencySelect.setAttribute('aria-describedby', 'plc-dj-frequency-help');
+    const frequencyHelp = pipDocument.createElement('p');
+    frequencyHelp.id = 'plc-dj-frequency-help';
+    frequencyHelp.className = 'plc-dj-info';
+    frequencyHelp.textContent = 'Every few songs skips two songs after an intro starts. Authored intros include saved scripts and bundled song stories.';
+    frequencyRow.appendChild(frequencySelect);
+    const timeLabel = pipDocument.createElement('label');
+    timeLabel.className = 'plc-dj-label';
+    const timeCheckbox = pipDocument.createElement('input');
+    timeCheckbox.type = 'checkbox';
+    timeCheckbox.className = 'plc-dj-time-checks';
+    timeCheckbox.checked = preferences.djTimeChecks;
+    timeCheckbox.addEventListener('change', () => handlers.toggleDjTimeChecks?.(timeCheckbox.checked));
+    const timeLabelText = pipDocument.createElement('span');
+    timeLabelText.textContent = 'Hour / half-hour announcements';
+    timeLabel.append(timeCheckbox, timeLabelText);
     const voiceLabel = pipDocument.createElement('label');
     voiceLabel.className = 'plc-dj-voice-label';
     voiceLabel.textContent = 'DJ voice';
@@ -1098,7 +1132,8 @@
       editorActions.appendChild(button);
     }
     editor.append(editorTitle, text, editorActions);
-    djSection.append(djLabel, djInfo, voiceLabel, voiceRow, voiceActions, voiceInfo, voiceHelp,
+    djSection.append(djLabel, djInfo, frequencyLabel, frequencyRow, frequencyHelp, timeLabel,
+      voiceLabel, voiceRow, voiceActions, voiceInfo, voiceHelp,
       ...editButtons.map(([, button]) => button), editor);
     layoutMenu.appendChild(djSection);
     updateDjMenu = () => {
@@ -1204,6 +1239,10 @@
     pipDocument.body.dataset.controlsMode = preferences.controlsMode;
     const djCheckbox = pipDocument.querySelector('.plc-dj-enabled');
     if (djCheckbox) djCheckbox.checked = preferences.djEnabled;
+    const frequencySelect = pipDocument.querySelector('#plc-dj-frequency');
+    if (frequencySelect && frequencySelect.value !== preferences.djFrequency) frequencySelect.value = preferences.djFrequency;
+    const timeCheckbox = pipDocument.querySelector('.plc-dj-time-checks');
+    if (timeCheckbox) timeCheckbox.checked = preferences.djTimeChecks;
     for (const option of pipDocument.querySelectorAll('.plc-layout-option[data-controls-mode]')) {
       option.setAttribute('aria-pressed', String(option.dataset.controlsMode === preferences.controlsMode));
     }

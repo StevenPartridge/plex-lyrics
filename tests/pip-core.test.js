@@ -6,11 +6,11 @@ const pipCore = require('../pip-core.js');
 test('normalizes and clamps persisted PiP preferences', () => {
   assert.deepEqual(
     pipCore.normalizePreferences({ fontSize: 99, lyricsMode: 'hidden' }),
-    { fontSize: 32, lyricsMode: 'hidden', controlsMode: 'auto', djEnabled: false },
+    { fontSize: 32, lyricsMode: 'hidden', controlsMode: 'auto', djEnabled: false, djFrequency: 'every', djTimeChecks: true },
   );
   assert.deepEqual(
     pipCore.normalizePreferences({ fontSize: 'bad', lyricsMode: 'bogus' }),
-    { fontSize: 20, lyricsMode: 'open', controlsMode: 'auto', djEnabled: false },
+    { fontSize: 20, lyricsMode: 'open', controlsMode: 'auto', djEnabled: false, djFrequency: 'every', djTimeChecks: true },
   );
   assert.equal(pipCore.normalizePreferences({ lyricsMode: 'sync' }).lyricsMode, 'open');
 });
@@ -26,9 +26,9 @@ test('control preferences migrate safely and cannot hide both surfaces', () => {
   assert.equal(pipCore.normalizePreferences({}).controlsMode, 'auto');
   assert.equal(pipCore.normalizePreferences({ controlsMode: 'bad' }).controlsMode, 'auto');
   assert.deepEqual(pipCore.normalizePreferences({ controlsMode: 'hidden', lyricsCollapsed: true }),
-    { controlsMode: 'hidden', lyricsMode: 'open', fontSize: 20, djEnabled: false });
+    { controlsMode: 'hidden', lyricsMode: 'open', fontSize: 20, djEnabled: false, djFrequency: 'every', djTimeChecks: true });
   assert.deepEqual(pipCore.normalizePreferences({ controlsMode: 'minimal', lyricsMode: 'hidden' }),
-    { controlsMode: 'minimal', lyricsMode: 'hidden', fontSize: 20, djEnabled: false });
+    { controlsMode: 'minimal', lyricsMode: 'hidden', fontSize: 20, djEnabled: false, djFrequency: 'every', djTimeChecks: true });
 });
 
 test('lyrics can be pinned open or hidden', () => {
@@ -89,4 +89,17 @@ test('DJ opt-in requires an explicit boolean and defaults off for old preference
   assert.equal(pipCore.normalizePreferences().djEnabled, false);
   assert.equal(pipCore.normalizePreferences({ djEnabled: 'true' }).djEnabled, false);
   assert.equal(pipCore.normalizePreferences({ djEnabled: true }).djEnabled, true);
+});
+
+test('listening preferences migrate to every song and time on without changing DJ opt-in', () => {
+  for (const value of [undefined, {}, { djEnabled: true }, { djFrequency: 'invalid', djTimeChecks: 'false' }]) {
+    const result = pipCore.normalizePreferences(value);
+    assert.equal(result.djFrequency, 'every'); assert.equal(result.djTimeChecks, true);
+    assert.equal(result.djEnabled, value?.djEnabled === true);
+  }
+  for (const djFrequency of ['every', 'few', 'authored']) {
+    const result = pipCore.normalizePreferences({ djFrequency, djTimeChecks: false, djEnabled: true });
+    assert.equal(result.djFrequency, djFrequency); assert.equal(result.djTimeChecks, false);
+    assert.equal(result.djEnabled, true);
+  }
 });

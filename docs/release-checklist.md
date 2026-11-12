@@ -34,6 +34,7 @@
 - [ ] Use the harness Browse Plex control, wait at least ten seconds, then focus PiP and confirm lyrics resume.
 - [ ] Check keyboard focus, half-star selection, seek keys, and readable empty states.
 - [ ] Test Heart and Puck, extra built-in choices, and a system voice. During cold generation and canceled/late intros, music must keep playing; only audio already decoded at the song start may acquire an automatic pause. Check the three generic warmups, one outgoing-song preload pass in the final 30 seconds, cache reuse while the worker is busy, voice changes, seek/next/disable/close during preparation and audio, and correct resume position.
+- [ ] Check Every eligible song, Every few songs (two skipped song changes after actual speech starts), and Only songs or artists with intros (saved song > saved artist > bundled song). Cold/failed attempts must leave the next boundary eligible. Check Preview independently, preference reload/storage sync, and the separate hour/half-hour switch without consuming or rerolling clock chances.
 - [ ] Verify bundled speech asset checksums and matching JS/WASM; include notices and corresponding third-party source materials in the store source submission. Confirm there are no external model/CDN/analytics requests and both archives remain below Firefox’s 200 MB upload limit.
 
 ## Manual Plex smoke test

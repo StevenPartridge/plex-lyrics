@@ -193,6 +193,23 @@
       pipView?.applyPreferences(preferences);
     }
 
+    function changeDjListening(patch) {
+      preferences = core.normalizePreferences({ ...preferences, ...patch });
+      savePreferences();
+      dj?.setListeningPreferences(preferences);
+      pipView?.applyPreferences(preferences);
+    }
+
+    function syncDjPreferences(event) {
+      if (event.key !== PIP_PREFERENCES_STORAGE_KEY && event.key !== null) return;
+      const saved = readPreferences();
+      preferences = { ...preferences, djFrequency: saved.djFrequency, djTimeChecks: saved.djTimeChecks,
+        djEnabled: saved.djEnabled };
+      dj?.setListeningPreferences(preferences);
+      dj?.setEnabled(preferences.djEnabled);
+      pipView?.applyPreferences(preferences);
+    }
+
     function saveDjText(kind, song, text) {
       try { dj?.save(kind, song, text); return true; }
       catch (error) {
@@ -312,6 +329,8 @@
           };
           pipView = viewModule.create(openedPipWindow, source, {
             toggleDj,
+            changeDjFrequency: (djFrequency) => changeDjListening({ djFrequency }),
+            toggleDjTimeChecks: (djTimeChecks) => changeDjListening({ djTimeChecks }),
             changeDjVoice,
             previewDjIntro: () => dj?.preview(),
             testDjVoice: () => dj?.testVoice(),
@@ -325,6 +344,7 @@
           }, preferences);
           pipView.mount();
           dj = window.PlexLyricsPipDj.create(window, openedPipWindow, source, updateDjStatus);
+          dj.setListeningPreferences(preferences);
           dj.setEnabled(preferences.djEnabled);
           updateDjStatus();
           const handleResize = () => {
@@ -392,6 +412,7 @@
       // This clock bypasses the debounce so even continuous class mutations cannot starve it.
       updateInterval = window.setInterval(refresh, 500);
       window.addEventListener('pagehide', closePip);
+      window.addEventListener('storage', syncDjPreferences);
       window.addEventListener('focus', yieldToPlex);
       window.addEventListener('blur', resumeLyrics);
       window.document?.addEventListener('visibilitychange', handleVisibilityChange);
@@ -413,6 +434,7 @@
       window.clearTimeout(updateTimer);
       updateTimer = null;
       window.removeEventListener?.('pagehide', closePip);
+      window.removeEventListener?.('storage', syncDjPreferences);
       window.removeEventListener?.('focus', yieldToPlex);
       window.removeEventListener?.('blur', resumeLyrics);
       window.document?.removeEventListener('visibilitychange', handleVisibilityChange);

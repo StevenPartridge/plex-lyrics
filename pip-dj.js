@@ -8,6 +8,7 @@
   const READY_MS = 250;
   const START_SECONDS = 0.1;
   const PRELOAD_SECONDS = 30;
+  const INTRO_SONG_INTERVAL = 3;
   const MAX_TEXT = 500;
   const VOICE_SAMPLE = "Here's the next song. Settle in, turn it up, and enjoy the music.";
   const normalize = (value) => String(value || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -71,6 +72,10 @@
     let previousSong = null;
     let lastTimeBoundary = 0;
     let enabled = false;
+    let frequency = 'every';
+    let timeChecks = true;
+    let songSequence = 0;
+    let lastIntroSequence = null;
     let closed = false;
     let timer = null;
     let stopObserving = null;
@@ -119,6 +124,7 @@
       if (!songKey(song) || songKey(song) === songKey(observedSong)) return;
       previousSong = observedSong;
       observedSong = { title: song.title, artist: song.artist };
+      songSequence++;
       return true;
     }
 
@@ -142,6 +148,7 @@
     }
 
     function timePlan(forPreview, readyOnly = false) {
+      if (!timeChecks) return null;
       const clock = content.timeCheck(new (hostWindow.Date || Date)());
       if (!clock || (!forPreview && Math.max(lastTimeBoundary, storedTimeBoundary()) >= clock.boundary)) return null;
       const selected = hostWindow.Math.random() < 0.5;
@@ -184,6 +191,7 @@
       }
       hostWindow.localStorage.setItem(VOICE_STORAGE_KEY, value);
       preferredVoice = value;
+      preparedVoice = null;
       speechNotice = '';
       stopPreview();
       if (active?.preparing) finish(false);
@@ -198,6 +206,7 @@
     const storageChanged = (event) => {
       if (event.key === STORAGE_KEY || event.key === null) { load(); if (enabled) warmVoice(); emit(); }
       if (event.key === VOICE_STORAGE_KEY || event.key === null) {
+        preparedVoice = null;
         loadVoiceChoice(); stopPreview();
         if (active?.preparing) finish(false);
         loadVoices(); if (enabled) warmVoice();
@@ -217,7 +226,9 @@
       preloadSong = null;
       preloadNearEnd = false;
       preloadRound++;
-      preparedVoice = preferredVoice === RANDOM_BUILT_IN ? randomVoice(previousSongVoice) : voice;
+      // System voices need no warmup; reserve them only at an eligible boundary.
+      if (preferredVoice === RANDOM_VOICE) return;
+      reserveAutomaticVoice();
       if (!preparedVoice?.builtIn) return;
       const choice = preferredVoice;
       void speech.warm().catch(() => {
@@ -245,7 +256,7 @@
         texts.push(...deck.preloadTexts(song));
       }
       const remaining = nearEnd ? (song.duration - song.currentTime) / (song.playbackRate || 1) : 0;
-      const clock = content.timeCheck(new (hostWindow.Date || Date)(
+      const clock = timeChecks && content.timeCheck(new (hostWindow.Date || Date)(
         (hostWindow.Date || Date).now() + Math.max(0, remaining) * 1000));
       if (clock && Math.max(lastTimeBoundary, storedTimeBoundary()) < clock.boundary) {
         texts.push(`${clock.lines[0]} ${songTexts[0] || texts[0]}`);
@@ -255,6 +266,29 @@
       void speech.warm().then(() => {
         if (!signal.aborted && !closed && enabled) return speech.preload([...new Set(texts)], lead, signal);
       }).catch(() => {});
+    }
+
+    function reserveAutomaticVoice() {
+      if (!randomMode()) preparedVoice = voice;
+      else {
+        preparedVoice = availableVoices().find((item) => preparedVoice
+          && voiceKey(item) === voiceKey(preparedVoice) && Boolean(item.builtIn) === (preferredVoice === RANDOM_BUILT_IN))
+          || randomVoice(previousSongVoice);
+      }
+    }
+
+    function setListeningPreferences(next = {}) {
+      if (closed) return;
+      const nextFrequency = ['every', 'few', 'authored'].includes(next.djFrequency) ? next.djFrequency : 'every';
+      const nextTimeChecks = next.djTimeChecks !== false;
+      if (frequency === nextFrequency && timeChecks === nextTimeChecks) return;
+      frequency = nextFrequency;
+      timeChecks = nextTimeChecks;
+      // A queued clip must not speak an old clock choice or bypass a new listening rule.
+      if (active && !active.heard) finish();
+      candidate = null; // Preference changes never retry the song already in progress.
+      if (enabled) warmVoice();
+      emit();
     }
 
     function cancelRunSpeech(run) {
@@ -413,14 +447,20 @@
       const readyMs = run.preview ? 5000 : READY_MS;
       run.deadline = hostWindow.setTimeout(expire, readyMs);
       utterance.onstart = () => {
-        if (!isCurrentRun(run) || run.utterance !== utterance || ended) return;
+        if (!isCurrentRun(run) || run.utterance !== utterance || ended || run.heard) return;
         if (closed || pipWindow.closed || (!run.preview && (!enabled || !same(run.song, read())))
           || now() - run.started >= readyMs) {
           expire(); return;
         }
         hostWindow.clearTimeout(run.deadline);
+        run.heard = true;
         run.commit?.();
-        if (!run.preview && run.timeBoundary) claimTimeBoundary(run.timeBoundary);
+        if (!run.preview) {
+          lastIntroSequence = run.sequence;
+          previousSongVoice = voiceFamily(utterance.voice);
+          preparedVoice = null;
+          if (run.timeBoundary) claimTimeBoundary(run.timeBoundary);
+        }
       };
       utterance.onerror = () => expire('The browser could not play this voice. Try another voice.');
       utterance.onend = () => {
@@ -444,12 +484,17 @@
     }
 
     function begin(song) {
+      // Gate before drawing scripts, selecting a speaker, or considering the local clock.
+      if (frequency === 'few' && lastIntroSequence !== null
+        && songSequence - lastIntroSequence < INTRO_SONG_INTERVAL) return;
+      if (frequency === 'authored' && !entries.has(songKey(song))
+        && !entries.has(keyFor('artist', song)) && !songDeck.has(song)) return;
       if (!usable(song) || song.currentTime > START_SECONDS || !voice
         || (!voice.builtIn && !pipWindow.SpeechSynthesisUtterance) || error || previewRun || busySpeech()) return;
       let plan;
       let utterance;
       try {
-        if (randomMode()) voice = preferredVoice === RANDOM_BUILT_IN ? preparedVoice : randomVoice(previousSongVoice);
+        if (randomMode()) { reserveAutomaticVoice(); voice = preparedVoice; }
         if (!voice) return;
         plan = scriptFor(song, false, Boolean(voice.builtIn));
         if (!plan) {
@@ -465,7 +510,7 @@
       // Recheck immediately before taking ownership of a pause. Never await work here.
       const current = read();
       if (!same(song, current) || !usable(current) || current.currentTime > START_SECONDS) return;
-      const run = { song: current, utterance, clip, commit: plan.commit, timeBoundary: plan.timeBoundary,
+      const run = { song: current, sequence: songSequence, utterance, clip, commit: plan.commit, timeBoundary: plan.timeBoundary,
         pauseTime: current.currentTime, ownsPause: true };
       speechNotice = '';
       active = run;
@@ -476,7 +521,6 @@
         if (active !== run) return;
         if (!read().paused) { finish(); return; }
         speak(run);
-        previousSongVoice = voiceFamily(utterance.voice);
       } catch (ignored) { if (active === run) finish(); }
     }
 
@@ -563,7 +607,7 @@
     }
 
     return Object.freeze({
-      setEnabled, setVoice, preview: () => preview(), testVoice: () => preview(true), update: tick, interrupt, save,
+      setEnabled, setListeningPreferences, setVoice, preview: () => preview(), testVoice: () => preview(true), update: tick, interrupt, save,
       status() {
         const song = source.getNowPlayingSnapshot();
         return {

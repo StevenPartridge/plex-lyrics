@@ -108,6 +108,7 @@ function createControllerHarness() {
       djCalls.push(['create']);
       return {
         setEnabled(value) { djCalls.push(['enabled', value]); },
+        setListeningPreferences(value) { djCalls.push(['listening', value.djFrequency, value.djTimeChecks]); },
         setVoice(value) { djCalls.push(['voice', value]); },
         preview() { djCalls.push(['preview']); },
         testVoice() { djCalls.push(['testVoice']); },
@@ -189,7 +190,7 @@ test('controller owns preference migration, sizing, and PiP teardown', async () 
   );
 
   const createdView = harness.viewCalls.find(([name]) => name === 'create');
-  assert.deepEqual(createdView[1], { fontSize: 24, lyricsMode: 'hidden', controlsMode: 'auto', djEnabled: false });
+  assert.deepEqual(createdView[1], { fontSize: 24, lyricsMode: 'hidden', controlsMode: 'auto', djEnabled: false, djFrequency: 'every', djTimeChecks: true });
 
   harness.view.handlers.toggleLyrics();
   assert.ok(harness.viewCalls.some(([name, width, height]) => (
@@ -199,7 +200,7 @@ test('controller owns preference migration, sizing, and PiP teardown', async () 
   harness.view.handlers.toggleLyrics();
   assert.deepEqual(
     JSON.parse(harness.storage.get('plexLyricsPipPreferences')),
-    { fontSize: 22, lyricsMode: 'hidden', controlsMode: 'auto', djEnabled: false },
+    { fontSize: 22, lyricsMode: 'hidden', controlsMode: 'auto', djEnabled: false, djFrequency: 'every', djTimeChecks: true },
   );
   assert.deepEqual(
     JSON.parse(harness.storage.get('plexLyricsPipSize')),
@@ -261,7 +262,7 @@ test('hiding controls restores lyrics and expanded size, with a persistent way b
   h.view.handlers.changeControlsMode('hidden');
   assert.equal(h.pipWindow.innerHeight, 700);
   assert.deepEqual(JSON.parse(h.storage.get('plexLyricsPipPreferences')), {
-    fontSize: 24, lyricsMode: 'open', controlsMode: 'hidden', djEnabled: false,
+    fontSize: 24, lyricsMode: 'open', controlsMode: 'hidden', djEnabled: false, djFrequency: 'every', djTimeChecks: true,
   });
   h.view.handlers.changeControlsMode('minimal');
   assert.equal(h.pipWindow.innerHeight, 700, 'control choices must not resize a lyric-visible window');
@@ -272,7 +273,7 @@ test('hiding controls restores lyrics and expanded size, with a persistent way b
   h.view.handlers.changeControlsMode('hidden');
   h.view.handlers.toggleLyrics();
   assert.deepEqual(JSON.parse(h.storage.get('plexLyricsPipPreferences')), {
-    fontSize: 24, lyricsMode: 'hidden', controlsMode: 'auto', djEnabled: false,
+    fontSize: 24, lyricsMode: 'hidden', controlsMode: 'auto', djEnabled: false, djFrequency: 'every', djTimeChecks: true,
   });
   h.controller.close();
 });
@@ -407,7 +408,7 @@ test('DJ is off by default, persists opt-in, and is scoped to the PiP lifetime',
   h.controller.start();
   assert.equal(h.djCalls.length, 0);
   await h.controller.open();
-  assert.deepEqual(h.djCalls, [['create'], ['enabled', false]]);
+  assert.deepEqual(h.djCalls, [['create'], ['listening', 'every', true], ['enabled', false]]);
   h.view.handlers.toggleDj(true);
   assert.equal(JSON.parse(h.storage.get('plexLyricsPipPreferences')).djEnabled, true);
   h.view.handlers.changeDjVoice('local-test');
@@ -422,4 +423,45 @@ test('DJ is off by default, persists opt-in, and is scoped to the PiP lifetime',
   assert.deepEqual(h.djCalls.at(-1), ['close']);
   h.controller.stop();
   assert.equal(h.djCalls.filter(([name]) => name === 'close').length, 1);
+});
+
+test('listening controls persist, survive reopening, and synchronize storage without resetting local layout', async () => {
+  const h = createControllerHarness(); h.controller.start(); await h.controller.open();
+  h.view.handlers.toggleDj(true);
+  h.view.handlers.changeDjFrequency('few'); h.view.handlers.toggleDjTimeChecks(false);
+  const saved = JSON.parse(h.storage.get('plexLyricsPipPreferences'));
+  assert.equal(saved.djEnabled, true); assert.equal(saved.djFrequency, 'few'); assert.equal(saved.djTimeChecks, false);
+  assert.equal(saved.fontSize, 24); assert.equal(saved.lyricsMode, 'hidden');
+  assert.deepEqual(h.djCalls.at(-1), ['listening', 'few', false]);
+  h.controller.close(); h.pipWindow.closed = false; await h.controller.open();
+  assert.deepEqual(h.djCalls.slice(-3), [['create'], ['listening', 'few', false], ['enabled', true]]);
+  const sync = h.hostListeners.get('storage');
+  h.storage.set('plexLyricsPipPreferences', JSON.stringify({ djEnabled: true, djFrequency: 'authored',
+    djTimeChecks: true, fontSize: 32, lyricsMode: 'open' }));
+  const before = h.djCalls.length; sync({ key: 'unrelated' }); assert.equal(h.djCalls.length, before);
+  sync({ key: 'plexLyricsPipPreferences' });
+  assert.deepEqual(h.djCalls.slice(-2), [['listening', 'authored', true], ['enabled', true]]);
+  const applied = h.viewCalls.filter(([name]) => name === 'applyPreferences').at(-1)[1];
+  assert.equal(applied.fontSize, 24); assert.equal(applied.lyricsMode, 'hidden');
+  assert.equal(applied.djFrequency, 'authored'); assert.equal(applied.djTimeChecks, true);
+  h.storage.delete('plexLyricsPipPreferences'); sync({ key: null });
+  assert.deepEqual(h.djCalls.slice(-2), [['listening', 'every', true], ['enabled', false]]);
+  h.controller.stop(); assert.equal(h.hostListeners.has('storage'), false);
+});
+
+test('a new controller restores persisted listening preferences before enabling automatic DJ', async () => {
+  const h = createControllerHarness();
+  h.storage.set('plexLyricsPipPreferences', JSON.stringify({ djEnabled: true, djFrequency: 'authored', djTimeChecks: false }));
+  const controller = pipControllerModule.create(h.hostWindow); controller.start(); await controller.open();
+  assert.deepEqual(h.djCalls, [['create'], ['listening', 'authored', false], ['enabled', true]]);
+  controller.stop();
+});
+
+test('blocked preference storage keeps listening controls usable in the current PiP', async () => {
+  const h = createControllerHarness(); await h.controller.open();
+  h.hostWindow.localStorage.setItem = () => { throw new Error('Unavailable'); };
+  assert.doesNotThrow(() => h.view.handlers.changeDjFrequency('few'));
+  assert.doesNotThrow(() => h.view.handlers.toggleDjTimeChecks(false));
+  assert.deepEqual(h.djCalls.at(-1), ['listening', 'few', false]);
+  h.controller.close();
 });

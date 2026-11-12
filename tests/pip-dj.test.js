@@ -1406,3 +1406,257 @@ test('custom artist scripts keep their authored ending and built-in links are on
   assert.equal(h.plays, 1);
   h.dj.close();
 });
+
+test('every eligible song preserves automatic intros and few waits for the third change after an actual start', () => {
+  for (const frequency of ['every', 'few']) {
+    const h = harness(savedArtist(), undefined, '', { now: wallTime(14, 10) });
+    h.dj.setListeningPreferences({ djFrequency: frequency });
+    h.dj.setEnabled(true);
+    for (let index = 0; index < 7; index++) {
+      const before = h.spoken.length;
+      h.next(`Song ${index}`);
+      const eligible = frequency === 'every' || index % 3 === 0;
+      assert.equal(h.spoken.length, before + Number(eligible), `${frequency}: song ${index}`);
+      if (eligible) { h.start(); h.start(); h.end(); } // Duplicate starts must not move the anchor.
+      h.dj.update(); h.event('loadedmetadata');
+    }
+    assert.equal(h.pauses, frequency === 'every' ? 7 : 3);
+    h.dj.close();
+  }
+});
+
+test('frequency skips cannot draw voices, scripts or clock decisions, pause, or retry the same song', () => {
+  const voices = ['Alpha', 'Beta'].map((name) => ({ name, voiceURI: name, lang: 'en', localService: true }));
+  const h = harness(savedArtist(), voices, djModule.RANDOM_VOICE);
+  h.dj.setListeningPreferences({ djFrequency: 'few' }); h.dj.setEnabled(true);
+  h.next(); h.start(); h.end();
+  h.setTime(wallTime(16, 30));
+  h.host.Math.random = () => { throw new Error('A frequency skip must not draw'); };
+  h.next('Third'); h.dj.update(); h.event('playing');
+  h.next('', { artist: '' }); h.next('Third', { artist: 'Artist' }); // Missing metadata is not another song.
+  h.next('Fourth');
+  assert.equal(h.spoken.length, 1); assert.equal(h.pauses, 1);
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+  h.host.Math.random = () => 0;
+  h.next('Fifth');
+  assert.equal(h.spoken.length, 2);
+  assert.equal(h.spoken[1].voice.voiceURI, 'Beta');
+  h.start(); h.end();
+  assert.ok(h.storage.has(djModule.TIME_STORAGE_KEY));
+  h.dj.close();
+});
+
+test('few leaves the next boundary eligible after cold, blocked, failed, canceled or late audio', async () => {
+  for (const failure of ['cold', 'blocked', 'failed', 'canceled', 'late']) {
+    const h = builtInHarness('', savedArtist());
+    h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false });
+    h.dj.setEnabled(true); await settleSpeech(); h.completePreload();
+    h.next('Started'); h.clips.at(-1).onend();
+    h.next('Gap 1'); h.next('Gap 2');
+    h.dj.save('artist', h.song, 'The next authored intro.');
+    let staleStart;
+    if (failure !== 'cold') {
+      const clip = h.cache('The next authored intro.', 'kokoro:af_heart', failure !== 'blocked');
+      if (failure === 'failed') clip.play = () => { throw new Error('Device failed'); };
+      if (failure === 'canceled') clip.play = ({ onstart }) => { staleStart = onstart; return () => {}; };
+    }
+    h.next('Missed', { currentTime: failure === 'late' ? 0.2 : 0.05 });
+    h.dj.interrupt(); staleStart?.(); h.song.paused = false;
+    h.cache('The next authored intro.');
+    h.next('Next chance');
+    assert.equal(h.clips.at(-1).text, 'The next authored intro.', failure);
+    h.clips.at(-1).onend();
+    const count = h.clips.length;
+    h.next('Next gap 1'); h.next('Next gap 2');
+    assert.equal(h.clips.length, count, failure);
+    h.next('Third boundary');
+    assert.equal(h.clips.length, count + 1, failure);
+    assert.equal(h.requests.length, 0, 'automatic misses must never prepare foreground audio');
+    h.dj.close();
+  }
+});
+
+test('authored-only includes saved songs and artists and both precise bundled catalogues, excluding generic links', async () => {
+  const h = builtInHarness();
+  h.dj.setListeningPreferences({ djFrequency: 'authored', djTimeChecks: false });
+  h.dj.setEnabled(true); await settleSpeech(); h.completePreload();
+  h.next('Unmatched');
+  assert.equal(h.pauses, 0); assert.equal(h.clips.length, 0);
+  for (const catalogue of contentModule.songCatalogues) {
+    const title = catalogue.songs[0].title;
+    const artist = catalogue.artists[0];
+    h.cache(catalogue.songs[0].texts[0]);
+    h.next(title, { artist });
+    assert.equal(h.clips.at(-1).text, catalogue.songs[0].texts[0]); h.clips.at(-1).onend();
+    const count = h.clips.length;
+    h.next(`${title} (Live)`, { artist });
+    assert.equal(h.clips.length, count, 'live suffix must not broaden authored matching');
+    h.dj.save('artist', h.song, 'Saved artist override.'); h.cache('Saved artist override.');
+    h.next('Custom artist track');
+    assert.equal(h.clips.at(-1).text, 'Saved artist override.'); h.clips.at(-1).onend();
+    h.dj.save('song', { title, artist }, 'Saved song override.'); h.cache('Saved song override.');
+    h.next(title);
+    assert.equal(h.clips.at(-1).text, 'Saved song override.'); h.clips.at(-1).onend();
+    h.next('Different song');
+    assert.equal(h.clips.at(-1).text, 'Saved artist override.'); h.clips.at(-1).onend();
+  }
+  h.dj.close();
+});
+
+test('authored-only cold overrides never fall through to artist, curated or generic audio', async () => {
+  const song = { title: album.songs[0].title, artist: albumArtist };
+  const h = builtInHarness('', [{ ...song, kind: 'artist', text: 'Ready artist.' },
+    { ...song, kind: 'song', text: 'Cold song.' }]);
+  h.dj.setListeningPreferences({ djFrequency: 'authored', djTimeChecks: false });
+  h.dj.setEnabled(true); await settleSpeech();
+  h.cache('Ready artist.'); h.cache(bitsFor(song.title)[0]);
+  for (const text of contentModule.preloadTexts(null)) h.cache(text);
+  h.next(song.title, { artist: song.artist }); assert.equal(h.pauses, 0);
+  h.dj.save('song', song, '');
+  h.next('Other'); h.clips.at(-1).onend();
+  h.next(song.title); assert.equal(h.clips.at(-1).text, 'Ready artist.'); h.clips.at(-1).onend();
+  h.dj.close();
+});
+
+test('authored-only gating does not draw a system voice, script or clock chance', () => {
+  const voices = [{ name: 'Local', lang: 'en', voiceURI: 'local', localService: true }];
+  const h = harness([], voices, djModule.RANDOM_VOICE, { now: wallTime(16, 30) });
+  h.dj.setListeningPreferences({ djFrequency: 'authored' }); h.dj.setEnabled(true);
+  h.host.Math.random = () => { throw new Error('Unmatched songs must not draw'); };
+  h.next();
+  assert.equal(h.spoken.length, 0); assert.equal(h.pauses, 0);
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+  h.dj.close();
+});
+
+test('pending random built-in speakers survive frequency skips and cold misses until a valid start', async () => {
+  const h = builtInHarness('kokoro:random', savedArtist());
+  h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false });
+  h.dj.setEnabled(true); await settleSpeech(); h.completePreload();
+  h.next('Heard'); assert.equal(h.clips.at(-1).voice, 'kokoro:af_heart'); h.clips.at(-1).onend();
+  await settleSpeech();
+  const pending = h.preloads.at(-1).voice;
+  assert.equal(pending, 'kokoro:am_puck');
+  h.host.Math.random = () => 0.99;
+  h.next('Skip 1'); await settleSpeech(); assert.equal(h.preloads.at(-1).voice, pending);
+  h.next('Skip 2'); await settleSpeech(); assert.equal(h.preloads.at(-1).voice, pending);
+  h.next('Cold'); await settleSpeech(); assert.equal(h.clips.length, 1);
+  assert.equal(h.preloads.at(-1).voice, pending);
+  h.completePreload(); h.next('Ready');
+  assert.equal(h.clips.at(-1).voice, pending); h.clips.at(-1).onend();
+  h.dj.close();
+});
+
+test('previews bypass both frequency modes without advancing automatic spacing or song rotation', () => {
+  for (const frequency of ['few', 'authored']) {
+    const h = harness(savedArtist());
+    h.dj.setListeningPreferences({ djFrequency: frequency, djTimeChecks: false });
+    h.dj.setEnabled(true); h.next(); h.start(); h.end();
+    h.dj.preview(); h.start(); h.end();
+    assert.equal(h.pauses, 1); assert.equal(h.spoken.length, 2);
+    h.next('Third');
+    assert.equal(h.spoken.length, frequency === 'few' ? 2 : 3);
+    if (frequency === 'authored') { h.start(); h.end(); }
+    h.dj.close();
+  }
+});
+
+test('time checks off makes no draw or claim, then enabling retains the chance and persisted no-reroll guard', () => {
+  for (const chance of [0, 0.75]) {
+    const h = harness(savedArtist(), undefined, '', { now: wallTime(16, 30) });
+    h.dj.setListeningPreferences({ djTimeChecks: false }); h.dj.setEnabled(true);
+    h.host.Math.random = () => { throw new Error('Disabled clock must not draw'); };
+    h.next('Clock off'); assert.equal(h.spoken.at(-1).text, 'A saved artist introduction.'); h.start(); h.end();
+    assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+    h.dj.setListeningPreferences({ djTimeChecks: true });
+    h.host.Math.random = () => chance;
+    h.next('Clock on'); assert.equal(h.spoken.at(-1).text.startsWith("It's half past four"), chance < 0.5);
+    h.start(); h.end(); const claimed = h.storage.get(djModule.TIME_STORAGE_KEY);
+    h.dj.setListeningPreferences({ djTimeChecks: false }); h.dj.setListeningPreferences({ djTimeChecks: true });
+    h.host.Math.random = () => { throw new Error('A claimed clock must not reroll'); };
+    h.next('No reroll'); assert.equal(h.spoken.at(-1).text, 'A saved artist introduction.'); h.start(); h.end();
+    assert.equal(h.storage.get(djModule.TIME_STORAGE_KEY), claimed);
+    h.dj.close();
+  }
+});
+
+test('time toggle cancels an unstarted clock clip and stale callbacks cannot claim or consume spacing', () => {
+  const h = harness(savedArtist(), undefined, '', { now: wallTime(16, 30) });
+  h.dj.setListeningPreferences({ djFrequency: 'few' }); h.dj.setEnabled(true); h.next();
+  const stale = h.spoken.at(-1).onstart;
+  h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false }); stale();
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false); assert.equal(h.song.paused, false);
+  h.next('Fresh start'); assert.equal(h.spoken.length, 2); assert.equal(h.spoken.at(-1).text, 'A saved artist introduction.');
+  h.start(); h.end();
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+  h.dj.close();
+});
+
+test('time-off warming excludes clock clips and late completion or preference changes never interrupt mid-song', async () => {
+  for (const action of ['frequency', 'time', 'transport', 'disable', 'close']) {
+    const h = builtInHarness('', savedArtist(), { now: wallTime(16, 30) });
+    h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false }); h.dj.setEnabled(true);
+    await settleSpeech();
+    assert.ok(h.preloads.every((job) => job.texts.every((text) => !text.includes("It's half past four"))));
+    h.next('Cold'); await settleSpeech();
+    assert.equal(h.pauses, 0);
+    if (action === 'frequency') h.dj.setListeningPreferences({ djFrequency: 'every', djTimeChecks: false });
+    if (action === 'time') h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: true });
+    if (action === 'transport') h.dj.interrupt();
+    if (action === 'disable') h.dj.setEnabled(false);
+    if (action === 'close') h.dj.close();
+    h.completePreload(); h.song.currentTime = 2; h.clock.tick(500); h.dj.update(); await settleSpeech();
+    assert.equal(h.pauses, 0, action); assert.equal(h.clips.length, 0, action);
+    assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false, action);
+    h.dj.close();
+  }
+});
+
+test('few skips preserve curated unheard rotation and the existing two-song authored lookahead', async () => {
+  const h = builtInHarness();
+  const title = album.songs[0].title;
+  h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false }); h.dj.setEnabled(true);
+  for (const text of bitsFor(title)) h.cache(text);
+  const heard = new Set();
+  for (let index = 0; index < bitsFor(title).length; index++) {
+    h.next(title, { artist: albumArtist });
+    assert.equal(heard.has(h.clips.at(-1).text), false); heard.add(h.clips.at(-1).text);
+    h.clips.at(-1).onend(); await settleSpeech();
+    const job = h.preloads.at(-1);
+    assert.ok(album.songs[1].texts.includes(job.texts[0]));
+    assert.ok(album.songs[2].texts.includes(job.texts[1]));
+    const before = h.clips.length;
+    h.next('Gap'); h.next(title); // A frequency-skipped repeat must leave the next bit unheard.
+    assert.equal(h.clips.length, before);
+    h.next('Uncached gap'); // At three changes, an unready generic clip also preserves eligibility.
+  }
+  assert.equal(heard.size, bitsFor(title).length); h.dj.close();
+});
+
+test('queued system speech retains its random speaker across failures and cannot consume the next turn', () => {
+  const voices = ['Alpha', 'Beta'].map((name) => ({ name, voiceURI: name, lang: 'en', localService: true }));
+  const h = harness(savedArtist(), voices, djModule.RANDOM_VOICE);
+  h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false }); h.dj.setEnabled(true);
+  h.next('Cold'); const failed = h.spoken[0];
+  h.clock.tick(250); h.host.Math.random = () => 0.99;
+  h.next('Retry'); assert.equal(h.spoken[1].voice.voiceURI, failed.voice.voiceURI);
+  h.start(); h.end(); h.next('Gap 1'); h.next('Gap 2');
+  assert.equal(h.spoken.length, 2);
+  h.next('Next turn'); assert.notEqual(h.spoken[2].voice.voiceURI, failed.voice.voiceURI);
+  h.start(); h.end(); h.dj.close();
+});
+
+test('listening changes and disable preserve actual-start spacing while close begins a fresh session', () => {
+  const h = harness(savedArtist());
+  h.dj.setListeningPreferences({ djFrequency: 'every', djTimeChecks: false }); h.dj.setEnabled(true);
+  h.next('Started'); h.start();
+  h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false });
+  assert.equal(h.song.paused, true, 'an already-started intro may finish normally');
+  h.end(); h.dj.setEnabled(false); h.dj.setEnabled(true);
+  h.next('Gap 1'); h.next('Gap 2'); assert.equal(h.spoken.length, 1);
+  h.next('Third change'); assert.equal(h.spoken.length, 2); h.start(); h.end();
+  h.dj.close();
+  const reopened = harness([], undefined, '', { storage: h.storage });
+  reopened.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false }); reopened.dj.setEnabled(true);
+  reopened.next('New session'); assert.equal(reopened.spoken.length, 1); reopened.start(); reopened.end(); reopened.dj.close();
+});
