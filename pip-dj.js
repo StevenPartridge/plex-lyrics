@@ -56,6 +56,8 @@
     const content = root.PlexLyricsPipDjContent;
     const deck = content.createDeck(() => hostWindow.Math.random());
     const previewDeck = content.createDeck(() => hostWindow.Math.random());
+    const songDeck = content.createSongDeck(() => hostWindow.Math.random());
+    const previewSongDeck = content.createSongDeck(() => hostWindow.Math.random());
     const now = () => hostWindow.performance.now();
     let entries = new Map();
     let error = '';
@@ -235,7 +237,9 @@
       const generic = content.preloadTexts(null);
       const offset = (preloadRound - 1) % generic.length;
       const texts = [...generic.slice(offset), ...generic.slice(0, offset)].slice(0, 3);
-      if (nearEnd) {
+      const songTexts = songDeck.preloadTexts(song);
+      texts.push(...songTexts);
+      if (nearEnd && !songTexts.length) {
         // The outgoing song is known; the next song/queue is deliberately never inspected.
         texts.push(...content.preloadTexts(song).filter((text) => !generic.includes(text)).slice(0, 2));
       }
@@ -243,7 +247,7 @@
       const clock = content.timeCheck(new (hostWindow.Date || Date)(
         (hostWindow.Date || Date).now() + Math.max(0, remaining) * 1000));
       if (clock && Math.max(lastTimeBoundary, storedTimeBoundary()) < clock.boundary) {
-        texts.push(`${clock.lines[0]} ${texts[0]}`);
+        texts.push(`${clock.lines[0]} ${songTexts[0] || texts[0]}`);
       }
       // A small bounded batch leaves room for contextual clips and foreground previews.
       texts.push(...[...entries.values()].slice(-2).map((entry) => entry.text));
@@ -286,7 +290,7 @@
         utterance = prepareUtterance(plan.text, voice, 1);
       } catch (ignored) { return; }
       speechNotice = '';
-      const run = { preview: true, testVoice, utterance };
+      const run = { preview: true, testVoice, utterance, commit: plan.commit };
       previewRun = run;
       run.watchdog = hostWindow.setTimeout(() => endSpeech(run), 45000);
       if (voice.builtIn) prepareSpeech(run);
@@ -327,12 +331,14 @@
     function scriptFor(song, forPreview = false, readyOnly = false) {
       const entry = !forPreview && (entries.get(songKey(song)) || entries.get(keyFor('artist', song)));
       const pool = forPreview ? previewDeck : deck;
+      const curated = !entry && (forPreview ? previewSongDeck : songDeck).get(song);
       const clock = timePlan(forPreview, readyOnly);
       const compose = (text) => clock?.text ? `${clock.text} ${text}` : text;
       const accept = (text) => !readyOnly || Boolean(speech.ready(compose(text), voiceKey(voice)));
-      const text = entry ? (accept(entry.text) ? entry.text : null) : pool.next(contextFor(song), accept)?.text;
+      const text = entry ? (accept(entry.text) ? entry.text : null)
+        : curated ? (accept(curated.text) ? curated.text : null) : pool.next(contextFor(song), accept)?.text;
       if (!text) return null;
-      return { text: compose(text),
+      return { text: compose(text), commit: curated?.commit,
         timeBoundary: !forPreview ? clock?.boundary : null };
     }
 
@@ -409,6 +415,7 @@
           expire(); return;
         }
         hostWindow.clearTimeout(run.deadline);
+        run.commit?.();
         if (!run.preview && run.timeBoundary) claimTimeBoundary(run.timeBoundary);
       };
       utterance.onerror = () => expire('The browser could not play this voice. Try another voice.');
@@ -454,7 +461,7 @@
       // Recheck immediately before taking ownership of a pause. Never await work here.
       const current = read();
       if (!same(song, current) || !usable(current) || current.currentTime > START_SECONDS) return;
-      const run = { song: current, utterance, clip, timeBoundary: plan.timeBoundary,
+      const run = { song: current, utterance, clip, commit: plan.commit, timeBoundary: plan.timeBoundary,
         pauseTime: current.currentTime, ownsPause: true };
       speechNotice = '';
       active = run;
@@ -557,7 +564,8 @@
         const song = source.getNowPlayingSnapshot();
         return {
           count: entries.size, error,
-          builtInCount: content.entries.length,
+          builtInCount: content.entries.length + content.songCatalogues.reduce((count, catalogue) =>
+            count + catalogue.songs.reduce((total, item) => total + item.texts.length, 0), 0),
           voice: voice?.name || '',
           voiceId: voice ? voiceKey(voice) : '',
           voiceLang: voice?.lang || '', speechNotice,

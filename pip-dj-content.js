@@ -76,6 +76,129 @@
     });
   }
 
+  // Researched scripts and evidence: docs/dj-catalogues/pusa-1995.md.
+  const songCatalogues = [{
+    id: 'pusa-1995',
+    artists: ['The Presidents of the United States of America',
+      'Presidents of the United States of America', 'The Presidents of the USA', 'The Presidents of the U.S.A.'],
+    songs: [
+      { title: "Kitty", aliases: [], texts: [
+        "The first PopLlama edition bleeped Kitty. Apparently, even a song about petting a cat can require an editorial department. The Presidents started this album with a very small controversy.",
+        "Kitty, by the Presidents, captures that special relationship where you provide food, shelter, and affection, and your roommate occasionally attacks your trousers. Cat people will recognize the arrangement.",
+        "Some bands open an album by announcing their artistic mission. The Presidents open with Kitty. Same confidence, considerably more risk of somebody knocking a glass off the table.",
+      ] },
+      { title: "Feather Pluckn", aliases: ["Feather Pluckin", "Feather Pluck'n"], texts: [
+        "Feather Pluckn began as an excuse to play with a phase shifter, according to Chris Ballew. Sometimes a new pedal is all the creative direction a band needs.",
+        "The first version of Feather Pluckn had a more obvious Beatles detour. The Presidents cut that section for Columbia, leaving record collectors with one more reason to compare copies.",
+        "Feather Pluckn is a lovely title to hand a radio presenter. A little confidence, careful diction, and suddenly keeping your job becomes part of the performance.",
+      ] },
+      { title: "Lump", aliases: [], texts: [
+        "Chris Ballew described Lump as his attempt to write a Buzzcocks song. That's a fine recipe: sharp pop instincts, plenty of momentum, and absolutely no room to get comfortable.",
+        "When Weird Al turned Lump into Gump, Chris Ballew called it a bigger honor than a Grammy nomination. Some career milestones come with a very unusual measuring stick.",
+        "Lump takes just over two minutes to become permanently familiar. The Presidents understood that an earworm doesn't need a long visit. It only needs to find the spare key.",
+      ] },
+      { title: "Stranger", aliases: [], texts: [
+        "Stranger draws on personal ads from Seattle's weekly paper of the same name. Before dating apps, the Presidents found a whole song's worth of romantic chaos in print.",
+        "Stranger, by the Presidents, feels like a missed connection that accidentally became a singalong. You can lose somebody in a crowd and still give the rest of us a chorus.",
+        "The awkwardness in Stranger is wonderfully familiar: noticing everything about someone, then forgetting how sentences work. A strong argument for letting the band handle the introduction.",
+      ] },
+      { title: "Boll Weevil", aliases: [], texts: [
+        "Chris Ballew recalled writing Boll Weevil on a four-track in his mother's office. That is quite a place to launch a rock career devoted to making small creatures sound enormous.",
+        "Boll Weevil gives a couch-bound bug a starring role. Finally, a rock character for anyone who's ever canceled plans because they were already sitting down.",
+        "Boll Weevil is what happens when a nature documentary lets the rhythm section write the script. The wildlife gets stranger, and nobody is whispering respectfully in the undergrowth.",
+      ] },
+      { title: "Peaches", aliases: [], texts: [
+        "Peaches grew out of Chris Ballew waiting beneath a peach tree for someone he had a crush on. She wasn't home. The song, fortunately, had somewhere to go.",
+        "Peaches makes a simple daydream sound like a complete life plan. Leave town, simplify things, pick a snack, and worry about the paperwork after the record finishes.",
+        "Buying fruit after hearing Peaches is a small test of self-control. You only needed bread. Now you're standing in produce, mentally booking a festival for one.",
+      ] },
+      { title: "Dune Buggy", aliases: [], texts: [
+        "Dune Buggy puts a spider behind the wheel. If you've ever seen one sprint across a bathroom, you'll understand why the Presidents thought it deserved a vehicle.",
+        "The tiny adventure in Dune Buggy gets the full rock treatment. It's a useful reminder that a song doesn't need a grand subject to make the room feel bigger.",
+        "Chris Ballew traced Dune Buggy to wanting music to lighten up after the nineteen ninety-three MTV awards. His answer had more wheels than solemn speeches.",
+      ] },
+      { title: "We Are Not Going to Make It", aliases: ["We Are Not Gonna Make It", "We're Not Gonna Make It"], texts: [
+        "We Are Not Going to Make It was written by Ben Reiser. The Presidents borrowed a song about failure and put it on their breakthrough album. Timing is everything.",
+        "We Are Not Going to Make It is a pep talk for people suspicious of pep talks. Sometimes lowering expectations is the quickest way to get everyone singing together.",
+        "The Presidents spend less than two minutes predicting disaster on We Are Not Going to Make It. Very efficient. Most bands need an entire documentary to reach that conclusion.",
+      ] },
+      { title: "Kick Out the Jams", aliases: [], texts: [
+        "Kick Out the Jams comes from MC5, with the Presidents taking a very free hand with the words. Think of it as a borrowed engine in a thoroughly homemade rocket.",
+        "The Presidents' Kick Out the Jams is around eighty-five seconds long. Get comfortable quickly. This particular rock and roll party has apparently booked the room by the minute.",
+        "Kick Out the Jams is the point where the Presidents briefly sound like they're campaigning for a louder living room. A platform with unusually clear objectives and very enthusiastic drumming.",
+      ] },
+      { title: "Body", aliases: [], texts: [
+        "Chris Ballew said Body joined ideas from two different periods of his life. The band did the arranging together. A reminder that a good song can arrive in installments.",
+        "Body sounds like a love-song title until you meet the animals in it. The Presidents have a remarkable gift for making the garden feel slightly more unsettling.",
+        "At over four minutes, Body is the longest track on the original album. For this band, that's practically room service, a late checkout, and a second cup of coffee.",
+      ] },
+      { title: "Back Porch", aliases: [], texts: [
+        "That country guitar moment in Back Porch is Dave Dederer on a borrowed Supro. He said it was his brief chance to sound like he came from Nashville.",
+        "Back Porch is a retirement plan with unusually good amplification. Pull up a chair, let the afternoon stretch out, and allow the Presidents to handle the neighborhood complaints.",
+        "Back Porch brings the album's cats and peaches back into view. Even the Presidents' most relaxed hangout seems to require a surprisingly crowded guest list.",
+      ] },
+      { title: "Candy", aliases: [], texts: [
+        "Candy predates the Presidents: Chris Ballew played it with his earlier band, Egg. Apparently, this particular sweet had a longer shelf life than anyone could reasonably expect.",
+        "Candy, by the Presidents, has the sort of romance that makes moderation sound sensible and completely impossible. A little sweetness, a little trouble, and no useful portion guidance.",
+        "The original album puts Candy just before Naked and Famous. That's a very particular evening out. I would bring a jacket and avoid making any firm promises.",
+      ] },
+      { title: "Naked and Famous", aliases: ["Naked & Famous"], texts: [
+        "Soundgarden's Kim Thayil guests on Naked and Famous. The album credits call his contribution guitar noodles, which is a wonderfully casual label for that much Seattle guitar firepower.",
+        "Under the grin, Naked and Famous has a sharp eye for Los Angeles and the business of being noticed. The joke works because the ambition is just a little too recognizable.",
+        "Naked and Famous closes the Presidents' debut with a career goal that sounds exhausting in winter. Fame has its complications. A decent coat solves at least one of them.",
+      ] },
+    ],
+  }].map((catalogue) => Object.freeze({ ...catalogue,
+    artists: Object.freeze(catalogue.artists),
+    songs: Object.freeze(catalogue.songs.map((song) => Object.freeze({ ...song,
+      aliases: Object.freeze(song.aliases), texts: Object.freeze(song.texts) }))),
+  }));
+  Object.freeze(songCatalogues);
+
+  const catalogueKey = (song) => JSON.stringify([normalize(song?.artist), normalize(song?.title).replace(/['’]/g, '')]);
+  const songIndex = new Map();
+  for (const catalogue of songCatalogues) {
+    catalogue.songs.forEach((song, index) => {
+      const match = { catalogue, index, key: `${catalogue.id}-${index}` };
+      for (const artist of catalogue.artists) {
+        for (const title of [song.title, ...song.aliases]) songIndex.set(catalogueKey({ title, artist }), match);
+      }
+    });
+  }
+
+  function createSongDeck(random) {
+    const states = new Map();
+    function get(song) {
+      const match = songIndex.get(catalogueKey(song));
+      if (!match) return null;
+      if (!states.has(match.key)) states.set(match.key, { used: new Set(), previous: -1, pending: null });
+      const state = states.get(match.key);
+      if (state.pending) return state.pending;
+      const texts = match.catalogue.songs[match.index].texts;
+      if (state.used.size === texts.length) state.used.clear();
+      const remaining = texts.map((text, index) => ({ text, index })).filter((entry) => !state.used.has(entry.index));
+      const different = remaining.filter((entry) => entry.index !== state.previous);
+      const choices = different.length ? different : remaining;
+      const entry = choices[Math.floor(random() * choices.length)];
+      const plan = Object.freeze({ text: entry.text, commit() {
+        // Warming, canceled previews and skipped transitions do not advance the rotation.
+        if (state.pending !== plan) return;
+        state.used.add(entry.index);
+        state.previous = entry.index;
+        state.pending = null;
+      } });
+      state.pending = plan;
+      return plan;
+    }
+    return Object.freeze({ get, preloadTexts(song) {
+      const match = songIndex.get(catalogueKey(song));
+      if (!match) return [];
+      const next = match.catalogue.songs[(match.index + 1) % match.catalogue.songs.length];
+      // A bounded prediction from our authored sequence, never Plex's queue or Up Next.
+      return [get({ title: next.title, artist: match.catalogue.artists[0] }).text, get(song).text];
+    } });
+  }
+
   const TIME_WINDOW_MS = 3 * 60 * 1000;
   const HOURS = ['twelve', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven'];
   const timeEndings = Object.freeze({
@@ -110,7 +233,7 @@
       .replace(/\{(previousTitle|previousArtist)\}/g, (_, field) => field === 'previousTitle' ? song.title : song.artist));
   }
 
-  const api = Object.freeze({ entries, timeEndings, createDeck, preloadTexts, timeCheck, TIME_WINDOW_MS });
+  const api = Object.freeze({ entries, songCatalogues, timeEndings, createDeck, createSongDeck, preloadTexts, timeCheck, TIME_WINDOW_MS });
   root.PlexLyricsPipDjContent = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

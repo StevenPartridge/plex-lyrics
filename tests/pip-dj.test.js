@@ -103,23 +103,134 @@ function builtInHarness(voiceChoice = '', saved = [], options = {}) {
     close() { closes++; },
   };
   const h = harness(saved, undefined, voiceChoice, { ...options, speech, content: contentModule });
-  const makeClip = (canPlay = true) => ({ canPlay: () => canPlay,
-    play(callbacks) { clips.push(callbacks); callbacks.onstart(); return () => { stops++; }; },
+  const makeClip = (canPlay = true, text = '', voice = '') => ({ canPlay: () => canPlay,
+    play(callbacks) { clips.push({ ...callbacks, text, voice }); callbacks.onstart(); return () => { stops++; }; },
   });
   return { ...h, requests, preloads, clips, get warms() { return warms; }, get stops() { return stops; }, get closes() { return closes; },
     get pauses() { return h.pauses; }, get plays() { return h.plays; }, get cancels() { return h.cancels; },
     resolve(index = requests.length - 1, canPlay = true) {
-      requests[index].resolve(makeClip(canPlay));
+      requests[index].resolve(makeClip(canPlay, requests[index].text, requests[index].voice));
     },
-    cache(text, voice = 'kokoro:af_heart', canPlay = true) { ready.set(JSON.stringify([voice, text]), makeClip(canPlay)); },
+    cache(text, voice = 'kokoro:af_heart', canPlay = true) { ready.set(JSON.stringify([voice, text]), makeClip(canPlay, text, voice)); },
     completePreload(index = preloads.length - 1) {
       const job = preloads[index];
-      if (!job.signal.aborted) for (const text of job.texts) ready.set(JSON.stringify([job.voice, text]), makeClip());
+      if (!job.signal.aborted) for (const text of job.texts) ready.set(JSON.stringify([job.voice, text]), makeClip(true, text, job.voice));
       job.resolve();
     },
   };
 }
 const settleSpeech = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+
+const album = contentModule.songCatalogues[0];
+const albumArtist = album.artists[0];
+const bitsFor = (title) => album.songs.find((item) => item.title === title).texts;
+
+test('automatic song bits rotate per song while previews keep their own rotation and storage stays untouched', () => {
+  const h = harness([], undefined, '', { content: contentModule });
+  const saved = h.storage.get(djModule.STORAGE_KEY);
+  Object.assign(h.song, { title: 'Peaches', artist: albumArtist });
+  for (let i = 0; i < 2; i++) {
+    h.dj.preview(); assert.equal(h.spoken.at(-1).text, bitsFor('Peaches')[i]); h.start(); h.end();
+  }
+  h.dj.setEnabled(true);
+  for (let i = 0; i < 7; i++) {
+    h.next('Lump'); h.start(); h.end();
+    h.next('Peaches'); h.start(); h.end();
+  }
+  const actual = h.spoken.slice(2).filter((_, index) => index % 2 === 1).map((item) => item.text);
+  assert.deepEqual(actual.slice(0, 3), bitsFor('Peaches'));
+  assert.equal(new Set(actual.slice(3, 6)).size, 3);
+  for (let i = 1; i < actual.length; i++) assert.notEqual(actual[i], actual[i - 1]);
+  assert.equal(h.storage.get(djModule.STORAGE_KEY), saved);
+  assert.equal(h.dj.status().builtInCount, contentModule.entries.length + 39);
+  h.dj.close();
+});
+
+test('saved song and artist text override curated bits, and removing them restores the unconsumed rotation', () => {
+  const customSong = { kind: 'song', title: 'Peaches', artist: albumArtist, text: 'My song intro.' };
+  const customArtist = { kind: 'artist', title: '', artist: albumArtist, text: 'My artist intro.' };
+  const h = harness([customSong, customArtist], undefined, '', { content: contentModule });
+  h.dj.setEnabled(true); h.next('Peaches', { artist: albumArtist });
+  assert.equal(h.spoken.at(-1).text, customSong.text); h.start(); h.end();
+  h.dj.save('song', h.song, '');
+  h.next('Lump'); assert.equal(h.spoken.at(-1).text, customArtist.text); h.start(); h.end();
+  h.dj.save('artist', h.song, '');
+  h.next('Peaches'); assert.equal(h.spoken.at(-1).text, bitsFor('Peaches')[0]); h.start(); h.end();
+  assert.equal(h.dj.status().count, 0);
+  h.dj.close();
+});
+
+test('a system voice that never starts does not consume a curated bit', () => {
+  const h = harness([], undefined, '', { content: contentModule });
+  h.dj.setEnabled(true); h.next('Peaches', { artist: albumArtist });
+  assert.equal(h.spoken.at(-1).text, bitsFor('Peaches')[0]);
+  h.clock.tick(djModule.READY_MS);
+  h.next('Lump'); h.start(); h.end();
+  h.next('Peaches'); assert.equal(h.spoken.at(-1).text, bitsFor('Peaches')[0]); h.start(); h.end();
+  h.dj.close();
+});
+
+test('bundled voices prepare a bounded album prediction and play the actual matched bit synchronously', async () => {
+  const h = builtInHarness('kokoro:am_puck');
+  Object.assign(h.song, { title: 'Kitty', artist: albumArtist });
+  h.dj.setEnabled(true); await settleSpeech();
+  const job = h.preloads[0];
+  assert.ok(job.texts.includes(bitsFor('Kitty')[0]));
+  assert.ok(job.texts.includes(bitsFor('Feather Pluckn')[0]));
+  assert.equal(job.texts.length, 5);
+  h.completePreload();
+  h.next('Feather Pluckin’');
+  assert.equal(h.clips.length, 1);
+  assert.equal(h.clips[0].text, bitsFor('Feather Pluckn')[0]);
+  assert.equal(h.clips[0].voice, 'kokoro:am_puck');
+  assert.equal(h.requests.length, 0);
+  h.clips[0].onend(); await settleSpeech();
+  assert.ok(h.preloads.at(-1).texts.includes(bitsFor('Lump')[0]));
+  assert.ok(h.preloads.at(-1).texts.includes(bitsFor('Feather Pluckn')[1]));
+  h.song.currentTime = 150; h.dj.update(); await settleSpeech();
+  assert.ok(h.preloads.at(-1).texts.length <= 8);
+  h.dj.close();
+});
+
+test('cold or blocked curated audio skips without consuming the bit or substituting cached generic or other variants', async () => {
+  for (const failure of ['cold', 'blocked']) {
+    const h = builtInHarness();
+    Object.assign(h.song, { title: 'Kitty', artist: albumArtist });
+    h.dj.setEnabled(true); await settleSpeech();
+    for (const text of contentModule.preloadTexts(null)) h.cache(text);
+    h.cache(bitsFor('Feather Pluckn')[1]);
+    if (failure === 'blocked') h.cache(bitsFor('Feather Pluckn')[0], 'kokoro:af_heart', false);
+    h.next('Feather Pluckn');
+    assert.equal(h.pauses, 0);
+    assert.equal(h.clips.length, 0);
+    await settleSpeech();
+    assert.ok(h.preloads.at(-1).texts.includes(bitsFor('Feather Pluckn')[0]));
+    h.song.currentTime = 10;
+    h.completePreload(); await settleSpeech(); h.clock.tick(1000);
+    assert.equal(h.pauses, 0, 'late preparation never pauses music');
+    h.next('Unknown');
+    if (h.clips.length) h.clips.at(-1).onend();
+    h.next('Feather Pluckn');
+    assert.equal(h.clips.at(-1).text, bitsFor('Feather Pluckn')[0]);
+    h.clips.at(-1).onend(); h.dj.close();
+  }
+});
+
+test('album clock warming prepares the exact next bit without claiming time or song rotation', async () => {
+  const h = builtInHarness('', [], { now: new Date(2026, 10, 10, 14, 29) });
+  Object.assign(h.song, { title: 'Kitty', artist: albumArtist });
+  h.dj.setEnabled(true); await settleSpeech();
+  const clock = contentModule.timeCheck(new Date(2026, 10, 10, 14, 29));
+  const text = `${clock.lines[0]} ${bitsFor('Feather Pluckn')[0]}`;
+  assert.ok(h.preloads[0].texts.includes(text));
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+  h.completePreload(); h.next('Feather Pluckn');
+  assert.equal(h.clips[0].text, text);
+  assert.equal(h.storage.get(djModule.TIME_STORAGE_KEY), String(clock.boundary));
+  h.clips[0].onend(); await settleSpeech();
+  assert.ok(h.preloads.at(-1).texts.includes(bitsFor('Feather Pluckn')[1]));
+  h.dj.close();
+});
 
 test('an intro that becomes ready after the song starts must never interrupt it', async () => {
   const h = builtInHarness('kokoro:am_puck');

@@ -1,11 +1,89 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 const content = require('../pip-dj-content.js');
 
 const context = { current: { title: 'Current Song', artist: 'Current Artist' },
   previous: { title: 'Previous Song', artist: 'Previous Artist' } };
+
+const presidents = content.songCatalogues[0];
+const song = (title) => ({ title, artist: presidents.artists[0] });
+
+test('the bundled album matches all 39 researched scripts in original track order', () => {
+  const document = fs.readFileSync(path.join(__dirname, '../docs/dj-catalogues/pusa-1995.md'), 'utf8');
+  const sections = [...document.matchAll(/^## (\d{2})\. ([^\n]+)\n([\s\S]*?)(?=^## |$(?![\s\S]))/gm)];
+  assert.equal(sections.length, 13);
+  assert.equal(presidents.songs.length, 13);
+  assert.equal(new Set(presidents.songs.flatMap((item) => item.texts)).size, 39);
+  sections.forEach((section, index) => {
+    const entry = presidents.songs[index];
+    assert.equal(entry.title, section[2]);
+    assert.deepEqual(entry.texts, [...section[3].matchAll(/```text\n([^`]+)\n```/g)].map((match) => match[1]));
+    assert.equal(entry.texts.length, 3);
+    assert.ok(Object.isFrozen(entry.texts));
+    for (const text of entry.texts) {
+      assert.ok(text.length < 500);
+      assert.ok(text.split(/\s+/).length >= 15 && text.split(/\s+/).length <= 35);
+    }
+  });
+});
+
+test('curated song matching accepts explicit aliases without treating other artists or editions as matches', () => {
+  const deck = content.createSongDeck(() => 0);
+  for (const artist of presidents.artists) {
+    for (const entry of presidents.songs) {
+      const expected = deck.get(song(entry.title));
+      for (const title of [entry.title, ...entry.aliases]) assert.equal(deck.get({ title, artist }), expected);
+    }
+  }
+  assert.equal(deck.get({ title: '  Ｐｅａｃｈｅｓ  ', artist: `  ${presidents.artists[0].toUpperCase()}  ` }).text,
+    presidents.songs[5].texts[0]);
+  assert.equal(deck.get(song('Feather Pluckin’')), deck.get(song('Feather Pluckn')));
+  for (const title of ['Candy Cigarette', 'Peaches (Live)', 'Kitty (Demo)', 'Wake Up', '']) assert.equal(deck.get(song(title)), null);
+  assert.equal(deck.get({ title: 'Peaches', artist: 'Another Artist' }), null);
+  assert.equal(deck.get({ title: 'Peaches', artist: '' }), null);
+  assert.equal(deck.get(null), null);
+});
+
+test('each song rotates independently through all three bits and avoids a repeat across refills', () => {
+  const deck = content.createSongDeck(() => 0);
+  const seen = new Map(presidents.songs.map((item) => [item.title, []]));
+  for (let round = 0; round < 7; round++) {
+    for (const entry of presidents.songs) {
+      const plan = deck.get(song(entry.title));
+      const history = seen.get(entry.title);
+      assert.notEqual(plan.text, history.at(-1));
+      history.push(plan.text);
+      plan.commit(); plan.commit();
+    }
+  }
+  for (const history of seen.values()) {
+    assert.equal(new Set(history.slice(0, 3)).size, 3);
+    assert.equal(new Set(history.slice(3, 6)).size, 3);
+  }
+});
+
+test('preparing an authored sequence reserves clips without consuming rotation or reading a queue', () => {
+  const deck = content.createSongDeck(() => 0);
+  const current = song('Kitty');
+  Object.defineProperty(current, 'upNext', { get() { throw new Error('No queue access'); } });
+  const plan = deck.get(current);
+  for (let i = 0; i < 5; i++) {
+    assert.deepEqual(deck.preloadTexts(current), [presidents.songs[1].texts[0], plan.text]);
+    assert.equal(deck.get(current), plan);
+  }
+  plan.commit();
+  const next = deck.get(current);
+  assert.notEqual(next.text, plan.text);
+  plan.commit();
+  assert.equal(deck.get(current), next, 'a stale start cannot consume the next bit');
+  assert.equal(deck.preloadTexts(song('Naked and Famous'))[0], next.text, 'the authored album wraps to track one');
+  assert.deepEqual(deck.preloadTexts(song('Unknown')), []);
+  assert.deepEqual(deck.preloadTexts(null), []);
+  assert.equal(content.createSongDeck(() => 0).get(current).text, plan.text, 'a fresh PiP owns a fresh rotation');
+});
 
 test('preloading uses only known metadata and never consumes the shuffled intro pool', () => {
   const deck = content.createDeck(() => 0);
