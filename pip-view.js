@@ -1012,7 +1012,11 @@
     voiceSelect.id = 'plc-dj-voice';
     voiceSelect.className = 'plc-dj-voice';
     voiceSelect.setAttribute('aria-describedby', 'plc-dj-voice-status');
-    voiceSelect.addEventListener('change', () => handlers.changeDjVoice?.(voiceSelect.value));
+    voiceSelect.addEventListener('change', () => {
+      // Reconcile the committed choice even if persistence fails and status stays unchanged.
+      renderedVoiceChoice = null;
+      handlers.changeDjVoice?.(voiceSelect.value);
+    });
     const previewButton = pipDocument.createElement('button');
     previewButton.type = 'button';
     previewButton.className = 'plc-layout-option plc-dj-preview';
@@ -1050,6 +1054,7 @@
       return `${item.name}${quality} · ${language}${item.character ? ' · character' : ''}`;
     };
     let voiceOptionsSignature = '';
+    let renderedVoiceChoice = null;
     const editor = pipDocument.createElement('div');
     editor.className = 'plc-dj-editor';
     editor.hidden = true;
@@ -1102,7 +1107,8 @@
         : 'No local voice available. Intros will be skipped.');
       const voices = djStatus.voices || [];
       const signature = JSON.stringify(voices);
-      if (signature !== voiceOptionsSignature) {
+      const voicesChanged = signature !== voiceOptionsSignature;
+      if (voicesChanged) {
         voiceOptionsSignature = signature;
         const optionFor = (item, label) => {
           const option = pipDocument.createElement('option');
@@ -1132,7 +1138,12 @@
         }
         voiceSelect.replaceChildren(...options);
       }
-      voiceSelect.value = djStatus.voiceChoice || '';
+      const voiceChoice = djStatus.voiceChoice || '';
+      // Reassigning value during a native popup interaction can reset its pending choice.
+      if (voicesChanged || voiceChoice !== renderedVoiceChoice) {
+        renderedVoiceChoice = voiceChoice;
+        if (voiceSelect.value !== voiceChoice) voiceSelect.value = voiceChoice;
+      }
       voiceSelect.disabled = voices.length === 0;
       const selected = voices.find((item) => item.id === djStatus.voiceId)
         || voices.find((item) => item.name === djStatus.voice && item.lang === djStatus.voiceLang);
@@ -1146,7 +1157,8 @@
           : djStatus.voiceLoading ? 'Preparing built-in voice…'
             : description ? `${mode}: ${description}` : 'No local voice available.');
       if (djStatus.voiceFallback) voiceInfo.textContent += ' Saved voice unavailable; using Auto until it returns.';
-      voiceSelect.title = voiceInfo.textContent;
+      // Rewriting an unchanged tooltip dismisses Firefox/Zen's native select popup.
+      if (voiceSelect.title !== voiceInfo.textContent) voiceSelect.title = voiceInfo.textContent;
       previewButton.textContent = djStatus.previewing && !djStatus.testingVoice ? 'Stop' : 'Preview intro';
       previewButton.setAttribute('aria-label', djStatus.previewing && !djStatus.testingVoice
         ? 'Stop DJ intro preview' : 'Preview a random DJ intro');

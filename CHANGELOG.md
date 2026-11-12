@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.19 · 2026-11-11
+
+- Stop repeated tooltip assignments from dismissing the native DJ voice menu in Firefox/Zen. Verify voice selection through live Plex refreshes and cover unchanged tooltip updates with a regression test.
+
+## 2.18 · 2026-11-11
+
+- Avoid resetting a pending DJ voice choice to the saved value during periodic status refreshes. Continue synchronizing saved preferences, failed saves, and changes to the available voice list.
+
 ## 2.17 · 2026-11-11
 
 - Bundle offline Kokoro speech with Heart and Puck, plus Bella, Emma, and Michael; keep optional system voices and existing saved choices.

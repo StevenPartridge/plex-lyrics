@@ -428,7 +428,7 @@ test('browsing Plex suppresses stale hidden lyrics without misreporting missing 
     'visible lyrics should continue updating while Plex is focused');
 });
 
-test('seek slider ignores keyboard-generated clicks and preserves pointer seeking', () => {
+function createMountedViewHarness(source = {}, handlers = {}) {
   const { pipDocument } = createPipDocument();
   const created = [];
   const makeElement = pipDocument.createElement;
@@ -442,27 +442,99 @@ test('seek slider ignores keyboard-generated clicks and preserves pointer seekin
   pipDocument.addEventListener = () => {};
   const previousDocument = globalThis.document;
   globalThis.document = { documentElement: { lang: 'en' } };
-  const seeks = [];
-  const keys = [];
   try {
     const view = pipViewModule.create({
       document: pipDocument, closed: false, requestAnimationFrame: () => 1,
-    }, {
-      seekPlaybackToFraction: (fraction) => seeks.push(fraction),
-      seekPlaybackByKey: (key) => keys.push(key),
-    });
+    }, source, handlers);
     view.mount();
-    const progress = created.find((element) => element.className === 'plc-progress');
-    progress.getBoundingClientRect = () => ({ left: 10, width: 100 });
-    progress.dispatchEvent({ type: 'click', currentTarget: progress, detail: 0, clientX: 0 });
-    assert.deepEqual(seeks, [], 'Enter/Space must not reset playback');
-    progress.dispatchEvent({ type: 'click', currentTarget: progress, detail: 1, clientX: 60 });
-    assert.deepEqual(seeks, [0.5]);
-    progress.dispatchEvent({ type: 'keydown', key: 'ArrowRight', preventDefault() {} });
-    assert.deepEqual(keys, ['ArrowRight']);
+    return { view, created };
   } finally {
     globalThis.document = previousDocument;
   }
+}
+
+test('seek slider ignores keyboard-generated clicks and preserves pointer seeking', () => {
+  const seeks = [];
+  const keys = [];
+  const { created } = createMountedViewHarness({
+    seekPlaybackToFraction: (fraction) => seeks.push(fraction),
+    seekPlaybackByKey: (key) => keys.push(key),
+  });
+  const progress = created.find((element) => element.className === 'plc-progress');
+  progress.getBoundingClientRect = () => ({ left: 10, width: 100 });
+  progress.dispatchEvent({ type: 'click', currentTarget: progress, detail: 0, clientX: 0 });
+  assert.deepEqual(seeks, [], 'Enter/Space must not reset playback');
+  progress.dispatchEvent({ type: 'click', currentTarget: progress, detail: 1, clientX: 60 });
+  assert.deepEqual(seeks, [0.5]);
+  progress.dispatchEvent({ type: 'keydown', key: 'ArrowRight', preventDefault() {} });
+  assert.deepEqual(keys, ['ArrowRight']);
+});
+
+function createVoicePickerHarness() {
+  const choices = [];
+  const { view, created } = createMountedViewHarness({}, { changeDjVoice: (value) => choices.push(value) });
+  const picker = created.find((element) => element.id === 'plc-dj-voice');
+  const status = {
+    voiceChoice: 'samantha', voiceId: 'samantha', voice: 'Samantha', voiceLang: 'en-US',
+    canPreview: true, hasBuiltInVoices: true,
+    voices: [
+      { id: 'samantha', name: 'Samantha', lang: 'en-US', matchesLanguage: true },
+      { id: 'kokoro:am_puck', name: 'Puck', lang: 'en-US', builtIn: true, featured: true },
+    ],
+  };
+  view.updateDjStatus(status);
+  return { view, picker, status, choices };
+}
+
+test('voice picker preserves a pending selection across periodic status refreshes', () => {
+  const { view, picker, status, choices } = createVoicePickerHarness();
+  // Native selects may expose the highlighted option before committing a change.
+  picker.value = 'kokoro:am_puck';
+  view.updateDjStatus(status);
+  assert.equal(picker.value, 'kokoro:am_puck', 'refresh must not reset the option being chosen');
+  picker.dispatchEvent({ type: 'change' });
+  assert.deepEqual(choices, ['kokoro:am_puck']);
+  const saved = { ...status, voiceChoice: 'kokoro:am_puck', voiceId: 'kokoro:am_puck', voice: 'Puck' };
+  view.updateDjStatus(saved);
+  view.updateDjStatus({ ...saved, preparing: true });
+  assert.equal(picker.value, 'kokoro:am_puck', 'successful choices survive later speech-status refreshes');
+});
+
+test('unchanged voice status does not mutate the native picker tooltip', () => {
+  const { view, picker, status } = createVoicePickerHarness();
+  let title = picker.title;
+  let writes = 0;
+  Object.defineProperty(picker, 'title', {
+    get: () => title,
+    set(value) { title = value; writes++; },
+  });
+  // Rewriting this attribute dismisses Firefox/Zen's native select popup.
+  view.updateDjStatus(status);
+  assert.equal(writes, 0, 'periodic refresh must leave an unchanged tooltip alone');
+  view.updateDjStatus({ ...status, preparing: true });
+  assert.equal(writes, 1, 'a new description should still reach the tooltip');
+  view.updateDjStatus({ ...status, preparing: true });
+  assert.equal(writes, 1, 'repeated speech status must not keep rewriting the tooltip');
+});
+
+test('voice picker reconciles failed saves, external choices, and rebuilt voice lists', () => {
+  const { view, picker, status } = createVoicePickerHarness();
+  picker.value = 'kokoro:am_puck';
+  picker.dispatchEvent({ type: 'change' });
+  view.updateDjStatus(status);
+  assert.equal(picker.value, 'samantha', 'a failed save must restore the authoritative preference');
+  const external = { ...status, voiceChoice: 'kokoro:am_puck', voiceId: 'kokoro:am_puck', voice: 'Puck' };
+  view.updateDjStatus(external);
+  assert.equal(picker.value, 'kokoro:am_puck', 'choices from another Plex tab remain synchronized');
+  const replaceOptions = picker.replaceChildren;
+  picker.replaceChildren = function (...options) {
+    replaceOptions.call(this, ...options);
+    this.value = ''; // A rebuilt native select defaults to its first option.
+  };
+  view.updateDjStatus({ ...external, voices: [...status.voices,
+    { id: 'kokoro:af_bella', name: 'Bella', lang: 'en-US', builtIn: true }],
+  });
+  assert.equal(picker.value, 'kokoro:am_puck', 'voice enumeration must restore the saved selection');
 });
 
 test('late React timestamps enable seeking and stale lyric clicks cannot seek a changed track', () => {
