@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.22 · 2026-11-12
+
+- Rotate the two outgoing-song preload slots across all twelve announcement templates, using actual outgoing metadata and favoring templates not yet heard in this PiP session.
+- Share template history with ready-at-boundary selection and count only valid speech starts. Cold, blocked, failed, late, or canceled speech preserves unheard choices; avoid immediate repeats whenever another eligible ready template exists.
+- Preserve authored album rotation and lookahead, saved-script priority, bounded local caches, and boundary-only playback. Verify full template cycles, partial readiness, cancellation, voice/context changes, precedence, and unchanged rendered PiP layouts.
+
 ## 2.21 · 2026-11-11
 
 - Bundle 84 researched DJ bits for all 29 standard-album tracks on the Presidents of the United States of America's 1995 debut and Modest Mouse's Good News for People Who Love Bad News, including shorter links for its interludes. Keep source notes outside the packaged catalogue.
