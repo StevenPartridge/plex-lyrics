@@ -111,7 +111,11 @@ function builtInHarness(voiceChoice = '', saved = [], options = {}) {
     resolve(index = requests.length - 1, canPlay = true) {
       requests[index].resolve(makeClip(canPlay, requests[index].text, requests[index].voice));
     },
-    cache(text, voice = 'kokoro:af_heart', canPlay = true) { ready.set(JSON.stringify([voice, text]), makeClip(canPlay, text, voice)); },
+    cache(text, voice = 'kokoro:af_heart', canPlay = true) {
+      const clip = makeClip(canPlay, text, voice);
+      ready.set(JSON.stringify([voice, text]), clip);
+      return clip;
+    },
     completePreload(index = preloads.length - 1) {
       const job = preloads[index];
       if (!job.signal.aborted) for (const text of job.texts) ready.set(JSON.stringify([job.voice, text]), makeClip(true, text, job.voice));
@@ -124,6 +128,110 @@ const settleSpeech = async () => { for (let i = 0; i < 5; i++) await Promise.res
 const album = contentModule.songCatalogues.find((item) => item.id === 'pusa-1995');
 const albumArtist = album.artists[0];
 const bitsFor = (title) => album.songs.find((item) => item.title === title).texts;
+
+const outgoingTexts = (song) => contentModule.preloadTexts(song)
+  .filter((text) => !contentModule.preloadTexts(null).includes(text));
+
+test('production outgoing preloads and ready selection cover all twelve templates before repeating', async () => {
+  const h = builtInHarness();
+  h.dj.setEnabled(true); await settleSpeech();
+  const heard = new Set();
+  let previous = -1;
+  for (let index = 0; index < 24; index++) {
+    const possible = outgoingTexts(h.song);
+    h.song.currentTime = 155; h.dj.update(); await settleSpeech();
+    const warmed = h.preloads.at(-1).texts.filter((text) => possible.includes(text));
+    assert.equal(warmed.length, 2);
+    assert.ok(h.preloads.at(-1).texts.length <= 5);
+    for (const text of warmed) h.cache(text);
+    const count = h.clips.length;
+    h.next(`Shuffle ${index}`);
+    assert.equal(h.clips.length, count + 1, 'play synchronously from the outgoing preload');
+    const template = possible.indexOf(h.clips.at(-1).text);
+    assert.ok(template >= 0, 'use the actual outgoing title and artist');
+    assert.notEqual(template, previous, 'avoid immediate template repeats across songs and refills');
+    if (index % 12 === 0) heard.clear();
+    assert.equal(heard.has(template), false, `outgoing template ${template} repeated before the full cycle`);
+    heard.add(template); previous = template;
+    h.clips.at(-1).onend(); await settleSpeech();
+  }
+  assert.equal(heard.size, 12);
+  assert.equal(h.requests.length, 0);
+  h.dj.close();
+});
+
+test('cold, blocked, failed, canceled and late outgoing speech leaves its template unheard', async () => {
+  for (const failure of ['cold', 'blocked', 'failed', 'canceled', 'late']) {
+    const h = builtInHarness(); h.dj.setEnabled(true); await settleSpeech();
+    h.song.currentTime = 155; h.dj.update(); await settleSpeech();
+    const first = outgoingTexts(h.song)[0];
+    let staleStart;
+    if (failure !== 'cold') {
+      const clip = h.cache(first, 'kokoro:af_heart', failure !== 'blocked');
+      if (failure === 'failed') clip.play = () => { throw new Error('audio device failed'); };
+      if (failure === 'canceled') clip.play = ({ onstart }) => { staleStart = onstart; return () => {}; };
+    }
+    h.next('Skipped', { currentTime: failure === 'late' ? 0.2 : 0.05 });
+    h.dj.interrupt(); staleStart?.(); h.song.paused = false;
+    h.song.currentTime = 155; h.dj.update(); await settleSpeech();
+    const possible = outgoingTexts(h.song);
+    assert.deepEqual(h.preloads.at(-1).texts.filter((text) => possible.includes(text)), possible.slice(0, 2), failure);
+    h.cache(possible[0]); h.next('Retry');
+    assert.equal(h.clips.at(-1).text, possible[0], failure);
+    h.clips.at(-1).onend(); await settleSpeech();
+    h.song.currentTime = 155; h.dj.update(); await settleSpeech();
+    const afterStart = outgoingTexts(h.song);
+    assert.deepEqual(h.preloads.at(-1).texts.filter((text) => afterStart.includes(text)), afterStart.slice(1, 3), failure);
+    h.dj.close();
+  }
+});
+
+test('outgoing warming and ready selection share heard history across metadata and voice changes', async () => {
+  const h = builtInHarness(); h.dj.setEnabled(true); await settleSpeech();
+  // Only one template is cached on two transitions. Other cold templates stay unheard.
+  for (let index = 0; index < 2; index++) {
+    const possible = outgoingTexts(h.song);
+    h.cache(possible[0]); h.next(`Ready subset ${index}`);
+    assert.equal(h.clips.at(-1).text, possible[0]); h.clips.at(-1).onend();
+  }
+  h.dj.setVoice('kokoro:am_puck');
+  h.song.currentTime = 155; h.dj.update(); await settleSpeech();
+  const possible = outgoingTexts(h.song);
+  const job = h.preloads.at(-1);
+  assert.equal(job.voice, 'kokoro:am_puck');
+  assert.deepEqual(job.texts.filter((text) => possible.includes(text)), possible.slice(1, 3));
+  h.cache(possible[0], job.voice); h.cache(possible[2], job.voice);
+  h.next('A different artist', { artist: 'New Artist' });
+  assert.equal(h.clips.at(-1).text, possible[2], 'choose unheard ready text over a heard ready template');
+  h.clips.at(-1).onend(); await settleSpeech();
+  h.song.currentTime = 155; h.dj.update(); await settleSpeech();
+  const changed = outgoingTexts(h.song);
+  assert.deepEqual(h.preloads.at(-1).texts.filter((text) => changed.includes(text)), [changed[1], changed[3]]);
+  h.dj.close();
+});
+
+test('saved and authored intros and preview do not consume the outgoing template rotation', async () => {
+  for (const kind of ['song', 'artist', 'curated', 'preview']) {
+    const h = builtInHarness(); h.dj.setEnabled(true); await settleSpeech();
+    const possible = outgoingTexts(h.song);
+    h.cache(possible[0]);
+    if (kind === 'preview') {
+      h.dj.preview(); h.resolve(); await settleSpeech(); h.clips.at(-1).onend();
+    } else {
+      const target = kind === 'curated' ? { title: 'Lump', artist: albumArtist } : { title: 'Override', artist: 'Other Artist' };
+      const text = kind === 'curated' ? bitsFor('Lump')[0] : `Saved ${kind} intro.`;
+      if (kind !== 'curated') h.dj.save(kind, target, text);
+      h.cache(text); h.next(target.title, { artist: target.artist });
+      assert.equal(h.clips.at(-1).text, text, kind);
+      h.clips.at(-1).onend();
+    }
+    h.next('Ordinary', { artist: 'Uncatalogued Artist', currentTime: 100 });
+    h.song.currentTime = 155; h.dj.update(); await settleSpeech();
+    const ordinary = outgoingTexts(h.song);
+    assert.deepEqual(h.preloads.at(-1).texts.filter((text) => ordinary.includes(text)), ordinary.slice(0, 2), kind);
+    h.dj.close();
+  }
+});
 
 test('every Good News song and variant prewarms and plays through production DJ selection in Heart and Puck', async () => {
   const mouse = contentModule.songCatalogues.find((item) => item.id === 'modest-mouse-good-news-2004');

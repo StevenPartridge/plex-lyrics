@@ -242,7 +242,7 @@
         .slice(0, songTexts.length ? 2 : 3)];
       if (nearEnd && !songTexts.length) {
         // The outgoing song is known; the next song/queue is deliberately never inspected.
-        texts.push(...content.preloadTexts(song).filter((text) => !generic.includes(text)).slice(0, 2));
+        texts.push(...deck.preloadTexts(song));
       }
       const remaining = nearEnd ? (song.duration - song.currentTime) / (song.playbackRate || 1) : 0;
       const clock = content.timeCheck(new (hostWindow.Date || Date)(
@@ -338,10 +338,11 @@
       const compose = (text) => clock?.text ? `${clock.text} ${text}` : text;
       const accept = (text) => !readyOnly || Boolean(speech.ready(compose(text), voiceKey(voice)));
       const curated = hasCurated && songPool.get(song, accept);
+      const generic = !entry && !hasCurated && pool.get(contextFor(song), accept);
       const text = entry ? (accept(entry.text) ? entry.text : null)
-        : hasCurated ? curated?.text : pool.next(contextFor(song), accept)?.text;
+        : hasCurated ? curated?.text : generic?.text;
       if (!text) return null;
-      return { text: compose(text), commit: curated?.commit,
+      return { text: compose(text), commit: curated?.commit || generic?.commit,
         timeBoundary: !forPreview ? clock?.boundary : null };
     }
 

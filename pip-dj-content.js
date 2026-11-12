@@ -48,30 +48,61 @@
   const valid = (song) => Boolean(song?.title && song?.artist);
 
   function createDeck(random, catalogue = entries) {
-    const used = new Set();
+    const heard = new Map();
     let previous = '';
-    return Object.freeze({
-      next(context = {}, accept = () => true) {
-        const current = valid(context.current);
-        const prior = valid(context.previous);
-        const values = { title: context.current?.title, artist: context.current?.artist,
-          previousTitle: context.previous?.title, previousArtist: context.previous?.artist };
-        const sameArtist = current && prior && normalize(context.current.artist) === normalize(context.previous.artist);
-        const eligible = catalogue.filter((entry) => entry.category === 'continuity'
-          || (entry.category === 'incoming' && current) || (entry.category === 'back' && prior)
-          || (entry.category === 'link' && current && prior)).map((entry) => {
-          const text = sameArtist && entry.sameArtistText ? entry.sameArtistText : entry.text;
-          return { ...entry, text: text.replace(/\{(title|artist|previousTitle|previousArtist)\}/g, (_, field) => values[field]) };
-        }).filter((entry) => accept(entry.text));
-        if (!eligible.length) return null;
-        let remaining = eligible.filter((entry) => !used.has(entry.id));
-        if (!remaining.length) { used.clear(); remaining = eligible; }
-        const different = remaining.filter((entry) => entry.id !== previous);
-        const choices = different.length ? different : remaining;
-        const entry = choices[Math.floor(random() * choices.length)];
-        used.add(entry.id);
+    let revision = 0;
+    function render(context) {
+      const current = valid(context.current);
+      const prior = valid(context.previous);
+      const values = { title: context.current?.title, artist: context.current?.artist,
+        previousTitle: context.previous?.title, previousArtist: context.previous?.artist };
+      const sameArtist = current && prior && normalize(context.current.artist) === normalize(context.previous.artist);
+      return catalogue.filter((entry) => entry.category === 'continuity'
+        || (entry.category === 'incoming' && current) || (entry.category === 'back' && prior)
+        || (entry.category === 'link' && current && prior)).map((entry) => {
+        const text = sameArtist && entry.sameArtistText ? entry.sameArtistText : entry.text;
+        return { ...entry, text: text.replace(/\{(title|artist|previousTitle|previousArtist)\}/g, (_, field) => values[field]) };
+      });
+    }
+    function choose(eligible) {
+      if (!eligible.length) return null;
+      const different = eligible.filter((entry) => entry.id !== previous);
+      const choices = different.length ? different : eligible;
+      // Count templates, not their rendered song text. Cold subsets never erase unheard history.
+      const least = Math.min(...choices.map((entry) => heard.get(entry.id) || 0));
+      const remaining = choices.filter((entry) => (heard.get(entry.id) || 0) === least);
+      return remaining[Math.floor(random() * remaining.length)];
+    }
+    function get(context = {}, accept = () => true) {
+      const entry = choose(render(context).filter((item) => accept(item.text)));
+      if (!entry) return null;
+      const reservedAt = revision;
+      return Object.freeze({ ...entry, commit() {
+        if (reservedAt !== revision) return;
+        heard.set(entry.id, (heard.get(entry.id) || 0) + 1);
         previous = entry.id;
+        revision++;
+      } });
+    }
+    return Object.freeze({
+      get,
+      next(context = {}, accept = () => true) {
+        const plan = get(context, accept);
+        if (!plan) return null;
+        plan.commit();
+        const { commit, ...entry } = plan;
         return entry;
+      },
+      preloadTexts(song) {
+        const eligible = render({ previous: song }).filter((entry) => entry.category === 'back');
+        const texts = [];
+        // Reserve two slots without counting either as heard or retaining song metadata.
+        while (texts.length < 2 && eligible.length) {
+          const entry = choose(eligible);
+          texts.push(entry.text);
+          eligible.splice(eligible.indexOf(entry), 1);
+        }
+        return texts;
       },
     });
   }

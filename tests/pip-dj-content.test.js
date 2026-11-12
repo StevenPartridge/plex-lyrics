@@ -208,6 +208,36 @@ test('ready filtering sees rendered text and never consumes unavailable entries'
   assert.ok(literal.includes('That was $& {previousArtist}, by $` Singer. Stay with me.'));
 });
 
+test('generic reservations count only committed speech and retain unheard templates through cold subsets', () => {
+  const deck = content.createDeck(() => 0);
+  const acceptBack = (text) => text === content.preloadTexts(context.previous)[6];
+  const reserved = deck.get(context, acceptBack);
+  assert.equal(deck.get(context, acceptBack).id, reserved.id);
+  assert.deepEqual(deck.preloadTexts(context.previous), content.preloadTexts(context.previous).slice(6, 8));
+  assert.equal(deck.get(context, () => false), null);
+  reserved.commit(); reserved.commit();
+  // A lone ready repeat is allowed; it must not reset the other eleven templates' history.
+  const repeat = deck.get(context, acceptBack); repeat.commit();
+  const changed = { title: 'Different title', artist: 'Different artist' };
+  assert.deepEqual(deck.preloadTexts(changed), content.preloadTexts(changed).slice(7, 9));
+  const plan = deck.get({ previous: changed }, (text) => content.preloadTexts(changed).slice(6, 9).includes(text));
+  assert.equal(plan.id, 'back-02', 'prefer an unheard ready template across context changes');
+  plan.commit();
+  reserved.commit();
+  assert.equal(deck.get({ previous: changed }).id, 'back-03', 'stale and duplicate commits cannot advance history');
+});
+
+test('generic ready selection avoids the last template when any other eligible ready template exists', () => {
+  const back = content.entries.filter((entry) => entry.category === 'back');
+  const deck = content.createDeck(() => 0, back);
+  // Make template one the least heard, then hear it last. Avoid it even if alternatives have higher counts.
+  for (let round = 0; round < 2; round++) {
+    for (const entry of back.slice(1)) deck.next(context, (text) => text === content.preloadTexts(context.previous)[6 + back.indexOf(entry)]);
+  }
+  const last = deck.get(context, (text) => text === content.preloadTexts(context.previous)[6]); last.commit();
+  assert.notEqual(deck.get(context).id, last.id);
+});
+
 test('the authored catalogue contains short, uniquely identified links that render cleanly', () => {
   assert.ok(content.entries.length > 0);
   assert.equal(new Set(content.entries.map((entry) => entry.id)).size, content.entries.length);
