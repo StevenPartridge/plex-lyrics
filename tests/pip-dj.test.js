@@ -121,7 +121,7 @@ function builtInHarness(voiceChoice = '', saved = [], options = {}) {
 }
 const settleSpeech = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
 
-const album = contentModule.songCatalogues[0];
+const album = contentModule.songCatalogues.find((item) => item.id === 'pusa-1995');
 const albumArtist = album.artists[0];
 const bitsFor = (title) => album.songs.find((item) => item.title === title).texts;
 
@@ -142,7 +142,8 @@ test('automatic song bits rotate per song while previews keep their own rotation
   assert.equal(new Set(actual.slice(3, 6)).size, 3);
   for (let i = 1; i < actual.length; i++) assert.notEqual(actual[i], actual[i - 1]);
   assert.equal(h.storage.get(djModule.STORAGE_KEY), saved);
-  assert.equal(h.dj.status().builtInCount, contentModule.entries.length + 39);
+  assert.equal(h.dj.status().builtInCount, contentModule.entries.length
+    + contentModule.songCatalogues.flatMap((item) => item.songs).reduce((total, item) => total + item.texts.length, 0));
   h.dj.close();
 });
 
@@ -175,6 +176,8 @@ test('bundled voices prepare a bounded album prediction and play the actual matc
   Object.assign(h.song, { title: 'Kitty', artist: albumArtist });
   h.dj.setEnabled(true); await settleSpeech();
   const job = h.preloads[0];
+  assert.deepEqual(job.texts.slice(0, 3), [bitsFor('Feather Pluckn')[0], bitsFor('Lump')[0], bitsFor('Kitty')[0]],
+    'both authored successors warm before generic inference');
   assert.ok(job.texts.includes(bitsFor('Kitty')[0]));
   assert.ok(job.texts.includes(bitsFor('Feather Pluckn')[0]));
   assert.equal(job.texts.length, 5);
@@ -192,13 +195,34 @@ test('bundled voices prepare a bounded album prediction and play the actual matc
   h.dj.close();
 });
 
-test('cold or blocked curated audio skips without consuming the bit or substituting cached generic or other variants', async () => {
+test('authored lookahead prepares the track after an interlude before leaving its preceding song', async () => {
+  const saved = ['Custom one.', 'Custom two.'].map((text, index) => ({ kind: 'song',
+    title: `Other ${index}`, artist: 'Another Artist', text }));
+  const h = builtInHarness('', saved, { now: new Date(2026, 10, 10, 14, 29) });
+  Object.assign(h.song, { title: 'Kitty', artist: albumArtist });
+  h.dj.setEnabled(true); await settleSpeech();
+  assert.equal(h.preloads[0].texts.length, 8, 'three predictions, two generics, a clock clip and two saved scripts');
+  assert.equal(h.preloads[0].texts[0], bitsFor('Feather Pluckn')[0]);
+  assert.equal(h.preloads[0].texts[1], bitsFor('Lump')[0]);
+  h.completePreload();
+  // Use an ordinary transition time to exercise the exact unprefixed cached bits.
+  h.setTime(new Date(2026, 10, 10, 14, 10));
+  h.next('Feather Pluckn');
+  assert.equal(h.clips[0].text, bitsFor('Feather Pluckn')[0]); h.clips[0].onend();
+  // No newly started preload has completed during this simulated nine-second interlude.
+  h.song.duration = 9; h.song.currentTime = 8.9; h.dj.update();
+  h.next('Lump', { duration: 180 });
+  assert.equal(h.clips[1].text, bitsFor('Lump')[0], 'the following song was cached before the interlude');
+  assert.equal(h.requests.length, 0);
+  h.clips[1].onend(); h.dj.close();
+});
+
+test('cold or blocked curated audio skips without consuming the bit or substituting cached generic links', async () => {
   for (const failure of ['cold', 'blocked']) {
     const h = builtInHarness();
     Object.assign(h.song, { title: 'Kitty', artist: albumArtist });
     h.dj.setEnabled(true); await settleSpeech();
     for (const text of contentModule.preloadTexts(null)) h.cache(text);
-    h.cache(bitsFor('Feather Pluckn')[1]);
     if (failure === 'blocked') h.cache(bitsFor('Feather Pluckn')[0], 'kokoro:af_heart', false);
     h.next('Feather Pluckn');
     assert.equal(h.pauses, 0);
@@ -214,6 +238,24 @@ test('cold or blocked curated audio skips without consuming the bit or substitut
     assert.equal(h.clips.at(-1).text, bitsFor('Feather Pluckn')[0]);
     h.clips.at(-1).onend(); h.dj.close();
   }
+});
+
+test('automatic curated speech chooses a ready unheard variant when the prewarmed reservation is cold', async () => {
+  const h = builtInHarness();
+  Object.assign(h.song, { title: 'Kitty', artist: albumArtist });
+  h.dj.setEnabled(true); await settleSpeech();
+  assert.ok(h.preloads[0].texts.includes(bitsFor('Feather Pluckn')[0]));
+  h.cache(bitsFor('Feather Pluckn')[1]);
+  h.next('Feather Pluckn');
+  assert.equal(h.clips[0].text, bitsFor('Feather Pluckn')[1]);
+  assert.equal(h.requests.length, 0);
+  h.clips[0].onend(); await settleSpeech();
+  assert.ok(h.preloads.at(-1).texts.includes(bitsFor('Feather Pluckn')[0]));
+  h.next('Unknown');
+  assert.equal(h.clips.length, 1);
+  h.next('Feather Pluckn');
+  assert.equal(h.clips.length, 1, 'only the heard bit is cached, so wait for an unheard variant');
+  h.dj.close();
 });
 
 test('album clock warming prepares the exact next bit without claiming time or song rotation', async () => {

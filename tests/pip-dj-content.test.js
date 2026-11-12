@@ -8,8 +8,35 @@ const content = require('../pip-dj-content.js');
 const context = { current: { title: 'Current Song', artist: 'Current Artist' },
   previous: { title: 'Previous Song', artist: 'Previous Artist' } };
 
-const presidents = content.songCatalogues[0];
+const presidents = content.songCatalogues.find((item) => item.id === 'pusa-1995');
 const song = (title) => ({ title, artist: presidents.artists[0] });
+
+test('album data has unique identities, unambiguous aliases and two or three bounded bits per song', () => {
+  const ids = new Set();
+  const matches = new Map();
+  const normalize = (value) => value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+  for (const catalogue of content.songCatalogues) {
+    assert.match(catalogue.id, /^[a-z][a-z0-9-]+$/);
+    assert.equal(ids.has(catalogue.id), false); ids.add(catalogue.id);
+    assert.ok(catalogue.artists.length && catalogue.songs.length);
+    assert.ok(Object.isFrozen(catalogue) && Object.isFrozen(catalogue.songs));
+    for (const [index, entry] of catalogue.songs.entries()) {
+      assert.ok(entry.texts.length >= 2 && entry.texts.length <= 3);
+      assert.equal(new Set(entry.texts).size, entry.texts.length);
+      for (const text of entry.texts) {
+        assert.ok(text.trim() && text === text.trim() && text.length < 500);
+        assert.ok(text.split(/\s+/).length >= 15 && text.split(/\s+/).length <= 35);
+      }
+      for (const artist of catalogue.artists) for (const title of [entry.title, ...entry.aliases]) {
+        assert.ok(normalize(artist) && normalize(title));
+        const key = JSON.stringify([normalize(artist), normalize(title).replace(/['’]/g, '')]);
+        const id = `${catalogue.id}-${index}`;
+        assert.ok(!matches.has(key) || matches.get(key) === id, `Ambiguous curated match: ${artist}, ${title}`);
+        matches.set(key, id);
+      }
+    }
+  }
+});
 
 test('the bundled album matches all 39 researched scripts in original track order', () => {
   const document = fs.readFileSync(path.join(__dirname, '../docs/dj-catalogues/pusa-1995.md'), 'utf8');
@@ -71,7 +98,7 @@ test('preparing an authored sequence reserves clips without consuming rotation o
   Object.defineProperty(current, 'upNext', { get() { throw new Error('No queue access'); } });
   const plan = deck.get(current);
   for (let i = 0; i < 5; i++) {
-    assert.deepEqual(deck.preloadTexts(current), [presidents.songs[1].texts[0], plan.text]);
+    assert.deepEqual(deck.preloadTexts(current), [presidents.songs[1].texts[0], presidents.songs[2].texts[0], plan.text]);
     assert.equal(deck.get(current), plan);
   }
   plan.commit();
@@ -83,6 +110,29 @@ test('preparing an authored sequence reserves clips without consuming rotation o
   assert.deepEqual(deck.preloadTexts(song('Unknown')), []);
   assert.deepEqual(deck.preloadTexts(null), []);
   assert.equal(content.createSongDeck(() => 0).get(current).text, plan.text, 'a fresh PiP owns a fresh rotation');
+});
+
+test('ready selection can bypass a cold reservation without consuming it or repeating a heard bit', () => {
+  const deck = content.createSongDeck(() => 0);
+  const current = song('Peaches');
+  const reservation = deck.get(current);
+  assert.equal(deck.has(current), true);
+  assert.equal(deck.has(song('Unknown')), false);
+  assert.equal(deck.get(current, () => false), null);
+  assert.equal(deck.get(current), reservation);
+  const ready = deck.get(current, (text) => text === presidents.songs[5].texts[1]);
+  assert.equal(ready.text, presidents.songs[5].texts[1]);
+  ready.commit();
+  assert.equal(deck.get(current, (text) => text === ready.text), null, 'used clips wait for the cycle to finish');
+  const stillUnheard = deck.get(current);
+  assert.equal(stillUnheard.text, reservation.text);
+  reservation.commit();
+  assert.equal(deck.get(current), stillUnheard, 'the replaced reservation cannot consume a later plan');
+  stillUnheard.commit();
+  const last = deck.get(current); last.commit();
+  assert.equal(deck.get(current, () => false), null);
+  assert.equal(deck.get(current, (text) => text === last.text), null, 'a lone cached last bit cannot repeat across refill');
+  assert.notEqual(deck.get(current).text, last.text, 'a cold refill preserves the last-played guard');
 });
 
 test('preloading uses only known metadata and never consumes the shuffled intro pool', () => {

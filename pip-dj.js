@@ -236,9 +236,10 @@
       preloadNearEnd = nearEnd;
       const generic = content.preloadTexts(null);
       const offset = (preloadRound - 1) % generic.length;
-      const texts = [...generic.slice(offset), ...generic.slice(0, offset)].slice(0, 3);
       const songTexts = songDeck.preloadTexts(song);
-      texts.push(...songTexts);
+      // Prepare useful predictions before optional generic speech, within the same cache budget.
+      const texts = [...songTexts, ...[...generic.slice(offset), ...generic.slice(0, offset)]
+        .slice(0, songTexts.length ? 2 : 3)];
       if (nearEnd && !songTexts.length) {
         // The outgoing song is known; the next song/queue is deliberately never inspected.
         texts.push(...content.preloadTexts(song).filter((text) => !generic.includes(text)).slice(0, 2));
@@ -331,12 +332,14 @@
     function scriptFor(song, forPreview = false, readyOnly = false) {
       const entry = !forPreview && (entries.get(songKey(song)) || entries.get(keyFor('artist', song)));
       const pool = forPreview ? previewDeck : deck;
-      const curated = !entry && (forPreview ? previewSongDeck : songDeck).get(song);
+      const songPool = forPreview ? previewSongDeck : songDeck;
+      const hasCurated = !entry && songPool.has(song);
       const clock = timePlan(forPreview, readyOnly);
       const compose = (text) => clock?.text ? `${clock.text} ${text}` : text;
       const accept = (text) => !readyOnly || Boolean(speech.ready(compose(text), voiceKey(voice)));
+      const curated = hasCurated && songPool.get(song, accept);
       const text = entry ? (accept(entry.text) ? entry.text : null)
-        : curated ? (accept(curated.text) ? curated.text : null) : pool.next(contextFor(song), accept)?.text;
+        : hasCurated ? curated?.text : pool.next(contextFor(song), accept)?.text;
       if (!text) return null;
       return { text: compose(text), commit: curated?.commit,
         timeBoundary: !forPreview ? clock?.boundary : null };

@@ -168,17 +168,20 @@
 
   function createSongDeck(random) {
     const states = new Map();
-    function get(song) {
+    function get(song, accept = () => true) {
       const match = songIndex.get(catalogueKey(song));
       if (!match) return null;
       if (!states.has(match.key)) states.set(match.key, { used: new Set(), previous: -1, pending: null });
       const state = states.get(match.key);
-      if (state.pending) return state.pending;
+      if (state.pending && accept(state.pending.text)) return state.pending;
       const texts = match.catalogue.songs[match.index].texts;
-      if (state.used.size === texts.length) state.used.clear();
-      const remaining = texts.map((text, index) => ({ text, index })).filter((entry) => !state.used.has(entry.index));
+      const refill = state.used.size === texts.length;
+      const remaining = texts.map((text, index) => ({ text, index }))
+        .filter((entry) => (refill || !state.used.has(entry.index)) && accept(entry.text));
       const different = remaining.filter((entry) => entry.index !== state.previous);
-      const choices = different.length ? different : remaining;
+      const choices = texts.length > 1 ? different : remaining;
+      if (!choices.length) return null;
+      if (refill) state.used.clear();
       const entry = choices[Math.floor(random() * choices.length)];
       const plan = Object.freeze({ text: entry.text, commit() {
         // Warming, canceled previews and skipped transitions do not advance the rotation.
@@ -190,12 +193,16 @@
       state.pending = plan;
       return plan;
     }
-    return Object.freeze({ get, preloadTexts(song) {
+    return Object.freeze({ get, has: (song) => songIndex.has(catalogueKey(song)), preloadTexts(song) {
       const match = songIndex.get(catalogueKey(song));
       if (!match) return [];
-      const next = match.catalogue.songs[(match.index + 1) % match.catalogue.songs.length];
       // A bounded prediction from our authored sequence, never Plex's queue or Up Next.
-      return [get({ title: next.title, artist: match.catalogue.artists[0] }).text, get(song).text];
+      // Two successors let a long track prepare the song after a short interlude.
+      const upcoming = [1, 2].map((offset) => {
+        const next = match.catalogue.songs[(match.index + offset) % match.catalogue.songs.length];
+        return get({ title: next.title, artist: match.catalogue.artists[0] }).text;
+      });
+      return [...new Set([...upcoming, get(song).text])];
     } });
   }
 
