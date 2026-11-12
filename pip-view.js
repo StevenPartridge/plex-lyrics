@@ -1004,6 +1004,16 @@
     djLabel.append(djCheckbox, djLabelText);
     const djInfo = pipDocument.createElement('p');
     djInfo.className = 'plc-dj-info';
+    const skipIntroButton = pipDocument.createElement('button');
+    skipIntroButton.type = 'button';
+    skipIntroButton.className = 'plc-layout-option plc-dj-skip';
+    skipIntroButton.textContent = 'Skip intro';
+    skipIntroButton.title = 'Skip this intro and resume this song. DJ stays on.';
+    skipIntroButton.hidden = true;
+    skipIntroButton.disabled = true;
+    skipIntroButton.addEventListener('click', () => {
+      if (djStatus.introActive) handlers.skipDjIntro?.();
+    });
     const frequencyLabel = pipDocument.createElement('label');
     frequencyLabel.className = 'plc-dj-voice-label';
     frequencyLabel.textContent = 'Listening frequency';
@@ -1091,6 +1101,21 @@
     };
     let voiceOptionsSignature = '';
     let renderedVoiceChoice = null;
+    const scriptsButton = pipDocument.createElement('button');
+    scriptsButton.type = 'button';
+    scriptsButton.className = 'plc-layout-option plc-dj-scripts-toggle';
+    scriptsButton.textContent = 'Intro scripts…';
+    scriptsButton.setAttribute('aria-expanded', 'false');
+    scriptsButton.setAttribute('aria-controls', 'plc-dj-scripts');
+    const scripts = pipDocument.createElement('div');
+    scripts.id = 'plc-dj-scripts';
+    scripts.hidden = true;
+    const setScriptsOpen = (open) => {
+      if (!open) handlers.stopDjDraftPreview?.();
+      scripts.hidden = !open;
+      scriptsButton.setAttribute('aria-expanded', String(open));
+    };
+    scriptsButton.addEventListener('click', () => setScriptsOpen(scripts.hidden));
     const editor = pipDocument.createElement('div');
     editor.className = 'plc-dj-editor';
     editor.hidden = true;
@@ -1150,18 +1175,25 @@
         handlers.stopDjDraftPreview?.();
         if (action === 'Cancel' || (editing && handlers.saveDjText?.(editing.kind, editing.song,
           action === 'Remove' ? '' : text.value))) {
+          const kind = editing?.kind;
           editor.hidden = true;
           editing = null;
+          const editButton = editButtons.find(([entryKind]) => entryKind === kind)?.[1];
+          (editButton && !editButton.disabled ? editButton : scriptsButton).focus();
         }
       });
       editorActions.appendChild(button);
     }
     editor.append(editorTitle, text, draftInfo, editorActions);
-    djSection.append(djLabel, djInfo, frequencyLabel, frequencyRow, frequencyHelp, timeLabel,
-      voiceLabel, voiceRow, voiceActions, voiceInfo, voiceHelp,
-      ...editButtons.map(([, button]) => button), editor);
+    scripts.append(djInfo, ...editButtons.map(([, button]) => button), editor);
+    djSection.append(djLabel, skipIntroButton, frequencyLabel, frequencyRow,
+      voiceLabel, voiceRow, voiceActions, voiceInfo, timeLabel, frequencyHelp, voiceHelp, scriptsButton, scripts);
     layoutMenu.appendChild(djSection);
     updateDjMenu = () => {
+      // A disappearing action must not strand keyboard focus in hidden content.
+      if (!djStatus.introActive && pipDocument.activeElement === skipIntroButton) djCheckbox.focus();
+      skipIntroButton.hidden = !djStatus.introActive;
+      skipIntroButton.disabled = !djStatus.introActive;
       djInfo.textContent = djStatus.error || (djStatus.voice
         ? `${djStatus.count || 0} saved · ${djStatus.builtInCount || 0} DJ lines`
         : 'No local voice available. Intros will be skipped.');
@@ -1246,6 +1278,11 @@
     pipDocument.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !layoutMenu.hidden) {
         event.preventDefault();
+        if (!scripts.hidden && (scripts.contains(event.target) || event.target === scriptsButton)) {
+          setScriptsOpen(false);
+          scriptsButton.focus();
+          return;
+        }
         closeLayoutMenu();
         layoutButton.focus();
       }

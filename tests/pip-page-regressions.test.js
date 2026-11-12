@@ -68,7 +68,7 @@ function createElement(rect = { left: 0, top: 0, width: 0, height: 0 }) {
     },
     append(...children) { this.children.push(...children); },
     appendChild(child) { this.children.push(child); },
-    contains(child) { return this.children.includes(child); },
+    contains(child) { return this === child || this.children.some((el) => el === child || el.contains?.(child)); },
     closest() {
       return null;
     },
@@ -434,6 +434,7 @@ function createMountedViewHarness(source = {}, handlers = {}) {
   const makeElement = pipDocument.createElement;
   pipDocument.createElement = (...args) => {
     const element = makeElement(...args);
+    element.focus = () => { if (!element.disabled) pipDocument.activeElement = element; };
     created.push(element);
     return element;
   };
@@ -448,7 +449,7 @@ function createMountedViewHarness(source = {}, handlers = {}) {
       document: pipDocument, closed: false, requestAnimationFrame: () => 1,
     }, source, handlers);
     view.mount();
-    return { view, created, documentListeners };
+    return { view, created, documentListeners, pipDocument };
   } finally {
     globalThis.document = previousDocument;
   }
@@ -529,6 +530,7 @@ test('Hear draft forwards unsaved text and Save/Remove retain the editor target 
     h.click(h.byText(action));
     assert.deepEqual(h.calls.at(-1), ['save', kind, { title: 'Captured song', artist: 'Captured artist' }, action === 'Save' ? h.text.value : '']);
     assert.equal(h.created.find((el) => el.className === 'plc-dj-editor').hidden, true);
+    assert.equal(h.pipDocument.activeElement, h.byText('Intro scripts…'), 'disabled entry buttons cannot receive returning focus');
     h.view.teardown();
   }
 });
@@ -540,6 +542,74 @@ test('opening an editor reads the captured target even when periodic status stil
   assert.deepEqual(h.calls.at(-1), ['read', 'song', { title: 'Just arrived', artist: 'New artist' }]);
   h.click(h.byText('Save'));
   assert.deepEqual(h.calls.at(-1), ['save', 'song', { title: 'Just arrived', artist: 'New artist' }, 'Saved song text.']);
+  h.view.teardown();
+});
+
+test('automatic Skip intro is separate from preview Stop and returns focus on every active-intro exit', () => {
+  let skips = 0;
+  const h = createMountedViewHarness({}, { skipDjIntro: () => skips++ });
+  const skip = h.created.find((el) => el.className.includes('plc-dj-skip'));
+  const checkbox = h.created.find((el) => el.className === 'plc-dj-enabled');
+  assert.equal(skip.type, 'button', 'native button supplies Enter/Space access');
+  assert.equal(skip.textContent, 'Skip intro');
+  assert.equal(skip.hidden, true);
+  assert.equal(skip.disabled, true);
+  for (const state of [{ previewing: true }, { previewing: true, testingVoice: true },
+    { previewing: true, hearingDraft: true }, { preparing: true }]) {
+    h.view.updateDjStatus(state);
+    skip.dispatchEvent({ type: 'click' });
+    assert.equal(skips, 0, 'preview and background preparation cannot expose automatic Skip');
+    assert.equal(skip.hidden, true);
+  }
+  for (const started of [false, true]) {
+    h.view.updateDjStatus({ introActive: true, speakingVoice: started ? 'Heart' : '' });
+    assert.equal(skip.hidden, false);
+    assert.equal(skip.disabled, false);
+    skip.focus(); skip.dispatchEvent({ type: 'click' });
+    h.view.updateDjStatus({ introActive: false });
+    assert.equal(h.pipDocument.activeElement, checkbox);
+    assert.equal(skip.hidden, true);
+    skip.dispatchEvent({ type: 'click' });
+  }
+  assert.equal(skips, 2);
+  h.view.teardown();
+});
+
+test('frequency and voice precede secondary scripts; closing the level cancels only drafts and retains captured text', () => {
+  const h = createDraftEditorHarness();
+  const section = h.created.find((el) => el.className === 'plc-dj-section');
+  const frequency = h.created.find((el) => el.id === 'plc-dj-frequency');
+  const voice = h.created.find((el) => el.id === 'plc-dj-voice');
+  const scripts = h.created.find((el) => el.id === 'plc-dj-scripts');
+  const disclosure = h.byText('Intro scripts…');
+  const menu = h.created.find((el) => el.id === 'plc-layout-menu');
+  assert.equal(scripts.hidden, true);
+  assert.equal(disclosure.type, 'button');
+  assert.equal(disclosure.getAttribute('aria-controls'), scripts.id);
+  assert.equal(disclosure.getAttribute('aria-expanded'), 'false');
+  const index = (element) => section.children.indexOf(element);
+  assert.ok(index(h.created.find((el) => el.children.includes(frequency))) < index(disclosure));
+  assert.ok(index(h.created.find((el) => el.children.includes(voice))) < index(disclosure));
+  assert.equal(section.children.includes(h.byText('Edit song intro…')), false);
+  assert.equal(scripts.children.includes(h.byText('Edit song intro…')), true);
+  h.click(disclosure); h.click(h.byText('Edit song intro…'));
+  h.text.value = 'Keep this unsaved text.'; h.click(h.hear);
+  const before = h.calls.filter(([name]) => name === 'stopDraft').length;
+  h.click(disclosure);
+  assert.equal(scripts.hidden, true);
+  assert.ok(h.calls.filter(([name]) => name === 'stopDraft').length > before);
+  h.song.title = 'Replacement'; h.song.artist = 'New artist';
+  h.setStatus({ songText: 'Replacement text.' });
+  h.click(disclosure);
+  assert.equal(h.text.value, 'Keep this unsaved text.');
+  assert.equal(disclosure.getAttribute('aria-expanded'), 'true');
+  menu.hidden = false;
+  h.documentListeners.get('keydown')({ key: 'Escape', target: h.text, preventDefault() {} });
+  assert.equal(scripts.hidden, true);
+  assert.equal(h.pipDocument.activeElement, disclosure);
+  h.click(disclosure); h.click(h.byText('Save'));
+  assert.deepEqual(h.calls.at(-1), ['save', 'song', { title: 'Captured song', artist: 'Captured artist' }, 'Keep this unsaved text.']);
+  assert.equal(h.pipDocument.activeElement, h.byText('Edit song intro…'));
   h.view.teardown();
 });
 
@@ -695,4 +765,59 @@ test('DJ adapter reads the active media and scopes event listeners with complete
   assert.deepEqual(calls, ['playing', 'user']);
   stop();
   assert.equal(listeners.size, 0);
+});
+
+test('production Plex Adapter user and media events revoke the DJ pause before Skip or stale completion can resume it', () => {
+  globalThis.PlexLyricsPipDjContent = require('../pip-dj-content.js');
+  const djModule = require('../pip-dj.js');
+  for (const action of ['native pause click', 'native pause key', 'native seeking', 'changed source']) {
+    const listeners = new Map();
+    const clock = new FakeClock();
+    let plays = 0;
+    let cancels = 0;
+    const media = { duration: 180, currentTime: 100, paused: false, ended: false, seeking: false,
+      muted: false, volume: 0.4, currentSrc: 'source-a', playbackRate: 1,
+      pause() { this.paused = true; listeners.get('pause')?.({ type: 'pause', target: this }); },
+      play() { plays++; this.paused = false; listeners.get('playing')?.({ type: 'playing', target: this }); },
+    };
+    const pause = createElement({ left: 0, top: 0, width: 40, height: 40 });
+    const document = {
+      querySelectorAll: (selector) => selector === 'audio, video' ? [media] : [],
+      querySelector: (selector) => selector.includes('pauseButton') ? pause : null,
+      addEventListener: (type, listener) => listeners.set(type, listener),
+      removeEventListener: (type) => listeners.delete(type),
+    };
+    const metadata = { title: 'First', artist: 'Artist' };
+    const { source } = createAdapterHarness(document, { mediaSession: { metadata } });
+    const utterances = [];
+    const host = { Math, performance: { now: () => 0 }, navigator: { language: 'en-US' },
+      localStorage: { getItem: () => null, setItem() {} }, addEventListener() {}, removeEventListener() {},
+      setTimeout: clock.setTimeout.bind(clock), clearTimeout: clock.clearTimeout.bind(clock),
+    };
+    const synth = { pending: false, speaking: false, paused: false,
+      getVoices: () => [{ name: 'Local', voiceURI: 'local', lang: 'en-US', localService: true }],
+      addEventListener() {}, removeEventListener() {},
+      speak(utterance) { this.pending = true; utterances.push(utterance); },
+      cancel() { this.pending = false; cancels++; },
+    };
+    const dj = djModule.create(host, { speechSynthesis: synth, SpeechSynthesisUtterance: class {} }, source);
+    dj.setListeningPreferences({ djTimeChecks: false }); dj.setEnabled(true);
+    metadata.title = 'Second'; media.currentTime = 0.05; dj.update();
+    assert.equal(dj.status().introActive, true);
+    const lateEnd = utterances[0].onend;
+    if (action === 'native pause click') listeners.get('click')({ type: 'click', isTrusted: true, target: pause });
+    if (action === 'native pause key') listeners.get('keydown')({ type: 'keydown', isTrusted: true, key: 'MediaPlayPause' });
+    if (action === 'native seeking') {
+      media.seeking = true; listeners.get('seeking')({ type: 'seeking', target: media });
+      media.seeking = false; media.currentTime = 0.05;
+    }
+    if (action === 'changed source') media.currentSrc = 'replacement-source';
+    dj.skipIntro(); lateEnd();
+    assert.equal(plays, 0, action);
+    assert.equal(cancels, 1, action);
+    assert.equal(dj.status().introActive, false, action);
+    dj.close();
+    assert.equal(clock.timers.size, 0);
+    assert.equal(listeners.size, 0);
+  }
 });

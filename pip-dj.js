@@ -384,11 +384,16 @@
       clearRun(run);
       if (cancelSpeech) cancelRunSpeech(run);
       const current = read();
-      if (resume && run.ownsPause && same(run.song, current) && current.paused && !current.ended
+      if (resume && run.ownsPause && same(run.song, current) && current.paused && !current.ended && !current.seeking
         && Math.abs(current.currentTime - run.pauseTime) < 0.1) {
         try { Promise.resolve(current.element.play()).catch(() => {}); } catch (ignored) { /* User can resume. */ }
       }
       emit();
+    }
+
+    function skipIntro() {
+      // Release only this automatic run. Preview Stop and future listening rules are independent.
+      finish();
     }
 
     function interrupt() {
@@ -657,7 +662,7 @@
 
     return Object.freeze({
       setEnabled, setListeningPreferences, setVoice, preview: () => preview(), testVoice: () => preview('voice'),
-      previewDraft: (text) => preview('draft', text), stopDraftPreview, textFor, update: tick, interrupt, save,
+      previewDraft: (text) => preview('draft', text), stopDraftPreview, skipIntro, textFor, update: tick, interrupt, save,
       status() {
         const song = source.getNowPlayingSnapshot();
         return {
@@ -671,6 +676,7 @@
           preparing: Boolean((previewRun || active)?.preparing),
           voiceLoading: speech?.status() === 'loading',
           hasBuiltInVoices: builtInVoices.length > 0,
+          introActive: Boolean(active),
           testingVoice: previewRun?.kind === 'voice',
           hearingDraft: previewRun?.kind === 'draft',
           canPreview: canPreview(), previewing: Boolean(previewRun),

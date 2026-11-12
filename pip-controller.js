@@ -334,6 +334,7 @@
             changeDjVoice,
             previewDjIntro: () => dj?.preview(),
             testDjVoice: () => dj?.testVoice(),
+            skipDjIntro: () => dj?.skipIntro(),
             hearDjDraft: (text) => dj?.previewDraft(text),
             stopDjDraftPreview: () => dj?.stopDraftPreview(),
             getDjText: (kind, song) => dj?.textFor(kind, song),

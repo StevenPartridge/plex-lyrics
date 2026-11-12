@@ -133,6 +133,159 @@ const bitsFor = (title) => album.songs.find((item) => item.title === title).text
 const outgoingTexts = (song) => contentModule.preloadTexts(song)
   .filter((text) => !contentModule.preloadTexts(null).includes(text));
 
+test('Skip intro cancels pending system startup once and preserves opt-in and unconsumed frequency', () => {
+  const h = harness([entry('Saved artist intro.', 'artist')]);
+  h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false });
+  h.dj.setEnabled(true); h.next();
+  assert.equal(h.dj.status().introActive, true, 'available during the 250 ms system-start window');
+  const stale = { start: h.spoken[0].onstart, end: h.spoken[0].onend, error: h.spoken[0].onerror };
+  const saved = [...h.storage];
+  const position = h.song.currentTime;
+  h.dj.skipIntro(); h.dj.skipIntro();
+  assert.equal(h.cancels, 1);
+  assert.equal(h.plays, 1);
+  assert.equal(h.song.currentTime, position);
+  assert.equal(h.dj.status().introActive, false);
+  assert.deepEqual([...h.storage], saved);
+  h.next('Next eligible boundary');
+  assert.equal(h.spoken.length, 2, 'an unstarted skip leaves the next song eligible and DJ enabled');
+  for (const callback of Object.values(stale)) callback();
+  assert.equal(h.dj.status().introActive, true);
+  assert.equal(h.song.paused, true, 'stale callbacks cannot resume the replacement run');
+  assert.equal(h.cancels, 1);
+  h.start(); h.end();
+  assert.equal(h.plays, 2);
+  h.dj.close();
+});
+
+test('Skip of decoded automatic audio stops only its handle, resumes immediately, and retains heard spacing', () => {
+  const text = 'A ready artist intro.';
+  const h = builtInHarness('', [entry(text, 'artist')]);
+  h.cache(text);
+  h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false });
+  h.dj.setEnabled(true); h.next();
+  assert.equal(h.dj.status().introActive, true);
+  const first = h.clips[0];
+  assert.equal(h.requests.length, 0, 'automatic speech uses only decoded boundary audio');
+  h.dj.skipIntro(); h.dj.skipIntro();
+  assert.equal(h.stops, 1);
+  assert.equal(h.plays, 1);
+  assert.equal(h.dj.status().introActive, false);
+  for (const title of ['Skipped one', 'Skipped two']) {
+    h.next(title); assert.equal(h.clips.length, 1, 'a started skip retains two-song spacing');
+  }
+  h.next('Eligible three');
+  assert.equal(h.clips.length, 2);
+  first.onstart(); first.onend();
+  assert.equal(h.dj.status().introActive, true);
+  assert.equal(h.song.paused, true);
+  assert.equal(h.stops, 1);
+  h.clips[1].onend();
+  assert.equal(h.plays, 2);
+  h.dj.close();
+});
+
+test('Skip refuses to resume changed media, source, song, position, seeking, ended or playing snapshots', () => {
+  for (const change of ['element', 'source', 'title', 'artist', 'position', 'seeking', 'ended', 'playing']) {
+    const h = harness([entry()]);
+    h.dj.setEnabled(true); h.next(); h.start();
+    const oldEnd = h.spoken[0].onend;
+    if (change === 'element') h.song.element = { play() { throw new Error('Must not play replacement'); } };
+    if (change === 'source') h.song.mediaSource = 'other source';
+    if (change === 'title') h.song.title = 'Other song';
+    if (change === 'artist') h.song.artist = 'Other artist';
+    if (change === 'position') h.song.currentTime += 0.1;
+    if (change === 'seeking') h.song.seeking = true;
+    if (change === 'ended') h.song.ended = true;
+    if (change === 'playing') h.song.paused = false;
+    h.dj.skipIntro(); oldEnd();
+    assert.equal(h.plays, 0, change);
+    assert.equal(h.cancels, 1, change);
+    assert.equal(h.dj.status().introActive, false);
+    h.dj.close();
+  }
+});
+
+test('Skip after user transport, pause, or seek cannot reclaim the user action even at the original position', () => {
+  for (const action of ['PiP transport', 'native transport/pause', 'native seek']) {
+    const h = harness([entry()]);
+    h.dj.setEnabled(true); h.next(); h.start();
+    const callbacks = [h.spoken[0].onstart, h.spoken[0].onend, h.spoken[0].onerror];
+    if (action === 'PiP transport') h.dj.interrupt();
+    else h.event(action === 'native seek' ? 'seeking' : 'user');
+    // The user can seek back or deliberately leave the exact already-paused position.
+    h.song.paused = true; h.song.currentTime = 0.05;
+    h.dj.skipIntro(); callbacks.forEach((callback) => callback()); h.clock.tick(1000);
+    assert.equal(h.plays, 0, action);
+    assert.equal(h.dj.status().introActive, false);
+    h.dj.close();
+  }
+});
+
+test('Skip and natural end/error/start deadline/disable/close races release the owned pause at most once', () => {
+  for (const action of ['skip first', 'end first', 'error first', 'deadline first', 'disable first', 'close first']) {
+    const h = harness([entry()]);
+    h.dj.setEnabled(true); h.next();
+    const lateStart = h.spoken[0].onstart;
+    const lateEnd = h.spoken[0].onend;
+    const lateError = h.spoken[0].onerror;
+    if (action !== 'deadline first') h.start();
+    if (action === 'end first') h.end();
+    if (action === 'error first') lateError();
+    if (action === 'deadline first') h.clock.tick(djModule.READY_MS);
+    if (action === 'disable first') h.dj.setEnabled(false);
+    if (action === 'close first') h.dj.close();
+    h.dj.skipIntro(); h.dj.skipIntro(); lateStart(); lateEnd(); lateError();
+    assert.equal(h.plays, 1, action);
+    assert.equal(h.dj.status().introActive, false, action);
+    h.dj.close();
+    assert.equal(h.plays, 1, action);
+    assert.equal(h.clock.timers.size, 0, action);
+  }
+});
+
+test('Skip tolerates rejected resume and cannot leave work or block a later intro after playback errors', async () => {
+  for (const failure of ['throw', 'reject', 'decoded play']) {
+    const text = 'Ready intro.';
+    const h = builtInHarness('', [entry(text, 'artist')]);
+    const clip = h.cache(text);
+    if (failure === 'decoded play') clip.play = () => { throw new Error('Audio device'); };
+    h.dj.setEnabled(true); h.next();
+    const play = h.song.element.play;
+    h.song.element.play = () => {
+      if (failure === 'throw') throw new Error('No play');
+      return Promise.reject(new Error('No play'));
+    };
+    assert.doesNotThrow(() => h.dj.skipIntro());
+    await settleSpeech();
+    h.song.element.play = play;
+    h.cache(text); h.next('Replacement');
+    assert.equal(h.dj.status().introActive, true, failure);
+    h.dj.skipIntro();
+    assert.equal(h.song.paused, false, failure);
+    h.dj.close();
+  }
+});
+
+test('automatic Skip never cancels random Preview, Test voice or Hear draft, pending or playing', async () => {
+  for (const action of ['preview', 'testVoice', 'previewDraft']) {
+    const h = builtInHarness();
+    h.dj[action]('Exact unsaved text.');
+    assert.equal(h.dj.status().introActive, false);
+    h.dj.skipIntro();
+    assert.equal(h.requests[0].signal.aborted, false);
+    assert.equal(h.dj.status().previewing, true);
+    h.resolve(); await settleSpeech(); h.dj.skipIntro();
+    assert.equal(h.stops, 0);
+    assert.equal(h.dj.status().previewing, true);
+    assert.equal(h.plays, 0);
+    assert.equal(h.pauses, 0);
+    h.dj[action]('Exact unsaved text.');
+    assert.equal(h.stops, 1, 'only the matching preview Stop cancels it');
+    h.dj.close();
+  }
+});
+
 test('Hear draft auditions exact unsaved text in the selected system voice with DJ off, playing or paused', () => {
   const voices = ['First voice', 'Chosen voice'].map((name) => ({ name, voiceURI: name, lang: 'en-GB', localService: true }));
   for (const paused of [false, true]) {

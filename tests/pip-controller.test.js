@@ -112,6 +112,7 @@ function createControllerHarness() {
         setVoice(value) { djCalls.push(['voice', value]); },
         preview() { djCalls.push(['preview']); },
         testVoice() { djCalls.push(['testVoice']); },
+        skipIntro() { djCalls.push(['skipIntro']); },
         previewDraft(text) { djCalls.push(['draft', text]); },
         stopDraftPreview() { djCalls.push(['stopDraft']); },
         textFor(kind, song) { djCalls.push(['textFor', kind, song]); return 'Saved target text.'; },
@@ -420,6 +421,10 @@ test('DJ is off by default, persists opt-in, and is scoped to the PiP lifetime',
   assert.deepEqual(h.djCalls.at(-1), ['preview']);
   h.view.handlers.testDjVoice();
   assert.deepEqual(h.djCalls.at(-1), ['testVoice']);
+  const beforeSkip = [...h.storage];
+  h.view.handlers.skipDjIntro();
+  assert.deepEqual(h.djCalls.at(-1), ['skipIntro']);
+  assert.deepEqual([...h.storage], beforeSkip, 'Skip never changes saved listening preferences');
   h.view.handlers.hearDjDraft('Unsaved, verbatim.');
   assert.deepEqual(h.djCalls.at(-1), ['draft', 'Unsaved, verbatim.']);
   h.view.handlers.stopDjDraftPreview();
