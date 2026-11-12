@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.20 · 2026-11-11
+
+- Start automatic built-in intros only from audio already decoded at the song boundary. Skip cold or late intros instead of interrupting a song after it has begun.
+- Warm three generic transitions, then prepare outgoing-song links in the final 30 seconds while music continues. Transfer preloaded audio into the PiP cache so it can play immediately even while the speech worker is busy.
+- Reserve random built-in voices before preparation; preserve playback ownership, preview cancellation, saved-script priority, and clock checks with focused timing and cache regressions.
+
 ## 2.19 · 2026-11-11
 
 - Stop repeated tooltip assignments from dismissing the native DJ voice menu in Firefox/Zen. Verify voice selection through live Plex refreshes and cover unchanged tooltip updates with a regression test.

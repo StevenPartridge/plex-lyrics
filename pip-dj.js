@@ -5,9 +5,9 @@
   const RANDOM_VOICE = 'random';
   const RANDOM_BUILT_IN = 'kokoro:random';
   const SYSTEM_AUTO = 'system:auto';
-  const PREPARE_MS = 15000;
   const READY_MS = 250;
-  const START_SECONDS = 0.75;
+  const START_SECONDS = 0.1;
+  const PRELOAD_SECONDS = 30;
   const MAX_TEXT = 500;
   const VOICE_SAMPLE = "Here's the next song. Settle in, turn it up, and enjoy the music.";
   const normalize = (value) => String(value || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -77,10 +77,15 @@
     let active = null;
     let previewRun = null;
     let preloadAbort = null;
+    let preloadSong = null;
+    let preloadNearEnd = false;
+    let preloadRound = 0;
+    let preparedVoice = null;
     let watchUntil = 0;
     const read = () => source.getDjPlaybackSnapshot();
     const songKey = (song) => keyFor('song', song);
-    const usable = (song) => Boolean(song?.element && songKey(song) && !song.paused
+    const usable = (song) => Boolean(song?.element && songKey(song) && Number.isFinite(song.currentTime)
+      && song.currentTime >= 0 && !song.paused
       && !song.ended && !song.seeking && !song.muted && song.volume > 0);
     const same = (a, b) => Boolean(a && b && songKey(a) === songKey(b)
       && a.element === b.element && a.mediaSource === b.mediaSource);
@@ -134,12 +139,12 @@
       catch (ignored) { /* Keep the in-session limit when local storage is unavailable. */ }
     }
 
-    function timePlan(forPreview) {
+    function timePlan(forPreview, readyOnly = false) {
       const clock = content.timeCheck(new (hostWindow.Date || Date)());
       if (!clock || (!forPreview && Math.max(lastTimeBoundary, storedTimeBoundary()) >= clock.boundary)) return null;
       const selected = hostWindow.Math.random() < 0.5;
       return { boundary: clock.boundary,
-        text: selected ? clock.lines[Math.floor(hostWindow.Math.random() * clock.lines.length)] : '' };
+        text: selected ? clock.lines[readyOnly ? 0 : Math.floor(hostWindow.Math.random() * clock.lines.length)] : '' };
     }
 
     function load() {
@@ -207,17 +212,44 @@
 
     function warmVoice() {
       preloadAbort?.abort();
-      preloadAbort = new AbortController();
-      const signal = preloadAbort.signal;
+      preloadSong = null;
+      preloadNearEnd = false;
+      preloadRound++;
+      preparedVoice = preferredVoice === RANDOM_BUILT_IN ? randomVoice(previousSongVoice) : voice;
+      if (!preparedVoice?.builtIn) return;
       const choice = preferredVoice;
-      if (voice?.builtIn) void speech.warm().then(() => {
-        if (closed || signal.aborted || !enabled || !speech.preload) return;
-        const texts = [VOICE_SAMPLE, ...[...entries.values()].map((entry) => entry.text),
-          ...(content.preloadTexts?.(observedSong) || [])].filter((text) => text.length <= 180);
-        void speech.preload([...new Set(texts)].slice(0, 24), voiceKey(voice), signal).catch(() => {});
-      }).catch(() => {
+      void speech.warm().catch(() => {
         if (!closed && choice === preferredVoice) { speechNotice = 'Built-in voice unavailable. Try again or choose a system voice.'; emit(); }
       });
+      if (enabled) preloadFor(read(), false);
+    }
+
+    function preloadFor(song, nearEnd) {
+      if (!preparedVoice?.builtIn || !speech.preload || closed || !enabled) return;
+      preloadAbort?.abort();
+      preloadAbort = new AbortController();
+      const signal = preloadAbort.signal;
+      const lead = voiceKey(preparedVoice);
+      preloadSong = song;
+      preloadNearEnd = nearEnd;
+      const generic = content.preloadTexts(null);
+      const offset = (preloadRound - 1) % generic.length;
+      const texts = [...generic.slice(offset), ...generic.slice(0, offset)].slice(0, 3);
+      if (nearEnd) {
+        // The outgoing song is known; the next song/queue is deliberately never inspected.
+        texts.push(...content.preloadTexts(song).filter((text) => !generic.includes(text)).slice(0, 2));
+      }
+      const remaining = nearEnd ? (song.duration - song.currentTime) / (song.playbackRate || 1) : 0;
+      const clock = content.timeCheck(new (hostWindow.Date || Date)(
+        (hostWindow.Date || Date).now() + Math.max(0, remaining) * 1000));
+      if (clock && Math.max(lastTimeBoundary, storedTimeBoundary()) < clock.boundary) {
+        texts.push(`${clock.lines[0]} ${texts[0]}`);
+      }
+      // A small bounded batch leaves room for contextual clips and foreground previews.
+      texts.push(...[...entries.values()].slice(-2).map((entry) => entry.text));
+      void speech.warm().then(() => {
+        if (!signal.aborted && !closed && enabled) return speech.preload([...new Set(texts)], lead, signal);
+      }).catch(() => {});
     }
 
     function cancelRunSpeech(run) {
@@ -288,15 +320,19 @@
       finish(false);
       stopPreview();
       candidate = null;
+      preloadAbort?.abort();
+      preloadSong = null;
     }
 
-    function scriptFor(song, forPreview = false) {
+    function scriptFor(song, forPreview = false, readyOnly = false) {
       const entry = !forPreview && (entries.get(songKey(song)) || entries.get(keyFor('artist', song)));
       const pool = forPreview ? previewDeck : deck;
-      const text = entry ? entry.text : pool.next(contextFor(song))?.text;
+      const clock = timePlan(forPreview, readyOnly);
+      const compose = (text) => clock?.text ? `${clock.text} ${text}` : text;
+      const accept = (text) => !readyOnly || Boolean(speech.ready(compose(text), voiceKey(voice)));
+      const text = entry ? (accept(entry.text) ? entry.text : null) : pool.next(contextFor(song), accept)?.text;
       if (!text) return null;
-      const clock = timePlan(forPreview);
-      return { text: clock?.text ? `${clock.text} ${text}` : text,
+      return { text: compose(text),
         timeBoundary: !forPreview ? clock?.boundary : null };
     }
 
@@ -323,10 +359,9 @@
       run.abort = new AbortController();
       run.deadline = hostWindow.setTimeout(() => {
         if (!isCurrentRun(run)) return;
-        speechNotice = run.preview ? 'Speech preparation took too long. Try again.'
-          : 'Intro skipped while the voice prepared. Music kept playing.';
+        speechNotice = 'Speech preparation took too long. Try again.';
         endSpeech(run, false, false);
-      }, run.preview ? 30000 : PREPARE_MS);
+      }, 30000);
       void speech.prepare(run.utterance.text, voiceKey(run.utterance.voice), run.abort.signal).then((clip) => {
         if (!isCurrentRun(run) || closed || pipWindow.closed) return;
         hostWindow.clearTimeout(run.deadline);
@@ -335,23 +370,7 @@
           endSpeech(run, false, false); return;
         }
         run.clip = clip;
-        if (!run.preview) {
-          const song = read();
-          if (!enabled || !same(run.song, song) || !usable(song) || busySpeech()
-            || song.currentTime > START_SECONDS + PREPARE_MS / 1000) {
-            endSpeech(run, false, false); return;
-          }
-          run.song = song;
-          run.pauseTime = song.currentTime;
-          run.utterance.volume = song.volume;
-          run.ownsPause = true;
-          run.preparing = false;
-          try {
-            song.element.pause();
-            if (!isCurrentRun(run)) return;
-            if (!read().paused) { finish(); return; }
-          } catch (ignored) { finish(); return; }
-        } else run.preparing = false;
+        run.preparing = false;
         speak(run);
       }).catch(() => {
         if (!isCurrentRun(run)) return;
@@ -419,25 +438,30 @@
       let plan;
       let utterance;
       try {
-        if (randomMode()) voice = randomVoice(previousSongVoice);
+        if (randomMode()) voice = preferredVoice === RANDOM_BUILT_IN ? preparedVoice : randomVoice(previousSongVoice);
         if (!voice) return;
-        plan = scriptFor(song);
-        if (!plan) return;
+        plan = scriptFor(song, false, Boolean(voice.builtIn));
+        if (!plan) {
+          if (voice.builtIn) { speechNotice = 'Intro was not ready at the start. Music kept playing.'; emit(); }
+          return;
+        }
         utterance = prepareUtterance(plan.text, voice, song.volume);
       } catch (ignored) { return; }
-      const run = { song, utterance, timeBoundary: plan.timeBoundary,
-        pauseTime: song.currentTime, ownsPause: !voice.builtIn };
+      const clip = voice.builtIn ? speech.ready(plan.text, voiceKey(voice)) : null;
+      if (voice.builtIn && !clip?.canPlay()) {
+        speechNotice = 'Audio playback is blocked. Use Test voice to enable it.'; emit(); return;
+      }
+      // Recheck immediately before taking ownership of a pause. Never await work here.
+      const current = read();
+      if (!same(song, current) || !usable(current) || current.currentTime > START_SECONDS) return;
+      const run = { song: current, utterance, clip, timeBoundary: plan.timeBoundary,
+        pauseTime: current.currentTime, ownsPause: true };
       speechNotice = '';
       active = run;
       // Bound missing completion events without holding music indefinitely.
       run.watchdog = hostWindow.setTimeout(() => { if (active === run) finish(); }, 45000);
-      if (voice.builtIn) {
-        prepareSpeech(run);
-        previousSongVoice = voiceFamily(utterance.voice);
-        return;
-      }
       try {
-        song.element.pause();
+        current.element.pause();
         if (active !== run) return;
         if (!read().paused) { finish(); return; }
         speak(run);
@@ -453,10 +477,7 @@
       const trackChanged = rememberSong(song);
       if (!enabled) return;
       const key = songKey(song);
-      if (active?.preparing) {
-        if (!same(active.song, song) || !usable(song)
-          || song.currentTime > START_SECONDS + PREPARE_MS / 1000) finish(false);
-      } else if (active && (!same(active.song, song) || !song.paused || song.seeking)) finish(false);
+      if (active && (!same(active.song, song) || !song.paused || song.seeking)) finish(false);
       if (active && (song.muted || song.volume === 0)) finish();
       if (key && key !== previousKey) {
         // Metadata can arrive just before the media resets to the new track's beginning.
@@ -479,6 +500,10 @@
       hostWindow.clearTimeout(timer); // pause/play can synchronously deliver another media event.
       timer = hostWindow.setTimeout(tick, delay);
       if (trackChanged) warmVoice();
+      if (usable(song) && preparedVoice?.builtIn && (!same(preloadSong, song)
+        || (!preloadNearEnd && Number.isFinite(remaining) && remaining >= 0 && remaining <= PRELOAD_SECONDS))) {
+        preloadFor(song, Number.isFinite(remaining) && remaining >= 0 && remaining <= PRELOAD_SECONDS);
+      }
     }
 
     function mediaChanged(type) {

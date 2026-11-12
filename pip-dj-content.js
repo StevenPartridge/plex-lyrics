@@ -51,12 +51,18 @@
     const used = new Set();
     let previous = '';
     return Object.freeze({
-      next(context = {}) {
+      next(context = {}, accept = () => true) {
         const current = valid(context.current);
         const prior = valid(context.previous);
+        const values = { title: context.current?.title, artist: context.current?.artist,
+          previousTitle: context.previous?.title, previousArtist: context.previous?.artist };
+        const sameArtist = current && prior && normalize(context.current.artist) === normalize(context.previous.artist);
         const eligible = catalogue.filter((entry) => entry.category === 'continuity'
           || (entry.category === 'incoming' && current) || (entry.category === 'back' && prior)
-          || (entry.category === 'link' && current && prior));
+          || (entry.category === 'link' && current && prior)).map((entry) => {
+          const text = sameArtist && entry.sameArtistText ? entry.sameArtistText : entry.text;
+          return { ...entry, text: text.replace(/\{(title|artist|previousTitle|previousArtist)\}/g, (_, field) => values[field]) };
+        }).filter((entry) => accept(entry.text));
         if (!eligible.length) return null;
         let remaining = eligible.filter((entry) => !used.has(entry.id));
         if (!remaining.length) { used.clear(); remaining = eligible; }
@@ -65,11 +71,7 @@
         const entry = choices[Math.floor(random() * choices.length)];
         used.add(entry.id);
         previous = entry.id;
-        const values = { title: context.current?.title, artist: context.current?.artist,
-          previousTitle: context.previous?.title, previousArtist: context.previous?.artist };
-        const sameArtist = current && prior && normalize(context.current.artist) === normalize(context.previous.artist);
-        const text = sameArtist && entry.sameArtistText ? entry.sameArtistText : entry.text;
-        return { ...entry, text: text.replace(/\{(title|artist|previousTitle|previousArtist)\}/g, (_, field) => values[field]) };
+        return entry;
       },
     });
   }
@@ -105,7 +107,7 @@
     if (!valid(song)) return entries.filter((entry) => entry.category === 'continuity').map((entry) => entry.text);
     return [...entries.filter((entry) => entry.category === 'continuity'),
       ...entries.filter((entry) => entry.category === 'back')].map((entry) => entry.text
-      .replace(/\{previousTitle\}/g, song.title).replace(/\{previousArtist\}/g, song.artist));
+      .replace(/\{(previousTitle|previousArtist)\}/g, (_, field) => field === 'previousTitle' ? song.title : song.artist));
   }
 
   const api = Object.freeze({ entries, timeEndings, createDeck, preloadTexts, timeCheck, TIME_WINDOW_MS });

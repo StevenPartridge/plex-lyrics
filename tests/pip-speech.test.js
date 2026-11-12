@@ -76,12 +76,44 @@ test('recent decoded clips bypass a worker busy with background preloads, with a
     h.reply(h.messages.at(-1).id); await pending;
   }
   const count = h.messages.length;
+  assert.equal(h.speech.ready('Sample 0', 'kokoro:af_heart'), null, 'evicted audio is not ready');
   const cached = await h.speech.prepare('Sample 8', 'kokoro:af_heart');
   assert.equal(cached.cached, true);
   assert.equal(h.messages.length, count, 'cached playback cannot wait behind inference in the worker');
   const evicted = h.speech.prepare('Sample 0', 'kokoro:af_heart');
   assert.equal(h.messages.length, count + 1, 'the oldest decoded clip must be evicted');
   h.reply(h.messages.at(-1).id); await evicted;
+  h.speech.close();
+});
+
+test('background preloads decode ahead of time and ready lookup never queues inference', async () => {
+  const h = harness();
+  assert.equal(h.speech.ready('Generic link', 'kokoro:am_puck'), null);
+  assert.equal(h.messages.length, 0);
+  const preload = h.speech.preload(['Generic link'], 'kokoro:am_puck');
+  assert.equal(h.messages.at(-1).type, 'preload', 'background work retains low worker priority');
+  assert.equal(h.speech.ready('Generic link', 'kokoro:am_puck'), null);
+  h.reply(h.messages.at(-1).id); await preload;
+  const count = h.messages.length;
+  const busy = h.speech.prepare('Slow preview', 'kokoro:af_heart');
+  const clip = h.speech.ready('Generic link', 'kokoro:am_puck');
+  assert.ok(clip.canPlay());
+  clip.play({ volume: 0.4 });
+  assert.equal(h.sources.length, 1, 'cached audio starts synchronously while inference is pending');
+  assert.equal(h.speech.ready('Generic link', 'kokoro:af_heart'), null);
+  assert.equal(h.messages.length, count + 1, 'ready never sends a worker message');
+  h.reply(h.messages.at(-1).id); await busy;
+  h.speech.close();
+  assert.equal(h.speech.ready('Generic link', 'kokoro:am_puck'), null);
+});
+
+test('aborted preloads cannot fill the ready cache with late PCM', async () => {
+  const h = harness(); const abort = new AbortController();
+  const preload = h.speech.preload(['Late link'], 'kokoro:am_puck', abort.signal);
+  const id = h.messages.at(-1).id;
+  abort.abort(); await assert.rejects(preload, /canceled/);
+  h.reply(id);
+  assert.equal(h.speech.ready('Late link', 'kokoro:am_puck'), null);
   h.speech.close();
 });
 

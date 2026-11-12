@@ -63,7 +63,10 @@ test('interactive requests go ahead of queued preload work without replaying can
   client.send({ type: 'cancel', id: 2 });
   finishes.shift()(); await settle();
   assert.deepEqual(order, ['First preload', 'Interactive intro']);
-  assert.equal(client.messages.find((item) => item.id === 1).audio, undefined, 'preloading must not transfer PCM');
+  const preloaded = client.messages.find((item) => item.id === 1);
+  assert.deepEqual([...new Float32Array(preloaded.audio)], [...new Float32Array([0.1])],
+    'preloaded PCM must reach the playback cache before a transition');
+  assert.equal(preloaded.sampleRate, 24000);
 });
 
 test('worker validates inputs, handles inference errors, and releases idle engines after close', async () => {

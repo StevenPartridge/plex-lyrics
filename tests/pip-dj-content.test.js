@@ -18,6 +18,16 @@ test('preloading uses only known metadata and never consumes the shuffled intro 
   assert.deepEqual(deck.next(context), untouched.next(context));
 });
 
+test('ready filtering sees rendered text and never consumes unavailable entries', () => {
+  const deck = content.createDeck(() => 0);
+  assert.equal(deck.next(context, () => false), null);
+  const back = deck.next(context, (text) => text.includes('That was Previous Song, by Previous Artist. Stay with me.'));
+  assert.equal(back.id, 'back-01');
+  assert.equal(deck.next(context).id, 'incoming-01', 'unready entries retain their shuffle eligibility');
+  const literal = content.preloadTexts({ title: '$& {previousArtist}', artist: '$` Singer' });
+  assert.ok(literal.includes('That was $& {previousArtist}, by $` Singer. Stay with me.'));
+});
+
 test('the authored catalogue contains short, uniquely identified links that render cleanly', () => {
   assert.ok(content.entries.length > 0);
   assert.equal(new Set(content.entries.map((entry) => entry.id)).size, content.entries.length);

@@ -16,7 +16,7 @@ const fixtureEntries = [
 const fixtureContent = { ...contentModule, createDeck: (random) => contentModule.createDeck(random, fixtureEntries) };
 
 function harness(saved = [], voices = [{ name: 'Local', lang: 'en-US', localService: true }], voiceChoice = '', options = {}) {
-  global.PlexLyricsPipDjContent = fixtureContent;
+  global.PlexLyricsPipDjContent = options.content || fixtureContent;
   const clock = new FakeClock();
   let wallStart = Number(options.now ?? new Date(2026, 10, 10, 14, 10));
   class HostDate extends Date {
@@ -82,6 +82,8 @@ const entry = (text = 'About to play Second.', kind = 'song') => ({ kind, title:
 
 function builtInHarness(voiceChoice = '', saved = [], options = {}) {
   const requests = [];
+  const preloads = [];
+  const ready = new Map();
   const clips = [];
   let warms = 0;
   let stops = 0;
@@ -91,66 +93,109 @@ function builtInHarness(voiceChoice = '', saved = [], options = {}) {
       localService: true, voiceURI: `kokoro:${name === 'Puck' ? 'am' : 'af'}_${name.toLowerCase()}` })),
     warm() { warms++; return Promise.resolve(); },
     status: () => 'ready',
+    ready: (text, voice) => ready.get(JSON.stringify([voice, text])) || null,
+    preload(texts, voice, signal) {
+      return new Promise((resolve) => preloads.push({ texts, voice, signal, resolve }));
+    },
     prepare(text, voice, signal) {
       return new Promise((resolve, reject) => requests.push({ text, voice, signal, resolve, reject }));
     },
     close() { closes++; },
   };
-  const h = harness(saved, undefined, voiceChoice, { ...options, speech });
-  return { ...h, requests, clips, get warms() { return warms; }, get stops() { return stops; }, get closes() { return closes; },
+  const h = harness(saved, undefined, voiceChoice, { ...options, speech, content: contentModule });
+  const makeClip = (canPlay = true) => ({ canPlay: () => canPlay,
+    play(callbacks) { clips.push(callbacks); callbacks.onstart(); return () => { stops++; }; },
+  });
+  return { ...h, requests, preloads, clips, get warms() { return warms; }, get stops() { return stops; }, get closes() { return closes; },
     get pauses() { return h.pauses; }, get plays() { return h.plays; }, get cancels() { return h.cancels; },
     resolve(index = requests.length - 1, canPlay = true) {
-      requests[index].resolve({ canPlay: () => canPlay,
-        play(callbacks) { clips.push(callbacks); callbacks.onstart(); return () => { stops++; }; },
-      });
+      requests[index].resolve(makeClip(canPlay));
+    },
+    cache(text, voice = 'kokoro:af_heart', canPlay = true) { ready.set(JSON.stringify([voice, text]), makeClip(canPlay)); },
+    completePreload(index = preloads.length - 1) {
+      const job = preloads[index];
+      if (!job.signal.aborted) for (const text of job.texts) ready.set(JSON.stringify([job.voice, text]), makeClip());
+      job.resolve();
     },
   };
 }
 const settleSpeech = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
 
-test('built-in Heart preloads, generates with music playing, then pauses only for ready audio', async () => {
-  const h = builtInHarness();
-  assert.equal(h.dj.status().voiceId, 'kokoro:af_heart');
-  h.dj.setEnabled(true);
-  assert.equal(h.warms, 1);
-  assert.equal(h.requests.length, 0, 'enabling mid-song does not prepare an intro');
-  h.next();
-  assert.equal(h.dj.status().preparing, true);
-  assert.equal(h.requests.length, 1);
+test('an intro that becomes ready after the song starts must never interrupt it', async () => {
+  const h = builtInHarness('kokoro:am_puck');
+  h.dj.setEnabled(true); h.next();
+  h.song.currentTime = 2;
   h.clock.tick(2000);
-  h.song.currentTime = 2.05;
-  h.song.volume = 0.3;
-  assert.equal(h.pauses, 0);
-  assert.equal(h.song.paused, false);
-  h.resolve(); await settleSpeech();
-  assert.equal(h.pauses, 1);
-  assert.equal(h.song.paused, true);
-  assert.equal(h.clips[0].volume, 0.3);
-  assert.equal(h.dj.status().preparing, false);
-  h.clips[0].onend();
-  assert.equal(h.plays, 1);
-  assert.equal(h.song.paused, false);
-  assert.equal(h.spoken.length, 0, 'built-in audio does not ask the system to pick a voice');
+  for (let i = 0; i < h.requests.length; i++) h.resolve(i);
+  await settleSpeech();
+  assert.equal(h.pauses, 0, 'a late Puck result must leave the song playing');
+  assert.equal(h.clips.length, 0);
+  h.dj.close();
 });
 
-test('late or failed built-in preparation never pauses music or substitutes a system voice', async () => {
-  for (const failure of ['late', 'rejected', 'blocked', 'busy']) {
-    const h = builtInHarness(); h.dj.setEnabled(true); h.next();
-    if (failure === 'late') h.clock.tick(15000);
-    if (failure === 'rejected') h.requests[0].reject(new Error('Model failed'));
-    else { if (failure === 'busy') h.synth.speaking = true; h.resolve(0, failure !== 'blocked'); }
-    await settleSpeech();
-    assert.equal(h.pauses + h.plays, 0, failure);
-    assert.equal(h.spoken.length + h.clips.length + h.cancels, 0, failure);
+test('ready built-in audio starts synchronously at the transition, even while preloads are busy', async () => {
+  const h = builtInHarness();
+  h.dj.setEnabled(true); await settleSpeech();
+  assert.equal(h.pauses, 0);
+  assert.equal(h.requests.length, 0);
+  assert.equal(h.preloads[0].texts.length, 3, 'warm only a few generic links');
+  assert.ok(h.preloads[0].texts.every((text) => !text.includes('First')));
+  h.completePreload();
+  h.song.volume = 0.3;
+  h.next();
+  assert.equal(h.clips.length, 1, 'no promise or worker roundtrip at the song boundary');
+  assert.equal(h.pauses, 1);
+  assert.equal(h.clips[0].volume, 0.3);
+  assert.equal(h.dj.status().preparing, false);
+  assert.equal(h.requests.length, 0);
+  h.clips[0].onend();
+  assert.equal(h.plays, 1);
+  assert.equal(h.spoken.length, 0);
+  h.dj.close();
+});
+
+test('cold, blocked, late and busy built-in transitions leave music uninterrupted', async () => {
+  for (const failure of ['cold', 'blocked', 'late', 'busy']) {
+    const h = builtInHarness(); h.dj.setEnabled(true); await settleSpeech();
+    if (failure !== 'cold') h.completePreload();
+    if (failure === 'blocked') {
+      for (const text of h.preloads[0].texts) h.cache(text, 'kokoro:af_heart', false);
+    }
+    if (failure === 'busy') h.synth.speaking = true;
+    h.next('Second', { currentTime: failure === 'late' ? 0.2 : 0.05 });
+    h.song.currentTime = 8;
+    h.completePreload(); await settleSpeech(); h.clock.tick(8000);
+    assert.equal(h.pauses + h.plays + h.clips.length + h.requests.length + h.cancels, 0, failure);
     assert.equal(h.song.paused, false);
-    if (failure === 'late') assert.match(h.dj.status().speechNotice, /Music kept playing/);
     h.dj.close();
   }
 });
 
-test('canceling pending built-in speech discards stale results without changing playback', async () => {
-  for (const action of ['transport', 'disable', 'close', 'voice', 'storage', 'seek', 'pause', 'source']) {
-    const h = builtInHarness(); h.dj.setEnabled(true); h.next();
+test('contextual preloading begins once in the last 30 playback seconds without inspecting a queue', async () => {
+  for (const rate of [0.5, 1, 2]) {
+    const h = builtInHarness('kokoro:am_puck'); h.song.playbackRate = rate;
+    h.dj.setEnabled(true); await settleSpeech(); h.completePreload();
+    h.song.currentTime = 180 - 31 * rate; h.dj.update(); await settleSpeech();
+    assert.equal(h.preloads.length, 1);
+    h.song.currentTime = 180 - 30 * rate; h.dj.update(); await settleSpeech();
+    assert.equal(h.preloads.length, 2);
+    const job = h.preloads[1];
+    assert.equal(job.voice, 'kokoro:am_puck');
+    assert.ok(job.texts.some((text) => text.includes('That was First, by Artist')));
+    assert.ok(job.texts.length <= 5);
+    h.clock.tick(5000); h.dj.update(); await settleSpeech();
+    assert.equal(h.preloads.length, 2, 'periodic checks must not restart inference');
+    assert.equal(h.pauses + h.plays + h.clips.length, 0);
+    h.completePreload(); h.next();
+    assert.equal(h.clips.length, 1);
+    h.clips[0].onend(); h.dj.close();
+  }
+});
+
+test('canceling background preloads cannot play late audio or steal playback ownership', async () => {
+  for (const action of ['transport', 'disable', 'close', 'voice', 'storage', 'seek', 'source']) {
+    const h = builtInHarness(); h.dj.setEnabled(true); await settleSpeech();
+    const job = h.preloads[0];
     if (action === 'transport') h.dj.interrupt();
     if (action === 'disable') h.dj.setEnabled(false);
     if (action === 'close') h.dj.close();
@@ -159,28 +204,48 @@ test('canceling pending built-in speech discards stale results without changing 
       h.storage.set(djModule.VOICE_STORAGE_KEY, 'kokoro:am_puck');
       h.listeners.get('storage')({ key: djModule.VOICE_STORAGE_KEY });
     }
-    if (action === 'seek') { h.song.currentTime = 30; h.event('seeking'); }
-    if (action === 'pause') { h.song.paused = true; h.event('pause'); }
+    if (action === 'seek') { h.song.currentTime = 30; h.song.seeking = true; h.event('seeking'); }
     if (action === 'source') { h.song.mediaSource = 'replacement'; h.dj.update(); }
-    assert.equal(h.requests[0].signal.aborted, true, action);
-    h.resolve(); await settleSpeech();
+    assert.equal(job.signal.aborted, true, action);
+    h.completePreload(0); await settleSpeech();
     assert.equal(h.pauses + h.plays + h.clips.length, 0, action);
     h.dj.close();
   }
 });
 
-test('an old generation cannot speak over the next track or resume after a user interrupts audio', async () => {
-  const h = builtInHarness(); h.dj.setEnabled(true); h.next();
-  h.next('Third');
-  assert.equal(h.requests.length, 2);
-  h.resolve(0); await settleSpeech();
-  assert.equal(h.clips.length + h.pauses, 0);
-  h.resolve(1); await settleSpeech();
+test('seeking away from the final 30 seconds discards the old plan and rearms for the new end', async () => {
+  const h = builtInHarness(); h.dj.setEnabled(true); await settleSpeech();
+  h.song.currentTime = 155; h.dj.update(); await settleSpeech();
+  const old = h.preloads.at(-1);
+  h.song.seeking = true; h.song.currentTime = 20; h.event('seeking');
+  assert.equal(old.signal.aborted, true);
+  h.song.seeking = false; h.event('seeked'); await settleSpeech();
+  assert.ok(h.preloads.at(-1).texts.every((text) => !text.includes('That was First')));
+  h.song.currentTime = 150; h.dj.update(); await settleSpeech();
+  assert.ok(h.preloads.at(-1).texts.some((text) => text.includes('That was First')));
+  assert.equal(h.pauses, 0);
+  h.dj.close();
+});
+
+test('end-of-song clock preloads forecast the transition time without claiming its chance', async () => {
+  const h = builtInHarness('', [], { now: new Date(2026, 10, 10, 16, 29, 40) });
+  h.dj.setEnabled(true); await settleSpeech();
+  h.song.currentTime = 150; h.dj.update(); await settleSpeech();
+  assert.ok(h.preloads.at(-1).texts.some((text) => text.startsWith("It's half past four.")));
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+  h.completePreload();
+  h.setTime(new Date(2026, 10, 10, 16, 30, 10)); h.next();
   assert.equal(h.clips.length, 1);
-  h.dj.interrupt();
-  assert.equal(h.stops, 1);
-  h.clips[0].onend();
-  assert.equal(h.plays, 0, 'a stale end callback cannot take over the user transport action');
+  assert.equal(h.storage.get(djModule.TIME_STORAGE_KEY), String(new Date(2026, 10, 10, 16, 30).getTime()));
+  h.dj.close();
+});
+
+test('ready audio is canceled by transport and stale end callbacks cannot resume playback', async () => {
+  const h = builtInHarness(); h.dj.setEnabled(true); await settleSpeech(); h.completePreload();
+  h.next(); assert.equal(h.clips.length, 1);
+  h.dj.interrupt(); assert.equal(h.stops, 1);
+  h.clips[0].onend(); assert.equal(h.plays, 0);
+  h.dj.close();
 });
 
 test('built-in voice comparison can prepare, stop and play with DJ off without touching music', async () => {
@@ -206,28 +271,44 @@ test('built-in voice comparison can prepare, stop and play with DJ off without t
   }
 });
 
-test('system choices remain explicit and built-in random mode varies only the bundled voices', async () => {
+test('random built-in voices are selected before warming and previews do not replace that plan', async () => {
   const h = builtInHarness('kokoro:random');
-  h.dj.setEnabled(true);
-  for (const [title, expected] of [['Second', 'kokoro:af_heart'], ['Third', 'kokoro:am_puck']]) {
-    h.next(title); assert.equal(h.requests.at(-1).voice, expected);
-    h.resolve(); await settleSpeech(); h.clips.at(-1).onend();
-  }
-  h.dj.setVoice('system:auto');
-  assert.equal(h.dj.status().voice, 'Local');
-  h.dj.testVoice();
+  h.dj.setEnabled(true); await settleSpeech();
+  assert.equal(h.preloads[0].voice, 'kokoro:af_heart');
+  h.completePreload(); h.next(); h.clips.at(-1).onend(); await settleSpeech();
+  assert.equal(h.preloads.at(-1).voice, 'kokoro:am_puck');
+  h.completePreload();
+  h.dj.testVoice(); h.resolve(); await settleSpeech(); h.clips.at(-1).onend();
+  h.next('Third');
+  assert.equal(h.dj.status().speakingVoice, 'Puck');
+  h.clips.at(-1).onend();
+  h.dj.setVoice('system:auto'); h.dj.testVoice();
   assert.equal(h.spoken.length, 1);
-  assert.equal(h.requests.length, 2);
-  h.start(); h.end();
+  h.start(); h.end(); h.dj.close();
+});
+
+test('clock preloads do not claim a chance, and only a ready time link can claim it at the start', async () => {
+  const h = builtInHarness('', [], { now: new Date(2026, 10, 10, 14, 29) });
+  h.dj.setEnabled(true); await settleSpeech();
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+  h.next(); assert.equal(h.pauses, 0, 'cold clock audio is skipped'); await settleSpeech();
+  h.completePreload();
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+  h.next('Third');
+  assert.equal(h.clips.length, 1);
+  assert.ok(Number(h.storage.get(djModule.TIME_STORAGE_KEY)) > 0);
   h.dj.close();
 });
 
-test('clock decisions are claimed only after prepared built-in audio actually starts', async () => {
-  const h = builtInHarness('', [], { now: new Date(2026, 10, 10, 14, 29) });
-  h.dj.setEnabled(true); h.next();
-  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
-  h.resolve(); await settleSpeech();
-  assert.ok(Number(h.storage.get(djModule.TIME_STORAGE_KEY)) > 0);
+test('saved scripts must be cached exactly; an uncached override cannot cause a late pause', async () => {
+  const h = builtInHarness('', [entry()]);
+  h.dj.setEnabled(true); await settleSpeech();
+  assert.ok(h.preloads[0].texts.includes('About to play Second.'));
+  for (const text of contentModule.preloadTexts(null)) h.cache(text);
+  h.next(); assert.equal(h.pauses, 0);
+  h.cache('About to play Second.'); h.next('First');
+  if (h.clips.length) h.clips.at(-1).onend();
+  h.next(); assert.equal(h.pauses, 2);
   h.dj.close();
 });
 

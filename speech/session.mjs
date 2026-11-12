@@ -39,8 +39,7 @@ export function createSession({ load, generate, onIdle, setTimer = setTimeout, c
           const cached = Boolean(clip);
           if (clip) { cache.delete(key); cache.set(key, clip); }
           else clip = remember(key, await generate(text, voice));
-          if (client.jobs.has(id) && type === 'preload') client.port.postMessage({ id, ready: true, cached });
-          else if (client.jobs.has(id)) {
+          if (client.jobs.has(id)) {
             const audio = clip.audio.slice(); // The cached buffer must not be transferred/detached.
             client.port.postMessage({ id, audio: audio.buffer, sampleRate: 24000, cached }, [audio.buffer]);
           }

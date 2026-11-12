@@ -75,21 +75,30 @@
         .finally(() => { warming = null; notify(); });
       return warming;
     }
-    async function prepare(text, id, signal) {
+    // This synchronous lookup is the only automatic-transition playback path.
+    // A cache miss must never queue work or wait for the inference worker.
+    function readyClip(text, id) {
+      if (closed) return null;
+      const key = JSON.stringify([id, text]);
+      const existing = decoded.get(key);
+      if (!existing) return null;
+      decoded.delete(key); decoded.set(key, existing);
+      return existing.clip;
+    }
+    async function prepare(text, id, signal, type = 'prepare') {
       if (!VOICES.some((voice) => voice.voiceURI === id)) throw new Error('Choose a built-in voice');
       if (closed || signal?.aborted) throw new Error('Speech preparation canceled');
       activate();
       const key = JSON.stringify([id, text]);
-      const existing = decoded.get(key);
+      const existing = readyClip(text, id);
       if (existing) {
-        decoded.delete(key); decoded.set(key, existing);
         state = 'ready'; notify();
-        return Object.freeze({ ...existing.clip, cached: true });
+        return Object.freeze({ ...existing, cached: true });
       }
       state = ready ? 'ready' : 'loading'; notify();
       let data;
       try {
-        data = await request({ type: 'prepare', voice: id.slice('kokoro:'.length), text }, signal);
+        data = await request({ type, voice: id.slice('kokoro:'.length), text }, signal);
         if (closed || signal?.aborted) throw new Error('Speech preparation canceled');
         if (!context || context.state === 'closed') throw new Error('Audio playback is unavailable');
         ready = true; state = 'ready'; notify();
@@ -134,12 +143,12 @@
       return clip;
     }
     return Object.freeze({
-      voices: VOICES, warm, prepare, status: () => state,
+      voices: VOICES, warm, prepare, ready: readyClip, status: () => state,
       async preload(texts, voice, signal) {
         if (!VOICES.some((item) => item.voiceURI === voice)) return;
         for (const text of texts) {
           if (closed || signal?.aborted) return;
-          await request({ type: 'preload', voice: voice.slice('kokoro:'.length), text }, signal);
+          await prepare(text, voice, signal, 'preload');
         }
       },
       close() {
