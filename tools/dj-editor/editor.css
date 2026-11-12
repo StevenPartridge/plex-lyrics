@@ -604,6 +604,18 @@ dialog::backdrop {
   display:none!important;
 }
 
+.studio-modes,.album-actions { display:flex; gap:8px; padding:12px 0; flex-wrap:wrap; }
+.studio-modes { padding:0 32px 20px; max-width:1600px; margin:auto; }
+.studio-modes [aria-pressed=true] { border-color:var(--gold); color:var(--gold); }
+#album-list .filter { width:100%; white-space:normal; }
+#album-workspace textarea { min-height:64px; }
+#track-fields { border-top:1px solid var(--line); margin-top:24px; padding-top:24px; }
+#album-fields > label,#track-fields > label { margin:12px 0; }
+.check-label { display:flex; align-items:center; gap:8px; }
+.check-label input { width:auto; margin:0; }
+.bit-preview { font-size:14px; line-height:1.6; margin:10px 0 20px; }
+.bit-preview:empty { display:none; }
+
 @media(min-width:1500px) {
   .workspace {
     grid-template-columns:210px 420px minmax(380px,1fr);

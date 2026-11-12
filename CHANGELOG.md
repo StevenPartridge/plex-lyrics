@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.26 · 2026-11-12
+
+- Extend loopback DJ Script Studio to edit both researched album catalogues and author new albums with canonical identities, explicit aliases, ordered tracks, two or three distinct spoken bits, short interlude limits, and separate research notes. Preserve all 84 existing bits, generic links/time endings, browser drafts, Undo, versioned JSON roundtrips, atomic saves and full-source revision conflicts.
+- Audition an album in track/variant order, or hear one variant per track, using installed local voices and production text rendering. Show the current album, track, variant and exact spoken text; Stop and lifecycle/edit cancellation reject stale callbacks without controlling Plex or saving drafts.
+- Add optional spoken artist/title forms through explicit name placeholders. Keep canonical Plex names/aliases as lookup keys, preserve literal prose and saved user scripts, and use the same rendered text for previews, bounded authored lookahead and ready-at-boundary audio. Retain the earlier outgoing rotation, listening modes/time switch, captured-target Hear draft and automatic-only Skip intro controls.
+
 ## 2.25 · 2026-11-12
 
 - Add accessible Skip intro during automatic DJ speech, including system startup. Cancel only that intro and immediately release its unchanged owned pause; user transport/pause/seek and changed media/source/song retain control. Keep DJ opt-in, listening frequency, heard rotations and preview Stop independent; reject repeated/stale callbacks across completion, errors and replacement runs.

@@ -6,6 +6,8 @@
   <title>DJ Script Studio · Plex Lyrics</title>
   <link rel="stylesheet" href="/editor.css">
   <script src="/content.js" defer></script>
+  <script src="/model.js" defer></script>
+  <script src="/audition.js" defer></script>
   <script src="/editor.js" defer></script>
 </head>
 <body>
@@ -15,8 +17,30 @@
   </header>
   <div class="intro"><div><p class="eyebrow">THE WORDS BETWEEN THE SONGS</p><h1>Give your DJ a voice.</h1><p>Browse the library, shape a line, and hear how it lands.</p></div><div class="library-stat"><strong id="total">—</strong><span>lines in the library</span></div></div>
   <div id="notice" role="status" aria-live="polite" hidden><span id="notice-text"></span><button id="undo" hidden>Undo deletion</button></div>
+  <nav class="studio-modes" aria-label="Authoring workspace"><button id="links-mode" aria-pressed="true">Links &amp; time checks</button><button id="albums-mode" aria-pressed="false">Researched albums</button><button id="export">Export JSON</button><button id="import">Import JSON</button><input id="import-file" type="file" accept=".json,application/json" hidden></nav>
+  <main id="album-workspace" class="workspace" hidden>
+    <aside class="sidebar"><p class="section-label">ALBUM CATALOGUE</p><div id="album-list"></div><button id="add-album">+ Add album</button><p class="helper">Canonical names and explicit aliases match Plex. Album order predicts the next two tracks; it never reads a queue.</p></aside>
+    <section class="library"><div class="library-top"><h2 id="album-heading">Album</h2><div class="album-actions"><button id="add-track">+ Add track</button><button id="delete-album" class="danger">Delete album</button></div><p class="helper">Tracks in authored playback order</p></div><div id="album-tracks" class="script-list"></div></section>
+    <section class="editor"><div id="album-fields">
+      <div class="field-grid"><label>Album ID<input id="album-id" maxlength="80"></label><label>Canonical album title<input id="album-title" maxlength="200"></label></div>
+      <label>Canonical artist<input id="album-artist" maxlength="200"></label><label>Artist aliases · one per line<textarea id="artist-aliases" rows="2"></textarea></label>
+      <label>Spoken artist · optional<input id="spoken-artist" maxlength="200"></label>
+      <label>Research / source notes · never spoken<textarea id="album-notes" rows="3" placeholder="Sources, facts to check, and editorial notes…"></textarea></label>
+      <div id="track-fields"><div class="editor-heading"><h2 id="track-heading"></h2><div class="row-actions"><button id="track-up">Move up</button><button id="track-down">Move down</button><button id="delete-track" class="danger">Delete track</button></div></div>
+        <label>Canonical track title<input id="track-title" maxlength="200"></label><label>Title aliases · one per line<textarea id="track-aliases" rows="2"></textarea></label>
+        <label>Spoken title · optional<input id="spoken-title" maxlength="200"></label><label class="check-label"><input id="interlude" type="checkbox"> Short interlude · 8–22 spoken words (full songs: 15–35)</label>
+        <p class="helper">Spoken forms apply only to explicit {title} / {artist} placeholders. Ordinary words in prose stay literal. Every bit needs fewer than 500 characters after rendering.</p>
+        <div id="album-bits"></div><button id="add-bit">+ Third bit</button>
+      </div>
+      <p id="album-validation" class="validation" role="status"></p>
+      <section class="preview"><p class="section-label">ALBUM SOUND CHECK</p><label>Local preview voice<select id="album-voice"></select></label><label>Audition sequence<select id="audition-mode"><option value="all">Every variant, in track order</option><option value="first">First variant of each track</option></select></label>
+        <div class="album-actions"><button id="audition-album" class="primary">▶ Audition album</button><button id="stop-album" disabled>■ Stop</button></div>
+        <p id="album-speech-status" role="status" class="helper"></p><blockquote id="audition-text" class="bit-preview"></blockquote><p class="helper">Audition reads a snapshot of this draft using installed local voices. It does not save or control Plex.</p>
+      </section>
+    </div><p id="no-album" class="helper" hidden>Add an album to begin.</p></section>
+  </main>
   <main class="workspace" id="workspace" aria-busy="true">
-    <aside class="sidebar" aria-label="Library categories"><p class="section-label">LIBRARY</p><nav id="filters" aria-label="Filter scripts"></nav><div class="sidebar-bottom"><p>Built-in catalogue</p><code>pip-dj-content.js</code><p>Saved changes apply after reloading the extension and Plex.</p><button id="export">Export JSON</button><button id="import">Import JSON</button><input id="import-file" type="file" accept=".json,application/json" hidden></div></aside>
+    <aside class="sidebar" aria-label="Library categories"><p class="section-label">LIBRARY</p><nav id="filters" aria-label="Filter scripts"></nav><div class="sidebar-bottom"><p>Built-in catalogue</p><code>pip-dj-content.js</code><p>ZIP install: rebuild and load the updated package, then reload Plex. Source-loaded install: reload the extension and Plex.</p></div></aside>
     <section class="library" aria-label="Script library">
       <div class="library-top"><div class="list-title"><h2 id="list-title">All scripts</h2><button id="add" class="primary small">+ Add line</button></div><label class="search-label"><span class="sr-only">Search scripts</span><input type="search" id="search" placeholder="Search words or IDs…"></label><p id="result-count" class="muted"></p></div>
       <div id="script-list" class="script-list"></div>
@@ -39,7 +63,7 @@
           <blockquote id="spoken-text"></blockquote><p id="preview-help" class="helper"></p>
           <div class="voice-controls"><label>Local preview voice<select id="voice"><option value="">Loading voices…</option></select></label><button id="listen" class="primary">▶ Listen</button></div><p id="speech-status" class="helper" role="status"></p>
         </section>
-        <p class="editor-footnote">Drafts stay in this browser. “Save to catalogue” writes the built-in scripts in this checkout.</p>
+        <p class="editor-footnote">Drafts stay in this browser. Save writes this checkout. ZIP installs need a rebuilt package; source-loaded installs need an extension reload. Then reload Plex.</p>
       </div>
     </section>
   </main>

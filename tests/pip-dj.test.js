@@ -103,7 +103,7 @@ function builtInHarness(voiceChoice = '', saved = [], options = {}) {
     },
     close() { closes++; },
   };
-  const h = harness(saved, undefined, voiceChoice, { ...options, speech, content: contentModule });
+  const h = harness(saved, undefined, voiceChoice, { ...options, speech, content: options.content || contentModule });
   const makeClip = (canPlay = true, text = '', voice = '') => ({ canPlay: () => canPlay,
     play(callbacks) { clips.push({ ...callbacks, text, voice }); callbacks.onstart(); return () => { stops++; }; },
   });
@@ -2055,4 +2055,41 @@ test('listening changes and disable preserve actual-start spacing while close be
   const reopened = harness([], undefined, '', { storage: h.storage });
   reopened.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false }); reopened.dj.setEnabled(true);
   reopened.next('New session'); assert.equal(reopened.spoken.length, 1); reopened.start(); reopened.end(); reopened.dj.close();
+});
+
+test('spoken forms use the same rendered text for lookahead, ready playback and previews without renaming saved keys', async () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const { readCatalogue, rewriteCatalogue } = await import('../scripts/dj-editor.mjs');
+  const source = fs.readFileSync(require.resolve('../pip-dj-content.js'), 'utf8');
+  const draft = readCatalogue(source), catalogue = draft.songCatalogues[0], song = catalogue.songs[1];
+  catalogue.spokenArtist = 'The Presidents'; song.spokenTitle = 'Feather Plucking';
+  song.texts = [
+    'Here is {title} by {artist}, with a little room for the guitars to get comfortable before we carry on.',
+    'Time for {title}, while {artist} keep the whole thing moving with another bright and cheerful turn at the microphone.',
+  ];
+  const sandbox = {}; vm.runInNewContext(rewriteCatalogue(source, draft), sandbox);
+  const content = sandbox.PlexLyricsPipDjContent;
+  const h = builtInHarness('', [], { content });
+  const artist = catalogue.artists[1];
+  Object.assign(h.song, { title: 'Kitty', artist });
+  h.dj.setListeningPreferences({ djTimeChecks: false }); h.dj.setEnabled(true); await settleSpeech();
+  const rendered = content.renderSongText(catalogue, song, song.texts[0]);
+  assert.ok(h.preloads[0].texts.includes(rendered));
+  assert.equal(h.pauses, 0, 'preparation keeps music running');
+  h.completePreload(); await settleSpeech(); h.next(song.title, { artist });
+  assert.equal(h.clips.at(-1).text, rendered);
+  assert.equal(h.song.title, 'Feather Pluckn'); assert.equal(h.song.artist, artist);
+  h.clips.at(-1).onend();
+  h.dj.preview(); h.resolve(); await settleSpeech();
+  assert.match(h.clips.at(-1).text, /Feather Plucking/); assert.doesNotMatch(h.clips.at(-1).text, /\{title\}/);
+  h.clips.at(-1).onend();
+  h.dj.save('song', h.song, 'Literal {title} and {artist} stay exactly as the user saved them.');
+  const custom = h.dj.textFor('song', h.song); h.cache(custom);
+  h.next('Unknown', { artist }); h.next(song.title, { artist });
+  assert.equal(h.clips.at(-1).text, custom);
+  assert.match(h.clips.at(-1).text, /\{title\}/);
+  const stored = JSON.parse(h.storage.get(djModule.STORAGE_KEY));
+  assert.equal(stored.entries[0].title, song.title); assert.equal(stored.entries[0].artist, artist);
+  h.dj.close();
 });

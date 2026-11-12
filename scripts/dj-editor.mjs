@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import vm from 'node:vm';
+import studio from '../tools/dj-editor/model.js';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sourceFile = path.join(root, 'pip-dj-content.js');
-const categories = ['incoming', 'back', 'link', 'continuity'];
 const dayparts = ['morning', 'afternoon', 'evening', 'night'];
 const entriesPattern = /^  const entries = \[[\s\S]*?^  \]\.map\(Object\.freeze\);/m;
+const albumsPattern = /^  const songCatalogues = (?:\[\]|\[[\s\S]*?^  (?:\}\]|\]))\.map\(\(catalogue\) =>/m;
 const endingsPattern = /^  const timeEndings = Object\.freeze\(\{[\s\S]*?^  \}\);/m;
 const revision = (source) => crypto.createHash('sha256').update(source).digest('hex');
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -17,60 +18,27 @@ const fail = (message, status = 400) => { throw Object.assign(new Error(message)
 export function readCatalogue(source) {
   const sandbox = {};
   vm.runInNewContext(source, sandbox, { timeout: 1000 });
-  const { entries, timeEndings } = sandbox.PlexLyricsPipDjContent;
-  return JSON.parse(JSON.stringify({ entries, timeEndings }));
+  const { entries, timeEndings, songCatalogues } = sandbox.PlexLyricsPipDjContent;
+  return JSON.parse(JSON.stringify({ entries, timeEndings, songCatalogues }));
 }
 
-export function validateCatalogue(data) {
-  if (!data || !Array.isArray(data.entries) || !data.timeEndings) fail('Expected links and time-check endings.');
-  if (data.entries.length > 2000) fail('Keep the catalogue under 2,000 links.');
-  const ids = new Set();
-  const checkText = (text, label, allowed = [], required = []) => {
-    if (typeof text !== 'string' || !text.trim() || text.length > 500 || text.trim().split(/\s+/).length > 30) {
-      fail(`${label}: use 1–30 words and at most 500 characters.`);
-    }
-    const placeholders = [...text.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]);
-    if (text.replace(/\{[^{}]*\}/g, '').match(/[{}]/) || placeholders.some((name) => !allowed.includes(name))) {
-      fail(`${label}: use only the available placeholders.`);
-    }
-    if (required.some((name) => !placeholders.includes(name))) fail(`${label}: include ${required.map((name) => `{${name}}`).join(', ')}.`);
-    return text.trim();
-  };
-  const entries = data.entries.map((entry) => {
-    if (!entry || typeof entry.id !== 'string' || !/^[a-z][a-z0-9-]{0,79}$/.test(entry.id) || ids.has(entry.id)) {
-      fail('Every link needs a unique ID using lowercase letters, numbers, and hyphens.');
-    }
-    ids.add(entry.id);
-    if (!categories.includes(entry.category)) fail(`${entry.id}: unknown category.`);
-    const allowed = entry.category === 'incoming' ? ['title', 'artist']
-      : entry.category === 'back' ? ['previousTitle', 'previousArtist']
-        : entry.category === 'link' ? ['title', 'artist', 'previousTitle', 'previousArtist'] : [];
-    const result = { id: entry.id, category: entry.category,
-      text: checkText(entry.text, entry.id, allowed) };
-    if (entry.category === 'link') {
-      result.sameArtistText = checkText(entry.sameArtistText, `${entry.id} same artist`,
-        ['title', 'previousTitle', 'artist'], ['title', 'previousTitle', 'artist']);
-      if (result.sameArtistText.split('{artist}').length !== 2) fail(`${entry.id}: mention {artist} once in the same-artist version.`);
-    } else if (entry.sameArtistText) fail(`${entry.id}: same-artist versions belong to handovers.`);
-    return result;
-  });
-  if (!entries.some((entry) => entry.category === 'continuity')) fail('Keep at least one general link for missing song metadata.');
-  const timeEndings = Object.fromEntries(dayparts.map((part) => {
-    const lines = data.timeEndings[part];
-    if (!Array.isArray(lines) || !lines.length || lines.length > 200) fail(`Keep 1–200 ${part} endings.`);
-    return [part, lines.map((text) => checkText(text, `${part} ending`))];
-  }));
-  return { entries, timeEndings };
-}
+export const validateCatalogue = studio.validateCatalogue;
 
 export function rewriteCatalogue(source, input) {
-  const data = validateCatalogue(input);
-  if (!entriesPattern.test(source) || !endingsPattern.test(source)) fail('Catalogue structure changed. Reload the editor after updating its source format.', 409);
+  if (!entriesPattern.test(source) || !endingsPattern.test(source) || !albumsPattern.test(source)) fail('Catalogue structure changed. Reload the editor after updating its source format.', 409);
+  const before = readCatalogue(source);
+  const data = validateCatalogue(studio.mergeDraft(input, before));
   const entryLines = data.entries.map((entry) => `    ${JSON.stringify(entry)},`).join('\n');
   const endingLines = dayparts.map((part) => `    ${part}: Object.freeze(${JSON.stringify(data.timeEndings[part])}),`).join('\n');
   // Callback replacements preserve literal $ sequences in authored text.
-  return source.replace(entriesPattern, () => `  const entries = [\n${entryLines}\n  ].map(Object.freeze);`)
-    .replace(endingsPattern, () => `  const timeEndings = Object.freeze({\n${endingLines}\n  });`);
+  let updated = source;
+  if (JSON.stringify(data.entries) !== JSON.stringify(before.entries)) updated = updated.replace(entriesPattern, () => `  const entries = [\n${entryLines}\n  ].map(Object.freeze);`);
+  if (JSON.stringify(data.timeEndings) !== JSON.stringify(before.timeEndings)) updated = updated.replace(endingsPattern, () => `  const timeEndings = Object.freeze({\n${endingLines}\n  });`);
+  if (JSON.stringify(data.songCatalogues) !== JSON.stringify(before.songCatalogues)) {
+    const albums = JSON.stringify(data.songCatalogues, null, 2).replace(/^/gm, '  ').trim();
+    updated = updated.replace(albumsPattern, () => `  const songCatalogues = ${albums}.map((catalogue) =>`);
+  }
+  return updated;
 }
 
 export function createEditorServer({ file = sourceFile } = {}) {
@@ -78,6 +46,8 @@ export function createEditorServer({ file = sourceFile } = {}) {
   const assets = new Map([
     ['/', ['tools/dj-editor/index.html', 'text/html; charset=utf-8']],
     ['/editor.css', ['tools/dj-editor/editor.css', 'text/css; charset=utf-8']],
+    ['/model.js', ['tools/dj-editor/model.js', 'text/javascript; charset=utf-8']],
+    ['/audition.js', ['tools/dj-editor/audition.js', 'text/javascript; charset=utf-8']],
     ['/editor.js', ['tools/dj-editor/editor.js', 'text/javascript; charset=utf-8']],
     ['/content.js', ['pip-dj-content.js', 'text/javascript; charset=utf-8']],
   ]);
@@ -108,6 +78,7 @@ export function createEditorServer({ file = sourceFile } = {}) {
         }
         let input;
         try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { fail('Invalid JSON.'); }
+        if (!input || typeof input !== 'object' || Array.isArray(input)) fail('Expected a catalogue object.');
         // No await between the final revision check and atomic replacement.
         const source = fs.readFileSync(file, 'utf8');
         if (input.revision !== revision(source)) fail('The catalogue changed on disk. Export your draft, then reload before saving.', 409);
@@ -138,5 +109,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Usage: npm run dj:edit -- [--port 4174]');
   const server = createEditorServer();
   server.on('error', (error) => { process.stderr.write(`${error.message}\n`); process.exitCode = 1; });
-  server.listen(port, '127.0.0.1', () => process.stdout.write(`DJ script studio: http://127.0.0.1:${port}/\nSaves update pip-dj-content.js. Reload the extension and Plex after saving.\n`));
+  server.listen(port, '127.0.0.1', () => process.stdout.write(`DJ script studio: http://127.0.0.1:${port}/\nSaves update pip-dj-content.js. ZIP install: rebuild and load the updated package, then reload Plex. Source-loaded install: reload the extension and Plex.\n`));
 }

@@ -2,21 +2,27 @@
 
 Album research lives beside this file. The shipping text and album order live in
 `songCatalogues` in [`pip-dj-content.js`](../../pip-dj-content.js). The Presidents
-entry, `pusa-1995`, is the complete integration example. Adding a second album
-requires another data object in that array, plus its research and coverage test.
-The generic DJ link editor edits only `entries` and `timeEndings`; it preserves
-the album data and rotation code.
+entry, `pusa-1995`, is the complete integration example.
+DJ Script Studio (`npm run dj:edit`) loads both existing albums and can add, edit,
+reorder, or delete albums and tracks. New researched content still needs its
+evidence and a coverage test; Studio does not fetch facts or add albums itself.
 
 ## Album data
 
 ```js
 {
   id: 'artist-album-year',
+  title: 'Canonical album title',
+  // artists[0] is canonical; later entries are exact artist aliases.
   artists: ['Exact artist name', 'An explicit artist alias'],
+  spokenArtist: 'Optional pronunciation for explicit artist placeholders',
+  notes: 'Optional editorial/source notes; never sent to speech.',
   songs: [
     {
       title: 'First Song',
       aliases: ['An explicit title alias'],
+      spokenTitle: 'Optional spoken name',
+      interlude: false, // true enables the shorter word range
       texts: ['First finished spoken bit.', 'Second finished spoken bit.'],
     },
     // Remaining songs, in the album's original order.
@@ -27,8 +33,14 @@ the album data and rotation code.
 This example illustrates fields; its placeholder texts are too short to ship.
 Use a stable, unique lowercase ID, at least one artist name and song, and two or
 three distinct plain-text bits per song. Full-song bits must be 15–35 words;
-short interludes may use 8–22 words. Name those exceptions in the album's coverage
-test. Every bit must be fewer than 500 JavaScript string characters.
+short interludes marked `interlude: true` may use 8–22 words. The three existing
+Good News interludes now carry this flag; their original texts are unchanged.
+Both source and rendered bits must be fewer than 500 UTF-16 code units. Word
+limits apply to the actual rendered speech. Two or three rendered bits must be
+distinct. Album/track names and aliases are nonempty strings up to 200 characters;
+IDs are unique lowercase letters/numbers/hyphens, starting with a letter, at most
+80 characters. Studio allows up to 100 albums, 100 tracks per album and 30 artist
+names/title aliases per track, within the existing 1 MiB request limit.
 Supply `aliases: []` when none are needed.
 The existing mapping freezes the objects and their arrays.
 
@@ -44,11 +56,88 @@ the containing album controls authored order and the warming prediction. An
 album tag is not required. If another album includes the same song, keep one
 canonical artist/title entry instead of silently overwriting its index key.
 
-Sources, editorial labels, and research notes stay in the album document. Runtime
-`texts` contain only speech: no citations, Markdown, stage directions, or source
-URLs. Keep the runtime copy equal to the document's `text` fences and add an
+Full research and source evidence belong in the album document. Studio also
+round-trips an optional album `notes` field (up to 16,000 characters) in drafts,
+exports and catalogue saves. It is editorial data only: neither rendering,
+lookahead nor synthesis consumes it. Existing album evidence remains in these
+documents, outside the package. Runtime `texts` contain only speech: no citations,
+Markdown, stage directions, or source URLs.
+Keep the runtime copy equal to the document's `text` fences and add an
 album-specific parity test like the Presidents test. Find the album by `id` in
 tests so array order and the number of albums can change.
+
+## Spoken forms and migration
+
+`renderSongText(album, song, text)` is the production renderer and Studio preview
+renderer. In an album bit, only explicit `{title}` and `{artist}` placeholders
+resolve to `spokenTitle || title` and `spokenArtist || artists[0]`. Ordinary title
+words in prose are never replaced. For example, `{title} has a body of its own`
+may pronounce the title differently while leaving the ordinary word “body” alone.
+Authors must deliberately replace a name mention with a placeholder to opt it in.
+The editor displays and auditions the exact rendered sentence below each bit.
+
+Generic incoming/previous/handover placeholders use the same optional forms when
+the original title/artist metadata exactly matches a catalogue entry, including
+its aliases. Same-artist eligibility still compares original metadata. Unknown
+songs keep their original metadata. Ready-audio filtering, lookahead, clock
+composition and synthesis all receive the rendered string; cache keys remain the
+exact final text/voice pair. Canonical Plex metadata, normalized lookup keys and
+saved song/artist priority do not change. A spoken form never becomes a matching
+alias automatically. Saved user scripts (`plexLyricsPipDjText`, version 1) stay
+verbatim, including literal braces, and require no migration.
+
+All existing 84 bits remain literal and unchanged. Their albums gain canonical
+album `title` fields and the three explicit interlude flags. Missing spoken
+forms preserve existing speech. No automatic rewrite of researched copy occurs.
+
+## Studio draft and save contract
+
+The loopback API reads `{ entries, timeEndings, songCatalogues, revision, token }`.
+The revision is a SHA-256 of the entire source, including runtime logic. PUT
+requires that revision, the per-process token, the exact loopback Host and Origin,
+and JSON. Server-side validation rejects album IDs/identities, overlapping
+artist/title aliases across different tracks/albums, invalid text and unknown
+album/track fields before any write. It checks the final revision and atomically
+renames one replacement source file, with no await between those operations.
+Two concurrent saves from the same revision cannot both succeed.
+
+Only changed data blocks are rewritten; untouched generic/time blocks and all
+runtime code remain byte-identical. No-op saves preserve the whole source.
+Strings, ordering, aliases, optional forms and notes survive JSON/source
+roundtrips, including quotes, Unicode, newlines and literal dollar sequences.
+Studio exports `{ version: 2, entries, timeEndings, songCatalogues }`. Unversioned
+legacy link/time imports and existing `plex-lyrics-dj-studio-draft-v1` browser
+drafts keep the currently loaded albums when the album field is absent; an
+explicit empty album array deletes them. An older restored revision remains
+older, so it cannot overwrite disk edits. Import replaces the working draft only
+after its dialog, and Undo restores the preceding draft. Deleting albums, tracks
+or variants and reordering tracks also support Undo. Edits remain browser-local
+until explicit Save; failed validation or revision conflicts retain the draft.
+Export is the recovery path for a conflict. For ZIP installations, run
+`npm run build`, load/reload the updated browser package, then reload Plex.
+Reloading an old ZIP does not pick up checkout edits. Direct source-loaded
+development installs can reload their extension and Plex. No editor data touches
+Plex-origin user scripts.
+
+## Sequential local audition
+
+Studio uses its existing installed-local-voice workflow, excluding remote
+voices. **Audition album** captures a snapshot of every track in authored order,
+playing either all variants per track or the first variant of each track. The
+status names the album, canonical track, variant and sequence position, and shows
+the exact spoken text. **Hear bit** uses the same runner. Neither action saves a
+draft, advances runtime rotations, changes opt-in nor controls Plex playback.
+There is no cloud speech or runtime service.
+
+Stop, editing, selection/workspace/voice changes, import, save/discard, tab hiding
+and pagehide cancel the owned run. Per-utterance/run identity guards reject old
+start/end/error callbacks, including after replacement or between-track Stop.
+Startup has a five-second deadline; each started bit has a 45-second watchdog.
+Failure stops the sequence rather than advancing past unheard bits. An occupied
+speech engine is reported without canceling unrelated speech. The loopback tool
+cannot use the extension's origin-private packaged Kokoro frame; runtime Heart/
+Puck remain available in PiP. Studio's local system audition uses the same final
+rendered text but pronunciation/timing can differ by selected voice.
 
 ## Rotation and readiness
 

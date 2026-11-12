@@ -47,15 +47,17 @@
   const normalize = (value) => String(value || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
   const valid = (song) => Boolean(song?.title && song?.artist);
 
-  function createDeck(random, catalogue = entries) {
+  function createDeck(random, catalogue = entries, albums = songCatalogues) {
     const heard = new Map();
     let previous = '';
     let revision = 0;
     function render(context) {
       const current = valid(context.current);
       const prior = valid(context.previous);
-      const values = { title: context.current?.title, artist: context.current?.artist,
-        previousTitle: context.previous?.title, previousArtist: context.previous?.artist };
+      const currentNames = spokenNames(context.current, albums);
+      const previousNames = spokenNames(context.previous, albums);
+      const values = { title: currentNames.title, artist: currentNames.artist,
+        previousTitle: previousNames.title, previousArtist: previousNames.artist };
       const sameArtist = current && prior && normalize(context.current.artist) === normalize(context.previous.artist);
       return catalogue.filter((entry) => entry.category === 'continuity'
         || (entry.category === 'incoming' && current) || (entry.category === 'back' && prior)
@@ -110,6 +112,7 @@
   // Researched scripts and evidence: docs/dj-catalogues/ (one document per album).
   const songCatalogues = [{
     id: 'pusa-1995',
+    title: 'The Presidents of the United States of America',
     artists: ['The Presidents of the United States of America',
       'Presidents of the United States of America', 'The Presidents of the USA', 'The Presidents of the U.S.A.'],
     songs: [
@@ -181,9 +184,10 @@
     ],
   }, {
     id: 'modest-mouse-good-news-2004',
+    title: 'Good News for People Who Love Bad News',
     artists: ['Modest Mouse'],
     songs: [
-      { title: "Horn Intro", aliases: [], texts: [
+      { title: "Horn Intro", aliases: [], interlude: true, texts: [
         "The Dirty Dozen Brass Band open the door. Modest Mouse don't knock quietly.",
         "Nine seconds of Horn Intro. A very small welcome mat with a very large horn section.",
       ] },
@@ -202,7 +206,7 @@
         "Ocean Breathes Salty puts bright guitars around a conversation with death. That contrast is the hook beneath the hook: you can move to it before the weight of it arrives.",
         "There's affection and an argument sharing the same air in Ocean Breathes Salty. Modest Mouse make room for both, which feels more honest than tidying grief into a neat little box.",
       ] },
-      { title: "Dig Your Grave", aliases: [], texts: [
+      { title: "Dig Your Grave", aliases: [], interlude: true, texts: [
         "That's Isaac Brock on ukulele in Dig Your Grave. Small instrument, rather serious assignment.",
         "Dig Your Grave takes about twelve seconds. Even the album's detours have somewhere urgent to be.",
       ] },
@@ -236,7 +240,7 @@
         "Satin in a Coffin offers luxury furnishings under fairly discouraging circumstances. Modest Mouse have a gift for making an elegant phrase feel like a threat delivered through clenched teeth.",
         "Listen to the drums lock into that stern march on Satin in a Coffin. The banjo darts around it, but the rhythm never seems willing to let anybody leave early.",
       ] },
-      { title: "Interlude (Milo)", aliases: [], texts: [
+      { title: "Interlude (Milo)", aliases: [], interlude: true, texts: [
         "Milo Chaska Judy gets the vocal credit on Interlude, with Eric Judy on organ. A small, gentle change of company.",
         "After Satin in a Coffin, Interlude offers a softer room to sit in. Even this album knows when to exhale.",
       ] },
@@ -279,6 +283,26 @@
     });
   }
 
+  // Only explicit name placeholders use spoken forms. Literal prose and lookup metadata stay intact.
+  function renderSongText(catalogue, song, text) {
+    const names = { title: song.spokenTitle || song.title, artist: catalogue.spokenArtist || catalogue.artists[0] };
+    return text.replace(/\{(title|artist)\}/g, (_, field) => names[field]);
+  }
+
+  function spokenNames(song, catalogues = songCatalogues) {
+    const key = catalogueKey(song);
+    // Studio can preview unsaved forms against its draft. Production uses the indexed catalogue.
+    let match = catalogues === songCatalogues ? songIndex.get(key) : null;
+    if (catalogues !== songCatalogues) for (const catalogue of catalogues) {
+      const index = catalogue.songs.findIndex((entry) => catalogue.artists.some((artist) =>
+        [entry.title, ...entry.aliases].some((title) => catalogueKey({ artist, title }) === key)));
+      if (index >= 0) { match = { catalogue, index }; break; }
+    }
+    if (!match) return { title: song?.title, artist: song?.artist };
+    const entry = match.catalogue.songs[match.index];
+    return { title: entry.spokenTitle || song.title, artist: match.catalogue.spokenArtist || song.artist };
+  }
+
   function createSongDeck(random) {
     const states = new Map();
     function get(song, accept = () => true) {
@@ -287,7 +311,8 @@
       if (!states.has(match.key)) states.set(match.key, { used: new Set(), previous: -1, pending: null });
       const state = states.get(match.key);
       if (state.pending && accept(state.pending.text)) return state.pending;
-      const texts = match.catalogue.songs[match.index].texts;
+      const entrySong = match.catalogue.songs[match.index];
+      const texts = entrySong.texts.map((text) => renderSongText(match.catalogue, entrySong, text));
       const refill = state.used.size === texts.length;
       const remaining = texts.map((text, index) => ({ text, index }))
         .filter((entry) => (refill || !state.used.has(entry.index)) && accept(entry.text));
@@ -348,12 +373,13 @@
   // Future back-announcements need only the track already playing, never a queue lookup.
   function preloadTexts(song) {
     if (!valid(song)) return entries.filter((entry) => entry.category === 'continuity').map((entry) => entry.text);
+    const names = spokenNames(song);
     return [...entries.filter((entry) => entry.category === 'continuity'),
       ...entries.filter((entry) => entry.category === 'back')].map((entry) => entry.text
-      .replace(/\{(previousTitle|previousArtist)\}/g, (_, field) => field === 'previousTitle' ? song.title : song.artist));
+      .replace(/\{(previousTitle|previousArtist)\}/g, (_, field) => field === 'previousTitle' ? names.title : names.artist));
   }
 
-  const api = Object.freeze({ entries, songCatalogues, timeEndings, createDeck, createSongDeck, preloadTexts, timeCheck, TIME_WINDOW_MS });
+  const api = Object.freeze({ entries, songCatalogues, timeEndings, createDeck, createSongDeck, renderSongText, spokenNames, catalogueKey, preloadTexts, timeCheck, TIME_WINDOW_MS });
   root.PlexLyricsPipDjContent = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);
