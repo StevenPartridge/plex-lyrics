@@ -174,11 +174,7 @@ several short successors. This predicts ordinary album playback from bundled
 data; it does not inspect a Plex queue or guarantee an unexpected shuffle jump
 will have ready audio. Playback always rematches the actual incoming artist/title.
 
-These five predictions come first in the inference batch, before generic
-speech. They replace outgoing-song warmups for a matched album. Two generic
-links, up to two recent custom entries, and one relevant clock-prefixed predicted
-bit can share the batch, for at most ten texts. Unmatched songs immediately
-prepare three outgoing links and two generic transitions. The final 30 playback
+These five raw predictions follow any known queued transition in the inference batch. They replace outgoing-song warmups for a matched album and remain useful after skips. The DJ separately reads the narrow local queue seam documented in [the source evidence](../dj-queue-source.md), never through the content deck. Queue preparation uses saved song > saved artist > bundled story priority and composes a bridge without duplicate names. The batch reserves the queued link, five raw album bits (or three outgoing fallbacks), one relevant clock transition, two recent custom scripts and two generics before filling spare slots with composed authored handovers. Album batches use one queued variant; other batches can use three. At most twelve distinct texts are submitted, with room for every mandatory category in the worst case. The final 30 playback
 seconds offer one refill, allowing ongoing work to finish first. Background
 preparation continues past an individual failed clip; cancellation still stops
 remaining work. Voice reservation and foreground-preview priority remain in force.

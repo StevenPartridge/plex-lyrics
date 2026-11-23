@@ -47,6 +47,7 @@
 - [ ] On real Plex playback, test open/focus/close, song changes, timed/plain/no/error lyrics, lyric seeking, transport, progress, volume/mute, rating, compact/expanded sizing, and persisted preferences.
 - [ ] Return to Plex and browse its queue or playlists without lyrics reopening, including in controller-only mode. Switch tabs, focus another application, and return to PiP to check all resume paths in each browser.
 - [ ] Confirm no Up Next UI, external network request, analytics, or broader host access appears. Speech asset reads must remain inside the packaged extension.
+- [ ] With DJ enabled, verify the source-backed local queue seam can prepare a full outgoing/incoming link while the queue stays closed and focus/scroll/playback stay untouched. Reorder/shuffle/skip, change the outgoing song, and try missing/late metadata: speech must match the actual transition or safely fall back/skip. Check same-artist stories, saved overrides and clock composition without duplicate names. With DJ off, no queue read should occur. Record the live Plex build; public source evidence and synthetic fixtures alone do not prove its private React tree is unchanged.
 
 ## Git handoff
 

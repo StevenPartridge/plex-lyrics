@@ -90,6 +90,9 @@
     let preloadSong = null;
     let preloadNearEnd = false;
     let preloadRound = 0;
+    let upcomingSong = null;
+    let upcomingCheckedAt = -Infinity;
+    let preloadUpcomingKey = null;
     let preparedVoice = null;
     let watchUntil = 0;
     const read = () => source.getDjPlaybackSnapshot();
@@ -229,6 +232,7 @@
       preloadSong = null;
       preloadNearEnd = false;
       preloadRound++;
+      upcomingCheckedAt = -Infinity;
       // System voices need no warmup; reserve them only at an eligible boundary.
       if (preferredVoice === RANDOM_VOICE) return;
       reserveAutomaticVoice();
@@ -240,10 +244,32 @@
       if (enabled) preloadFor(read(), false);
     }
 
-    function preloadFor(song, nearEnd) {
+    function upcomingFor(song) {
+      if (!enabled || !songKey(song)) return null;
+      if (now() - upcomingCheckedAt < 500) return upcomingSong;
+      upcomingCheckedAt = now();
+      let next = null;
+      try { next = source.getDjUpcomingSnapshot?.(); } catch (ignored) { /* Plex state may be rerendering. */ }
+      upcomingSong = songKey(next) ? { title: next.title, artist: next.artist } : null;
+      return upcomingSong;
+    }
+
+    function savedFor(song) {
+      return entries.get(songKey(song)) || entries.get(keyFor('artist', song));
+    }
+
+    function transitionTexts(song, previous) {
+      const entry = savedFor(song);
+      const story = !entry && songDeck.get(song);
+      return entry || story ? [content.composeTransition({ current: song, previous }, (entry || story).text)]
+        : deck.preloadTransitions({ current: song, previous }, 3);
+    }
+
+    function preloadFor(song, nearEnd, next = upcomingFor(song)) {
       if (!preparedVoice?.builtIn || !speech.preload || closed || !enabled) return;
       // The end-of-song check is a refill opportunity, never a deadline for ongoing work.
-      if (nearEnd && same(preloadSong, song) && preloadRunning && !preloadAbort?.signal.aborted) {
+      if (nearEnd && same(preloadSong, song) && songKey(next) === preloadUpcomingKey
+        && preloadRunning && !preloadAbort?.signal.aborted) {
         return;
       }
       preloadAbort?.abort();
@@ -251,6 +277,7 @@
       const signal = preloadAbort.signal;
       const lead = voiceKey(preparedVoice);
       preloadSong = song;
+      preloadUpcomingKey = songKey(next);
       preloadNearEnd = nearEnd;
       preloadRunning = true;
       const generic = content.preloadTexts(null);
@@ -260,18 +287,29 @@
       // Prepare both immediately, while the current song is still playing.
       const upcoming = songTexts.length ? songTexts : deck.preloadTexts(song, 3);
       // Prepare useful predictions before optional generic speech, within the same cache budget.
-      const texts = [...upcoming, ...[...generic.slice(offset), ...generic.slice(0, offset)]
-        .slice(0, upcoming.length ? 2 : 3)];
+      // Album batches reserve room for four raw successors, current, clock, two saved and two generics.
+      // One exact queued link is sufficient there; uncatalogued batches can rotate three ready links.
+      const priority = next ? transitionTexts(next, song).slice(0, songTexts.length ? 1 : 3) : [];
+      const texts = [...priority, ...upcoming];
       const remaining = nearEnd ? (song.duration - song.currentTime) / (song.playbackRate || 1) : 0;
       const clock = timeChecks && content.timeCheck(new (hostWindow.Date || Date)(
         (hostWindow.Date || Date).now() + Math.max(0, remaining) * 1000));
       if (clock && Math.max(lastTimeBoundary, storedTimeBoundary()) < clock.boundary) {
-        texts.push(`${clock.lines[0]} ${songTexts[0] || texts[0]}`);
+        const predicted = songDeck.preloadSongs(song)[0];
+        const clockText = next ? priority[0] : predicted ? transitionTexts(predicted, song)[0] : upcoming[0] || generic[offset];
+        texts.push(`${clock.lines[0]} ${clockText}`);
+      }
+      texts.push(...[...entries.values()].slice(-2).map((entry) => entry.text));
+      texts.push(...[...generic.slice(offset), ...generic.slice(0, offset)].slice(0, upcoming.length ? 2 : 3));
+      // Keep four authored successors useful when the queue is absent, including short interludes.
+      let prior = song;
+      for (const predicted of songDeck.preloadSongs(song)) {
+        texts.push(...transitionTexts(predicted, prior).slice(0, 1));
+        prior = predicted;
       }
       // A small bounded batch leaves room for contextual clips and foreground previews.
-      texts.push(...[...entries.values()].slice(-2).map((entry) => entry.text));
       void speech.warm().then(() => {
-        if (!signal.aborted && !closed && enabled) return speech.preload([...new Set(texts)], lead, signal);
+        if (!signal.aborted && !closed && enabled) return speech.preload([...new Set(texts)].slice(0, 12), lead, signal);
       }).catch(() => {}).finally(() => {
         if (preloadAbort?.signal === signal) preloadRunning = false;
       });
@@ -413,17 +451,23 @@
     }
 
     function scriptFor(song, forPreview = false, readyOnly = false) {
-      const entry = !forPreview && (entries.get(songKey(song)) || entries.get(keyFor('artist', song)));
+      const entry = !forPreview && savedFor(song);
       const pool = forPreview ? previewDeck : deck;
       const songPool = forPreview ? previewSongDeck : songDeck;
       const hasCurated = !entry && songPool.has(song);
       const clock = timePlan(forPreview, readyOnly);
       const compose = (text) => clock?.text ? `${clock.text} ${text}` : text;
       const accept = (text) => !readyOnly || Boolean(speech.ready(compose(text), voiceKey(voice)));
-      const curated = hasCurated && songPool.get(song, accept);
-      const generic = !entry && !hasCurated && pool.get(contextFor(song), accept);
-      const text = entry ? (accept(entry.text) ? entry.text : null)
-        : hasCurated ? curated?.text : generic?.text;
+      const context = contextFor(song);
+      const bridge = (text) => forPreview ? text : content.composeTransition(context, text);
+      // Rich links win when ready. Standalone stories remain a safe cache fallback after a skip.
+      const curated = hasCurated && (songPool.get(song, (text) => accept(bridge(text))) || songPool.get(song, accept));
+      const generic = !entry && !hasCurated && (forPreview ? pool.get(context, accept)
+        : pool.get(context, (text, item) => item.category === 'link' && accept(text))
+          || pool.get(context, (text, item) => item.category === 'incoming' && accept(text))
+          || pool.get(context, accept));
+      const body = entry?.text || curated?.text;
+      const text = body ? accept(bridge(body)) ? bridge(body) : accept(body) ? body : null : generic?.text;
       if (!text) return null;
       return { text: compose(text), commit: curated?.commit || generic?.commit,
         timeBoundary: !forPreview ? clock?.boundary : null };
@@ -612,9 +656,10 @@
       hostWindow.clearTimeout(timer); // pause/play can synchronously deliver another media event.
       timer = hostWindow.setTimeout(tick, delay);
       if (trackChanged) warmVoice();
-      if (usable(song) && preparedVoice?.builtIn && (!same(preloadSong, song)
+      const next = usable(song) && preparedVoice?.builtIn ? upcomingFor(song) : null;
+      if (usable(song) && preparedVoice?.builtIn && (!same(preloadSong, song) || songKey(next) !== preloadUpcomingKey
         || (!preloadNearEnd && Number.isFinite(remaining) && remaining >= 0 && remaining <= PRELOAD_SECONDS))) {
-        preloadFor(song, Number.isFinite(remaining) && remaining >= 0 && remaining <= PRELOAD_SECONDS);
+        preloadFor(song, Number.isFinite(remaining) && remaining >= 0 && remaining <= PRELOAD_SECONDS, next);
       }
     }
 

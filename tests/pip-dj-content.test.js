@@ -14,6 +14,41 @@ const modestMouse = content.songCatalogues.find((item) => item.id === 'modest-mo
 const interludes = new Set(['Horn Intro', 'Dig Your Grave', 'Interlude (Milo)']);
 const mouseSong = (title) => ({ title, artist: 'Modest Mouse' });
 
+test('story bridges name outgoing and incoming music without repeating names in the story', () => {
+  const context = { previous: mouseSong('Float On'), current: { title: 'Enter Sandman', artist: 'Metallica' } };
+  assert.equal(content.composeTransition(context, 'A bedtime story with a heavy riff.'),
+    'That was Modest Mouse. Next up, Metallica, with Enter Sandman. A bedtime story with a heavy riff.');
+  assert.equal(content.composeTransition(context, 'Enter Sandman has a heavy riff.'),
+    'That was Modest Mouse. Next, Metallica. Enter Sandman has a heavy riff.');
+  assert.equal(content.composeTransition(context, 'Metallica play Enter Sandman.'),
+    'That was Modest Mouse. Metallica play Enter Sandman.');
+  assert.equal(content.composeTransition(context, 'Metallica take over.'),
+    'That was Modest Mouse. Next up, Enter Sandman. Metallica take over.');
+  context.previous = { title: 'One', artist: 'Metallica' };
+  assert.equal(content.composeTransition(context, 'Enter Sandman has a heavy riff.'),
+    'That was One. More from Metallica. Enter Sandman has a heavy riff.');
+  assert.equal(content.composeTransition({ current: context.current }, 'Enter Sandman has a heavy riff.'),
+    'Next, Metallica. Enter Sandman has a heavy riff.');
+  assert.equal(content.composeTransition({}, 'Unchanged.'), 'Unchanged.');
+  const presidents = { previous: song('Lump'), current: song('Kitty') };
+  const bit = 'Kitty, by the Presidents, captures that special relationship.';
+  assert.equal(content.composeTransition(presidents, bit), `That was Lump. ${bit}`);
+});
+
+test('transition warming and selection prefer full links without committing template history', () => {
+  const deck = content.createDeck(() => 0);
+  const untouched = content.createDeck(() => 0);
+  assert.deepEqual(deck.preloadTransitions(context), untouched.preloadTransitions(context));
+  const plan = deck.get(context, (text, entry) => entry.category === 'link');
+  assert.match(plan.text, /Previous Song.*Previous Artist.*Current Song.*Current Artist/);
+  assert.equal(plan.id, 'link-01');
+  plan.commit();
+  assert.notEqual(deck.preloadTransitions(context)[0], plan.text);
+  assert.ok(deck.preloadTransitions({ current: context.current }).every((text) => !text.includes('Previous')));
+  const same = { previous: { title: 'Previous', artist: 'Artist' }, current: { title: 'Current', artist: 'Artist' } };
+  for (const text of deck.preloadTransitions(same, 12)) assert.equal(text.match(/Artist/g).length, 1);
+});
+
 test('album data has unique identities, unambiguous aliases and two or three bounded bits per song', () => {
   const ids = new Set();
   const matches = new Map();

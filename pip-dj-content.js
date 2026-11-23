@@ -76,7 +76,7 @@
       return remaining[Math.floor(random() * remaining.length)];
     }
     function get(context = {}, accept = () => true) {
-      const entry = choose(render(context).filter((item) => accept(item.text)));
+      const entry = choose(render(context).filter((item) => accept(item.text, item)));
       if (!entry) return null;
       const reservedAt = revision;
       return Object.freeze({ ...entry, commit() {
@@ -106,6 +106,17 @@
         }
         return texts;
       },
+      preloadTransitions(context, count = 3) {
+        const category = valid(context.previous) ? 'link' : 'incoming';
+        const eligible = render(context).filter((entry) => entry.category === category);
+        const texts = [];
+        while (texts.length < count && eligible.length) {
+          const entry = choose(eligible);
+          texts.push(entry.text);
+          eligible.splice(eligible.indexOf(entry), 1);
+        }
+        return texts;
+      },
     });
   }
 
@@ -113,6 +124,7 @@
   const songCatalogues = [{
     id: 'pusa-1995',
     title: 'The Presidents of the United States of America',
+    spokenArtist: 'The Presidents',
     artists: ['The Presidents of the United States of America',
       'Presidents of the United States of America', 'The Presidents of the USA', 'The Presidents of the U.S.A.'],
     songs: [
@@ -303,6 +315,22 @@
     return { title: entry.spokenTitle || song.title, artist: match.catalogue.spokenArtist || song.artist };
   }
 
+  function composeTransition(context, text) {
+    if (!valid(context.current)) return text;
+    const current = spokenNames(context.current);
+    const previous = valid(context.previous) ? spokenNames(context.previous) : null;
+    const words = (value) => normalize(value).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const mentions = (name) => ` ${words(text)} `.includes(` ${words(name)} `);
+    const title = mentions(current.title);
+    const artist = mentions(current.artist);
+    const sameArtist = previous && normalize(context.current.artist) === normalize(context.previous.artist);
+    const back = previous ? sameArtist ? `That was ${previous.title}.` : `That was ${previous.artist}.` : '';
+    const incoming = !title && !artist ? `${sameArtist ? 'More from' : 'Next up,'} ${current.artist}${sameArtist ? ':' : ', with'} ${current.title}.`
+      : !artist ? `${sameArtist ? 'More from' : 'Next,'} ${current.artist}.`
+        : !title ? `Next up, ${current.title}.` : '';
+    return [back, incoming, text].filter(Boolean).join(' ');
+  }
+
   function createSongDeck(random) {
     const states = new Map();
     function get(song, accept = () => true) {
@@ -331,15 +359,18 @@
       state.pending = plan;
       return plan;
     }
-    return Object.freeze({ get, has: (song) => songIndex.has(catalogueKey(song)), preloadTexts(song) {
+    function preloadSongs(song) {
       const match = songIndex.get(catalogueKey(song));
       if (!match) return [];
-      // A bounded prediction from our authored sequence, never Plex's queue or Up Next.
-      // Four successors keep several short tracks ready without reading Plex's queue.
-      const upcoming = [1, 2, 3, 4].map((offset) => {
+      // Predictions from the authored sequence are never treated as actual incoming metadata.
+      return [1, 2, 3, 4].map((offset) => {
         const next = match.catalogue.songs[(match.index + offset) % match.catalogue.songs.length];
-        return get({ title: next.title, artist: match.catalogue.artists[0] }).text;
+        return { title: next.title, artist: song.artist };
       });
+    }
+    return Object.freeze({ get, has: (song) => songIndex.has(catalogueKey(song)), preloadSongs, preloadTexts(song) {
+      const upcoming = preloadSongs(song).map((next) => get(next).text);
+      if (!upcoming.length) return [];
       return [...new Set([...upcoming, get(song).text])];
     } });
   }
@@ -379,7 +410,7 @@
       .replace(/\{(previousTitle|previousArtist)\}/g, (_, field) => field === 'previousTitle' ? names.title : names.artist));
   }
 
-  const api = Object.freeze({ entries, songCatalogues, timeEndings, createDeck, createSongDeck, renderSongText, spokenNames, catalogueKey, preloadTexts, timeCheck, TIME_WINDOW_MS });
+  const api = Object.freeze({ entries, songCatalogues, timeEndings, createDeck, createSongDeck, renderSongText, spokenNames, composeTransition, catalogueKey, preloadTexts, timeCheck, TIME_WINDOW_MS });
   root.PlexLyricsPipDjContent = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

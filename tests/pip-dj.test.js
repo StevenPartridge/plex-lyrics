@@ -58,6 +58,7 @@ function harness(saved = [], voices = [{ name: 'Local', lang: 'en-US', localServ
   };
   const source = {
     getDjPlaybackSnapshot: () => ({ ...song }), getNowPlayingSnapshot: () => ({ ...song }),
+    getDjUpcomingSnapshot: () => options.upcoming?.() || null,
     observeDjPlayback(fn) { mediaListeners.add(fn); return () => mediaListeners.delete(fn); },
   };
   const previousSpeech = globalThis.PlexLyricsPipSpeech;
@@ -125,6 +126,10 @@ function builtInHarness(voiceChoice = '', saved = [], options = {}) {
   };
 }
 const settleSpeech = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+const assertStory = (actual, expected) => {
+  assert.ok(actual.endsWith(expected), `Expected intact story ending: ${expected}`);
+  assert.equal(actual.indexOf(expected), actual.lastIndexOf(expected), 'speak the saved/story text once');
+};
 
 const album = contentModule.songCatalogues.find((item) => item.id === 'pusa-1995');
 const albumArtist = album.artists[0];
@@ -132,6 +137,162 @@ const bitsFor = (title) => album.songs.find((item) => item.title === title).text
 
 const outgoingTexts = (song) => contentModule.preloadTexts(song)
   .filter((text) => !contentModule.preloadTexts(null).includes(text));
+
+test('a prepared automatic link identifies the actual incoming song after the outgoing artist', async () => {
+  const incoming = { title: 'Enter Sandman', artist: 'Metallica' };
+  const h = builtInHarness('', [], { upcoming: () => incoming });
+  Object.assign(h.song, { title: 'Float On', artist: 'Modest Mouse' });
+  h.dj.setEnabled(true); await settleSpeech();
+  assert.ok(h.preloads[0].texts.some((text) => text.includes('Metallica') && text.includes('Enter Sandman')),
+    'prepare the incoming identification while the outgoing music plays');
+  h.completePreload(); h.next(incoming.title, { artist: incoming.artist });
+  assert.match(h.clips[0]?.text || '', /Modest Mouse.*Enter Sandman.*Metallica|Modest Mouse.*Metallica.*Enter Sandman/);
+  assert.equal(h.requests.length, 0, 'the boundary must use only decoded ready speech');
+  h.clips[0].onend(); h.dj.close();
+});
+
+test('queue reads stay opt-in and bounded to twice a second during preparation', async () => {
+  let reads = 0;
+  const h = builtInHarness('', [], { upcoming() { reads++; return { title: 'Second', artist: 'Artist' }; } });
+  h.dj.update(); h.clock.tick(1000); h.dj.setVoice('kokoro:am_puck'); await settleSpeech();
+  assert.equal(reads, 0, 'disabled DJ never inspects queue state');
+  h.dj.setEnabled(true); await settleSpeech();
+  assert.equal(reads, 1);
+  for (let i = 0; i < 5; i++) h.dj.update();
+  h.clock.tick(499); assert.equal(reads, 1);
+  h.clock.tick(1); assert.equal(reads, 2);
+  h.dj.setEnabled(false); h.clock.tick(2000); h.dj.update();
+  assert.equal(reads, 2); h.dj.close();
+  const system = harness([], undefined, '', { upcoming() { throw new Error('System voices need no queue prediction'); } });
+  system.dj.setEnabled(true); system.next();
+  assert.match(system.spoken[0].text, /First.*Second/); system.dj.close();
+});
+
+test('missing metadata prepares only truthful general speech and never reads a queue', async () => {
+  const h = builtInHarness('', [], { now: new Date(2026, 10, 10, 16, 30),
+    upcoming() { throw new Error('No queue read without current song metadata'); } });
+  Object.assign(h.song, { title: '', artist: '' });
+  h.dj.setEnabled(true); await settleSpeech();
+  assert.equal(h.preloads[0].texts.length, 4);
+  for (const text of h.preloads[0].texts) assert.doesNotMatch(text, /undefined|null|First|Artist|\{[^}]+\}/);
+  h.completePreload(); h.dj.update(); assert.equal(h.pauses, 0); h.dj.close();
+});
+
+test('queue reorder cancels old preparation and warms the new successor without restarting stable work', async () => {
+  let next = { title: 'Wrong next', artist: 'Old Artist' };
+  const h = builtInHarness('', [], { upcoming: () => next });
+  h.dj.setEnabled(true); await settleSpeech(); const old = h.preloads[0];
+  next = { title: 'Actual next', artist: 'New Artist' };
+  h.clock.tick(500); await settleSpeech();
+  assert.equal(old.signal.aborted, true);
+  const fresh = h.preloads.at(-1);
+  assert.ok(fresh.texts[0].includes('Actual next'));
+  h.clock.tick(1000); await settleSpeech();
+  assert.equal(h.preloads.at(-1), fresh);
+  h.completePreload(0); h.completePreload(); await settleSpeech();
+  h.next(next.title, { artist: next.artist });
+  assert.match(h.clips[0].text, /First.*Actual next.*New Artist/);
+  assert.doesNotMatch(h.clips[0].text, /Wrong next|Old Artist/);
+  h.clips[0].onend(); h.dj.close();
+});
+
+test('skips, shuffle and a changed outgoing song cannot use a stale prepared pair', async () => {
+  for (const change of ['incoming', 'previous', 'missing', 'late']) {
+    const next = { title: 'Predicted', artist: 'Next Artist' };
+    const h = builtInHarness('', [], { upcoming: () => next });
+    h.dj.setEnabled(true); await settleSpeech(); h.completePreload();
+    if (change === 'previous') h.next('Different outgoing', { artist: 'Different Artist', currentTime: 30 });
+    if (change === 'missing') h.next('', { artist: '' });
+    h.next(change === 'incoming' ? 'Unexpected' : next.title,
+      { artist: next.artist, currentTime: change === 'late' ? 0.2 : 0.05 });
+    for (const clip of h.clips) {
+      if (change === 'incoming') assert.doesNotMatch(clip.text, /Predicted/);
+      if (change === 'previous') assert.doesNotMatch(clip.text, /First|by Artist\b/);
+      clip.onend();
+    }
+    if (change === 'late') assert.equal(h.clips.length + h.pauses, 0);
+    assert.equal(h.requests.length, 0); h.dj.close();
+  }
+});
+
+test('queued saved scripts retain priority and compose one concise bridge with optional time', async () => {
+  const next = { title: 'Enter Sandman', artist: 'Metallica' };
+  const saved = [{ ...next, kind: 'song', text: 'Enter Sandman has a heavy riff.' },
+    { kind: 'artist', artist: 'Metallica', text: 'Lower priority artist script.' }];
+  const h = builtInHarness('', saved, { upcoming: () => next, now: new Date(2026, 10, 10, 16, 30) });
+  Object.assign(h.song, { title: 'Float On', artist: 'Modest Mouse' });
+  h.dj.setEnabled(true); await settleSpeech();
+  const script = 'That was Modest Mouse. Next, Metallica. Enter Sandman has a heavy riff.';
+  assert.equal(h.preloads[0].texts[0], script);
+  assert.ok(h.preloads[0].texts.some((text) => text.startsWith("It's half past four.") && text.endsWith(script)));
+  h.completePreload(); h.next(next.title, { artist: next.artist });
+  const text = h.clips[0].text;
+  assert.ok(text.endsWith(script));
+  assert.equal(text.match(/Enter Sandman/g).length, 1);
+  assert.equal(text.match(/Metallica/g).length, 1);
+  assert.doesNotMatch(text, /Lower priority/);
+  assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), true);
+  h.clips[0].onend(); h.dj.close();
+});
+
+test('queued same-artist stories identify the artist once and preserve all listening modes', async () => {
+  const next = { title: 'Float On', artist: 'Modest Mouse' };
+  for (const frequency of ['every', 'few', 'authored']) {
+    const h = builtInHarness('', [], { upcoming: () => next });
+    Object.assign(h.song, { title: 'The World at Large', artist: next.artist });
+    h.dj.setListeningPreferences({ djFrequency: frequency, djTimeChecks: false });
+    h.dj.setEnabled(true); await settleSpeech(); h.completePreload(); h.next(next.title);
+    const text = h.clips[0].text;
+    assert.match(text, /^That was The World at Large\./);
+    assert.equal(text.match(/Modest Mouse/g).length, 1);
+    assert.equal(text.match(/Float On/g).length, 1);
+    h.clips[0].onend(); h.dj.close();
+  }
+});
+
+test('worst-case album buffering reserves queued override, four successors, clock and recent scripts within twelve clips', async () => {
+  const next = { title: 'Uncatalogued next', artist: 'Another Artist' };
+  for (const override of [false, true]) {
+    const saved = [
+      ...(override ? [{ ...next, kind: 'song', text: 'My queued override.' }] : []),
+      ...['one', 'two'].map((id) => ({ kind: 'song', title: id, artist: 'Saved Artist', text: `Recent script ${id}.` })),
+    ];
+    const h = builtInHarness('', saved, { upcoming: () => next, now: new Date(2026, 10, 10, 16, 30) });
+    Object.assign(h.song, { title: 'Kitty', artist: albumArtist });
+    h.dj.setEnabled(true); await settleSpeech();
+    const job = h.preloads[0];
+    assert.ok(job.texts.length <= 12);
+    assert.equal(new Set(job.texts).size, job.texts.length);
+    for (const title of ['Feather Pluckn', 'Lump', 'Stranger', 'Boll Weevil']) assert.ok(job.texts.includes(bitsFor(title)[0]));
+    for (const entry of saved.slice(-2)) assert.ok(job.texts.includes(entry.text));
+    assert.equal(job.texts.filter((text) => contentModule.preloadTexts(null).includes(text)).length, 2);
+    assert.ok(job.texts.some((text) => text.startsWith("It's half past four.") && text.includes(next.title)));
+    assert.ok(job.texts[0].includes(override ? 'My queued override.' : next.title));
+    assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
+    h.completePreload(); h.next(next.title, { artist: next.artist });
+    assert.ok(h.clips[0].text.includes(override ? 'My queued override.' : next.title));
+    h.clips[0].onend(); h.dj.close();
+  }
+});
+
+test('cold, failed and blocked queued speech never generates at the boundary or interrupts late', async () => {
+  for (const failure of ['cold', 'failed', 'blocked']) {
+    const next = { title: 'Second', artist: 'Artist' };
+    const h = builtInHarness('kokoro:random', [], { upcoming: () => next });
+    h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false });
+    h.dj.setEnabled(true); await settleSpeech();
+    const job = h.preloads[0];
+    if (failure === 'failed') job.resolve();
+    if (failure === 'blocked') for (const text of job.texts) h.cache(text, job.voice, false);
+    h.next();
+    assert.equal(h.clips.length + h.pauses + h.requests.length, 0);
+    await settleSpeech();
+    assert.equal(h.preloads.at(-1).voice, job.voice, 'a failed start keeps its random speaker');
+    h.song.currentTime = 10; h.completePreload(0); await settleSpeech(); h.clock.tick(500);
+    assert.equal(h.pauses, 0, 'late results cannot retry the same song');
+    h.dj.close();
+  }
+});
 
 test('buffered outgoing messages start preparing immediately while music keeps playing', async () => {
   const h = builtInHarness('kokoro:am_puck');
@@ -156,7 +317,7 @@ test('buffered album lookahead readies four successors before a run of short tra
   for (const [index, title] of titles.entries()) {
     h.next(title, { duration: 9 });
     assert.equal(h.clips.length, index + 1, `${title} is already ready without completing a new preload`);
-    assert.equal(h.clips.at(-1).text, bitsFor(title)[0]);
+    assertStory(h.clips.at(-1).text, bitsFor(title)[0]);
     h.clips.at(-1).onend(); await settleSpeech();
   }
   assert.equal(h.requests.length, 0); h.dj.close();
@@ -684,12 +845,12 @@ test('every Good News song and variant prewarms and plays through production DJ 
       for (const entry of mouse.songs) {
         const expected = entry.texts[round % entry.texts.length];
         assert.ok(h.preloads.at(-1).texts.includes(expected), `${entry.title} is prepared before its boundary`);
-        assert.ok(h.preloads.at(-1).texts.length <= 8);
+        assert.ok(h.preloads.at(-1).texts.length <= 12);
         h.completePreload();
         const before = h.clips.length;
         h.next(entry.title);
         assert.equal(h.clips.length, before + 1, `${entry.title} starts synchronously`);
-        assert.equal(h.clips.at(-1).text, expected);
+        assertStory(h.clips.at(-1).text, expected);
         assert.equal(h.clips.at(-1).voice, voice);
         assert.equal(h.requests.length, 0, 'automatic playback never requests foreground preparation');
         heard.add(expected);
@@ -710,7 +871,7 @@ test('Good News interludes retain ready successors, saved override priority and 
   assert.deepEqual(h.preloads[0].texts.slice(0, 2), [bits('Dig Your Grave')[0], bits('Bury Me with It')[0]]);
   h.completePreload(); h.next('Dig Your Grave', { duration: 12 }); h.clips.at(-1).onend();
   h.next('Bury Me with It', { duration: 229 });
-  assert.equal(h.clips.at(-1).text, bits('Bury Me with It')[0], 'no generation needed during the twelve-second track');
+  assertStory(h.clips.at(-1).text, bits('Bury Me with It')[0]);
   h.clips.at(-1).onend(); h.dj.close();
 
   const saved = [{ kind: 'artist', artist: 'Modest Mouse', text: 'My saved artist intro.' },
@@ -724,9 +885,9 @@ test('Good News interludes retain ready successors, saved override priority and 
   await settleSpeech(); override.song.currentTime = 5; override.completePreload(); await settleSpeech();
   assert.equal(override.pauses, 0, 'finishing preparation late leaves the song playing');
   override.next('Ocean Breathes Salty');
-  assert.equal(override.clips.at(-1).text, 'My saved artist intro.'); override.clips.at(-1).onend();
+  assertStory(override.clips.at(-1).text, 'My saved artist intro.'); override.clips.at(-1).onend();
   override.next('Float On');
-  assert.equal(override.clips.at(-1).text, 'My saved song intro.'); override.clips.at(-1).onend();
+  assertStory(override.clips.at(-1).text, 'My saved song intro.'); override.clips.at(-1).onend();
   override.dj.close();
 });
 
@@ -743,7 +904,7 @@ test('automatic song bits rotate per song while previews keep their own rotation
     h.next('Peaches'); h.start(); h.end();
   }
   const actual = h.spoken.slice(2).filter((_, index) => index % 2 === 1).map((item) => item.text);
-  assert.deepEqual(actual.slice(0, 3), bitsFor('Peaches'));
+  assert.deepEqual(actual.slice(0, 3).map((text) => bitsFor('Peaches').find((bit) => text.endsWith(bit))), bitsFor('Peaches'));
   assert.equal(new Set(actual.slice(3, 6)).size, 3);
   for (let i = 1; i < actual.length; i++) assert.notEqual(actual[i], actual[i - 1]);
   assert.equal(h.storage.get(djModule.STORAGE_KEY), saved);
@@ -757,11 +918,11 @@ test('saved song and artist text override curated bits, and removing them restor
   const customArtist = { kind: 'artist', title: '', artist: albumArtist, text: 'My artist intro.' };
   const h = harness([customSong, customArtist], undefined, '', { content: contentModule });
   h.dj.setEnabled(true); h.next('Peaches', { artist: albumArtist });
-  assert.equal(h.spoken.at(-1).text, customSong.text); h.start(); h.end();
+  assertStory(h.spoken.at(-1).text, customSong.text); h.start(); h.end();
   h.dj.save('song', h.song, '');
-  h.next('Lump'); assert.equal(h.spoken.at(-1).text, customArtist.text); h.start(); h.end();
+  h.next('Lump'); assertStory(h.spoken.at(-1).text, customArtist.text); h.start(); h.end();
   h.dj.save('artist', h.song, '');
-  h.next('Peaches'); assert.equal(h.spoken.at(-1).text, bitsFor('Peaches')[0]); h.start(); h.end();
+  h.next('Peaches'); assertStory(h.spoken.at(-1).text, bitsFor('Peaches')[0]); h.start(); h.end();
   assert.equal(h.dj.status().count, 0);
   h.dj.close();
 });
@@ -769,10 +930,10 @@ test('saved song and artist text override curated bits, and removing them restor
 test('a system voice that never starts does not consume a curated bit', () => {
   const h = harness([], undefined, '', { content: contentModule });
   h.dj.setEnabled(true); h.next('Peaches', { artist: albumArtist });
-  assert.equal(h.spoken.at(-1).text, bitsFor('Peaches')[0]);
+  assertStory(h.spoken.at(-1).text, bitsFor('Peaches')[0]);
   h.clock.tick(djModule.READY_MS);
   h.next('Lump'); h.start(); h.end();
-  h.next('Peaches'); assert.equal(h.spoken.at(-1).text, bitsFor('Peaches')[0]); h.start(); h.end();
+  h.next('Peaches'); assertStory(h.spoken.at(-1).text, bitsFor('Peaches')[0]); h.start(); h.end();
   h.dj.close();
 });
 
@@ -785,18 +946,18 @@ test('bundled voices prepare a bounded album prediction and play the actual matc
     'four authored successors and the current reservation warm before generic inference');
   assert.ok(job.texts.includes(bitsFor('Kitty')[0]));
   assert.ok(job.texts.includes(bitsFor('Feather Pluckn')[0]));
-  assert.equal(job.texts.length, 7);
+  assert.equal(job.texts.length, 11);
   h.completePreload();
   h.next('Feather Pluckin’');
   assert.equal(h.clips.length, 1);
-  assert.equal(h.clips[0].text, bitsFor('Feather Pluckn')[0]);
+  assertStory(h.clips[0].text, bitsFor('Feather Pluckn')[0]);
   assert.equal(h.clips[0].voice, 'kokoro:am_puck');
   assert.equal(h.requests.length, 0);
   h.clips[0].onend(); await settleSpeech();
   assert.ok(h.preloads.at(-1).texts.includes(bitsFor('Lump')[0]));
   assert.ok(h.preloads.at(-1).texts.includes(bitsFor('Feather Pluckn')[1]));
   h.song.currentTime = 150; h.dj.update(); await settleSpeech();
-  assert.ok(h.preloads.at(-1).texts.length <= 8);
+  assert.ok(h.preloads.at(-1).texts.length <= 12);
   h.dj.close();
 });
 
@@ -806,18 +967,18 @@ test('authored lookahead prepares the track after an interlude before leaving it
   const h = builtInHarness('', saved, { now: new Date(2026, 10, 10, 14, 29) });
   Object.assign(h.song, { title: 'Kitty', artist: albumArtist });
   h.dj.setEnabled(true); await settleSpeech();
-  assert.equal(h.preloads[0].texts.length, 10, 'five predictions, two generics, a clock clip and two saved scripts');
+  assert.equal(h.preloads[0].texts.length, 12, 'bounded stories, bridges, generics, clock and saved scripts');
   assert.equal(h.preloads[0].texts[0], bitsFor('Feather Pluckn')[0]);
   assert.equal(h.preloads[0].texts[1], bitsFor('Lump')[0]);
   h.completePreload();
   // Use an ordinary transition time to exercise the exact unprefixed cached bits.
   h.setTime(new Date(2026, 10, 10, 14, 10));
   h.next('Feather Pluckn');
-  assert.equal(h.clips[0].text, bitsFor('Feather Pluckn')[0]); h.clips[0].onend();
+  assertStory(h.clips[0].text, bitsFor('Feather Pluckn')[0]); h.clips[0].onend();
   // No newly started preload has completed during this simulated nine-second interlude.
   h.song.duration = 9; h.song.currentTime = 8.9; h.dj.update();
   h.next('Lump', { duration: 180 });
-  assert.equal(h.clips[1].text, bitsFor('Lump')[0], 'the following song was cached before the interlude');
+  assertStory(h.clips[1].text, bitsFor('Lump')[0]);
   assert.equal(h.requests.length, 0);
   h.clips[1].onend(); h.dj.close();
 });
@@ -840,7 +1001,7 @@ test('cold or blocked curated audio skips without consuming the bit or substitut
     h.next('Unknown');
     if (h.clips.length) h.clips.at(-1).onend();
     h.next('Feather Pluckn');
-    assert.equal(h.clips.at(-1).text, bitsFor('Feather Pluckn')[0]);
+    assertStory(h.clips.at(-1).text, bitsFor('Feather Pluckn')[0]);
     h.clips.at(-1).onend(); h.dj.close();
   }
 });
@@ -868,7 +1029,7 @@ test('album clock warming prepares the exact next bit without claiming time or s
   Object.assign(h.song, { title: 'Kitty', artist: albumArtist });
   h.dj.setEnabled(true); await settleSpeech();
   const clock = contentModule.timeCheck(new Date(2026, 10, 10, 14, 29));
-  const text = `${clock.lines[0]} ${bitsFor('Feather Pluckn')[0]}`;
+  const text = `${clock.lines[0]} ${contentModule.composeTransition({ previous: h.song, current: { title: 'Feather Pluckn', artist: albumArtist } }, bitsFor('Feather Pluckn')[0])}`;
   assert.ok(h.preloads[0].texts.includes(text));
   assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
   h.completePreload(); h.next('Feather Pluckn');
@@ -954,7 +1115,8 @@ test('early contextual buffering gets one final-30-playback-second refill withou
 
 test('canceling background preloads cannot play late audio or steal playback ownership', async () => {
   for (const action of ['transport', 'disable', 'close', 'voice', 'storage', 'seek', 'source']) {
-    const h = builtInHarness(); h.dj.setEnabled(true); await settleSpeech();
+    const h = builtInHarness('', [], { upcoming: () => ({ title: 'Second', artist: 'Artist' }) });
+    h.dj.setEnabled(true); await settleSpeech();
     const job = h.preloads[0];
     if (action === 'transport') h.dj.interrupt();
     if (action === 'disable') h.dj.setEnabled(false);
@@ -1197,7 +1359,7 @@ test('song text wins over artist fallback; end resumes exactly once', () => {
   const h = harness([entry(), entry('Artist intro', 'artist')]);
   h.dj.setEnabled(true);
   h.next();
-  assert.equal(h.spoken[0].text, 'About to play Second.');
+  assertStory(h.spoken[0].text, 'About to play Second.');
   assert.equal(h.spoken[0].volume, 0.6);
   assert.equal(h.song.paused, true);
   h.clock.tick(25);
@@ -1209,7 +1371,7 @@ test('song text wins over artist fallback; end resumes exactly once', () => {
   h.dj.update();
   assert.equal(h.spoken.length, 1);
   h.next('Third');
-  assert.equal(h.spoken[1].text, 'Artist intro');
+  assertStory(h.spoken[1].text, 'Artist intro');
 });
 
 test('random intros cover unsaved songs and artists without changing the saved library', () => {
@@ -1218,12 +1380,12 @@ test('random intros cover unsaved songs and artists without changing the saved l
   h.dj.setEnabled(true);
   assert.equal(h.spoken.length, 0, 'enabling still leaves the current song alone');
   h.next();
-  assert.equal(h.spoken[0].text, 'Coming up: Second, by Artist.');
+  assert.equal(h.spoken[0].text, 'First into Second, by Artist.');
   assert.equal(h.song.paused, true);
   h.start(); h.end();
   assert.equal(h.plays, 1);
   h.next('Third', { artist: 'Someone Else' });
-  assert.equal(h.spoken[1].text, 'Next up, Someone Else. This is Third.');
+  assert.equal(h.spoken[1].text, 'Second, by Artist, into Third, by Someone Else.');
   h.start(); h.end();
   assert.equal(h.plays, 2);
   assert.equal(h.storage.get(djModule.STORAGE_KEY), saved);
@@ -1234,7 +1396,7 @@ test('removing saved text restores random intros without recreating the entry', 
   const h = harness([entry()]);
   h.dj.save('song', entry(), '');
   h.dj.setEnabled(true); h.next();
-  assert.equal(h.spoken[0].text, 'Coming up: Second, by Artist.');
+  assert.equal(h.spoken[0].text, 'First into Second, by Artist.');
   assert.equal(h.dj.status().songText, '');
   assert.deepEqual(JSON.parse(h.storage.get(djModule.STORAGE_KEY)).entries, []);
 });
@@ -1295,7 +1457,7 @@ test('a new song gets its own random intro without inheriting the previous pause
   assert.equal(h.cancels, 1);
   assert.equal(h.plays, 0, 'canceling the old intro cannot resume the new song');
   assert.equal(h.song.paused, true, 'the new intro owns its own pause');
-  assert.equal(h.spoken[1].text, 'Coming up: Third, by Artist.');
+  assert.equal(h.spoken[1].text, 'Second into Third, by Artist.');
   staleEnd();
   assert.equal(h.plays, 0);
   assert.equal(h.song.paused, true);
@@ -1385,7 +1547,7 @@ test('storage write failure preserves the saved entry and the active in-memory l
   h.host.localStorage.setItem = () => { throw new Error('Quota'); };
   assert.throws(() => h.dj.save('song', entry(), 'Replacement'));
   h.dj.setEnabled(true); h.next();
-  assert.equal(h.spoken[0].text, 'Original');
+  assertStory(h.spoken[0].text, 'Original');
 });
 
 
@@ -1603,7 +1765,7 @@ test('random mode persists and selects a different local language-matched voice 
   for (const [index, expected] of ['alpha', 'beta', 'alpha'].entries()) {
     h.next(`Song ${index}`);
     assert.equal(h.spoken[index].voice.voiceURI, expected);
-    assert.equal(h.spoken[index].text, 'Saved artist intro');
+    assertStory(h.spoken[index].text, 'Saved artist intro');
     h.dj.update(); h.dj.status();
     h.listeners.get('voiceschanged')();
     assert.equal(draws, index + 1, 'refreshing and enumerating must not draw another voice');
@@ -1683,13 +1845,12 @@ test('random previews vary independently and do not advance the song voice seque
   h.dj.close();
 });
 
-test('DJ links can name the actual prior track, the incoming track, or both', () => {
+test('automatic DJ links name both actual tracks instead of randomly choosing an outgoing-only line', () => {
   const h = harness();
   h.dj.setEnabled(true);
   h.host.Math.random = () => (fixtureEntries.findIndex((entry) => entry.category === 'back') + 0.1) / fixtureEntries.length;
   h.next();
-  assert.equal(h.spoken[0].text, 'That was First, by Artist. Stay with me.');
-  assert.doesNotMatch(h.spoken[0].text, /Second/);
+  assert.equal(h.spoken[0].text, 'First into Second, by Artist.');
   h.start(); h.end();
   h.host.Math.random = () => 0.6;
   h.next('Third', { artist: 'New Artist' });
@@ -1698,8 +1859,7 @@ test('DJ links can name the actual prior track, the incoming track, or both', ()
   h.start(); h.end();
   h.host.Math.random = () => 0;
   h.next('Fourth');
-  assert.equal(h.spoken[2].text, 'Coming up: Fourth, by New Artist.');
-  assert.doesNotMatch(h.spoken[2].text, /Third/);
+  assert.equal(h.spoken[2].text, 'Third into Fourth, by New Artist.');
   h.dj.close();
 });
 
@@ -1709,7 +1869,7 @@ test('history follows observed tracks with DJ off and ignores incomplete metadat
   h.dj.setEnabled(true);
   h.host.Math.random = () => (fixtureEntries.findIndex((entry) => entry.category === 'back') + 0.1) / fixtureEntries.length;
   h.next('Second', { artist: 'Other Artist' });
-  assert.equal(h.spoken[0].text, 'That was First, by Artist. Stay with me.');
+  assert.equal(h.spoken[0].text, 'First, by Artist, into Second, by Other Artist.');
   h.start(); h.end(); h.dj.setEnabled(false);
   h.next('Third');
   h.dj.preview();
@@ -1725,7 +1885,7 @@ test('preview keeps its own pool and uses plain continuity copy when metadata is
   assert.equal(h.spoken[0].text, 'Coming up: First, by Artist.');
   assert.equal(h.spoken[1].text, 'Next up, Artist. This is First.');
   h.dj.setEnabled(true); h.next();
-  assert.equal(h.spoken[2].text, 'Coming up: Second, by Artist.');
+  assert.equal(h.spoken[2].text, 'First into Second, by Artist.');
   h.start(); h.end(); h.dj.setEnabled(false);
   Object.assign(h.song, { title: 'Plex Music', artist: '', element: null, paused: true });
   h.dj.preview();
@@ -1749,7 +1909,7 @@ test('a successful time check leads into the DJ clip and is heard at most once f
   h.start(); h.end();
   assert.equal(h.storage.get(djModule.TIME_STORAGE_KEY), String(wallTime(16, 30).getTime()));
   h.setTime(wallTime(16, 32)); h.next('Third');
-  assert.equal(h.spoken[1].text, 'A saved artist introduction.');
+  assertStory(h.spoken[1].text, 'A saved artist introduction.');
   h.start(); h.end();
   h.setTime(wallTime(17)); h.next('Fourth');
   assert.match(h.spoken[2].text, /^It's five o'clock/);
@@ -1769,7 +1929,7 @@ test('the first spoken clip gets one 50 percent decision and a loss is not retri
     const firstDraws = draws;
     for (const title of ['Third', 'Fourth', 'Fifth']) {
       h.next(title); h.start(); h.end();
-      assert.equal(h.spoken.at(-1).text, 'A saved artist introduction.');
+      assertStory(h.spoken.at(-1).text, 'A saved artist introduction.');
     }
     assert.equal(draws, firstDraws, 'rapid track changes must not reroll a declined half-hour check');
     assert.equal(firstDraws, included ? 2 : 1);
@@ -1785,13 +1945,13 @@ test('half-hour decisions survive reopening, cover the whole window, and do not 
     h.dj.setEnabled(true); h.next(); h.start(); h.end(); h.dj.close();
     const reopened = harness([], undefined, '', { storage: h.storage, now: wallTime(16, 33) });
     reopened.dj.setEnabled(true); reopened.next();
-    assert.equal(reopened.spoken[0].text, 'A saved artist introduction.');
+    assertStory(reopened.spoken[0].text, 'A saved artist introduction.');
     reopened.start(); reopened.end();
     reopened.setTime(wallTime(16, 59)); reopened.next('Third');
     assert.match(reopened.spoken[1].text, /^We're coming up to five o'clock/);
     reopened.start(); reopened.end();
     reopened.setTime(wallTime(16, 30)); reopened.next('Fourth');
-    assert.equal(reopened.spoken[2].text, 'A saved artist introduction.');
+    assertStory(reopened.spoken[2].text, 'A saved artist introduction.');
     reopened.dj.close();
   }
 });
@@ -1800,7 +1960,7 @@ test('time is considered only for a playing clip near a half hour, not by a time
   const h = harness(savedArtist());
   h.host.Math.random = () => { throw new Error('No clock draw expected outside the window'); };
   h.dj.setEnabled(true); h.next(); h.start(); h.end();
-  assert.equal(h.spoken[0].text, 'A saved artist introduction.');
+  assertStory(h.spoken[0].text, 'A saved artist introduction.');
   assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
   h.dj.setEnabled(false); h.setTime(wallTime(16, 30)); h.next('Third');
   h.dj.setEnabled(true);
@@ -1838,7 +1998,7 @@ test('a time-state write failure leaves playback intact and keeps the in-session
   assert.doesNotThrow(() => h.start());
   h.end();
   h.next('Third');
-  assert.equal(h.spoken[1].text, 'A saved artist introduction.');
+  assertStory(h.spoken[1].text, 'A saved artist introduction.');
   h.start(); h.end();
   assert.equal(h.plays, 2);
   h.dj.close();
@@ -1848,7 +2008,7 @@ test('custom artist scripts keep their authored ending and built-in links are on
   const h = harness(savedArtist());
   h.dj.setEnabled(true); h.next(); h.start(); h.end(); h.clock.tick(3000);
   assert.equal(h.spoken.length, 1);
-  assert.equal(h.spoken[0].text, 'A saved artist introduction.');
+  assertStory(h.spoken[0].text, 'A saved artist introduction.');
   assert.equal(h.plays, 1);
   h.dj.close();
 });
@@ -2012,7 +2172,7 @@ test('time checks off makes no draw or claim, then enabling retains the chance a
     const h = harness(savedArtist(), undefined, '', { now: wallTime(16, 30) });
     h.dj.setListeningPreferences({ djTimeChecks: false }); h.dj.setEnabled(true);
     h.host.Math.random = () => { throw new Error('Disabled clock must not draw'); };
-    h.next('Clock off'); assert.equal(h.spoken.at(-1).text, 'A saved artist introduction.'); h.start(); h.end();
+    h.next('Clock off'); assertStory(h.spoken.at(-1).text, 'A saved artist introduction.'); h.start(); h.end();
     assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
     h.dj.setListeningPreferences({ djTimeChecks: true });
     h.host.Math.random = () => chance;
@@ -2020,7 +2180,7 @@ test('time checks off makes no draw or claim, then enabling retains the chance a
     h.start(); h.end(); const claimed = h.storage.get(djModule.TIME_STORAGE_KEY);
     h.dj.setListeningPreferences({ djTimeChecks: false }); h.dj.setListeningPreferences({ djTimeChecks: true });
     h.host.Math.random = () => { throw new Error('A claimed clock must not reroll'); };
-    h.next('No reroll'); assert.equal(h.spoken.at(-1).text, 'A saved artist introduction.'); h.start(); h.end();
+    h.next('No reroll'); assertStory(h.spoken.at(-1).text, 'A saved artist introduction.'); h.start(); h.end();
     assert.equal(h.storage.get(djModule.TIME_STORAGE_KEY), claimed);
     h.dj.close();
   }
@@ -2032,7 +2192,7 @@ test('time toggle cancels an unstarted clock clip and stale callbacks cannot cla
   const stale = h.spoken.at(-1).onstart;
   h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false }); stale();
   assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false); assert.equal(h.song.paused, false);
-  h.next('Fresh start'); assert.equal(h.spoken.length, 2); assert.equal(h.spoken.at(-1).text, 'A saved artist introduction.');
+  h.next('Fresh start'); assert.equal(h.spoken.length, 2); assertStory(h.spoken.at(-1).text, 'A saved artist introduction.');
   h.start(); h.end();
   assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
   h.dj.close();
@@ -2128,7 +2288,7 @@ test('spoken forms use the same rendered text for lookahead, ready playback and 
   assert.ok(h.preloads[0].texts.includes(rendered));
   assert.equal(h.pauses, 0, 'preparation keeps music running');
   h.completePreload(); await settleSpeech(); h.next(song.title, { artist });
-  assert.equal(h.clips.at(-1).text, rendered);
+  assertStory(h.clips.at(-1).text, rendered);
   assert.equal(h.song.title, 'Feather Pluckn'); assert.equal(h.song.artist, artist);
   h.clips.at(-1).onend();
   h.dj.preview(); h.resolve(); await settleSpeech();
