@@ -135,6 +135,78 @@ function createAdapterHarness(document, navigator = {}) {
   return { clock, source: plexAdapterModule.create(hostWindow) };
 }
 
+function createQueueHarness() {
+  // The real Redux selector contract is recorded in docs/dj-queue-source.md.
+  const track = (title, artist) => ({ type: 'track', title, grandparentTitle: artist });
+  const state = { ui: { audioVideoPlayer: { isOpen: true, playQueue: {
+    playQueueItems: ['queue:a', 'queue:b', 'queue:c'], currentIndex: 0,
+    playQueueSelectedItemID: 'a', length: 3, repeat: false,
+  } } }, entities: {
+    playQueueItems: Object.fromEntries(['a', 'b', 'c'].map((id) => [`queue:${id}`, { playQueueItemID: id, metadataItem: `track:${id}` }])),
+    metadataItems: { 'track:a': track('Float On', 'Modest Mouse'), 'track:b': track('Enter Sandman', 'Metallica'),
+      'track:c': track('One', 'Metallica') },
+  } };
+  let reads = 0;
+  const store = { getState() { reads++; return state; } };
+  const anchor = createElement();
+  anchor.__reactFiber$queue = { memoizedProps: {}, return: { memoizedProps: { store }, return: null } };
+  const document = { querySelector: (selector) => selector === '[data-testid="playerControlsContainer"]' ? anchor : null };
+  const metadata = { title: 'Float On', artist: 'Modest Mouse' };
+  const h = createAdapterHarness(document, { mediaSession: { metadata } });
+  return { ...h, state, anchor, metadata, queue: state.ui.audioVideoPlayer.playQueue, store, get reads() { return reads; } };
+}
+
+test('DJ reads the existing ordered Plex playback queue without UI actions or store serialization', () => {
+  const h = createQueueHarness();
+  h.anchor.__reactFiber$queue = { memoizedProps: { store: { getState: () => ({ positionMilliseconds: 42000 }) } },
+    return: h.anchor.__reactFiber$queue };
+  Object.defineProperty(h.state, 'user', { get() { throw new Error('Unrelated/private state must stay unread'); } });
+  assert.deepEqual(h.source.getDjUpcomingSnapshot(), { title: 'Enter Sandman', artist: 'Metallica' });
+  h.queue.playQueueItems = ['queue:a', 'queue:c', 'queue:b'];
+  h.queue.playQueueShuffled = true;
+  assert.deepEqual(h.source.getDjUpcomingSnapshot(), { title: 'One', artist: 'Metallica' });
+  h.state.entities.metadataItems['track:c'].originalTitle = 'Actual Track Artist';
+  assert.equal(h.source.getDjUpcomingSnapshot().artist, 'Actual Track Artist');
+  h.queue.currentIndex = 2; h.queue.playQueueSelectedItemID = 'b';
+  Object.assign(h.metadata, { title: 'Enter Sandman', artist: 'Metallica' });
+  assert.equal(h.source.getDjUpcomingSnapshot(), null);
+  h.queue.repeat = true;
+  assert.equal(h.source.getDjUpcomingSnapshot().title, 'Float On');
+  h.queue.length = 5;
+  assert.equal(h.source.getDjUpcomingSnapshot(), null, 'an unloaded queue window never wraps');
+});
+
+test('DJ queue reads reject stale, incomplete, pending and unsupported playback state', () => {
+  for (const change of [
+    (h) => { h.metadata.title = 'Another song'; },
+    (h) => { h.metadata.artist = ''; },
+    (h) => { h.queue.playQueueSelectedItemID = 'b'; },
+    (h) => { delete h.queue.playQueueSelectedItemID; delete h.state.entities.playQueueItems['queue:a'].playQueueItemID; },
+    (h) => { h.queue.playQueueSelectedItemID = ''; h.state.entities.playQueueItems['queue:a'].playQueueItemID = ''; },
+    (h) => { h.queue.currentIndex = -1; },
+    (h) => { h.queue.isUpdatePending = true; },
+    (h) => { h.state.ui.audioVideoPlayer.isPlayQueueLoading = true; },
+    (h) => { h.state.ui.audioVideoPlayer.isOpen = false; },
+    (h) => { h.state.ui.audioVideoPlayer.repeatOne = true; },
+    (h) => { delete h.state.entities.metadataItems['track:b']; },
+    (h) => { h.state.entities.metadataItems['track:b'].type = 'movie'; },
+    (h) => { h.state.entities.playQueueItems['queue:b'].advertisement = true; },
+    (h) => { h.anchor.isConnected = false; },
+    (h) => { h.store.getState = () => { throw new Error('rendering'); }; },
+  ]) {
+    const h = createQueueHarness(); change(h);
+    assert.equal(h.source.getDjUpcomingSnapshot(), null);
+  }
+  const h = createQueueHarness();
+  let chain = h.anchor.__reactFiber$queue;
+  for (let i = 0; i < 85; i++) chain = { memoizedProps: {}, return: chain };
+  h.anchor.__reactFiber$queue = chain;
+  assert.equal(h.source.getDjUpcomingSnapshot(), null);
+  assert.equal(h.reads, 0, 'ancestor search is bounded');
+  chain.return = chain;
+  assert.equal(h.source.getDjUpcomingSnapshot(), null, 'cycles cannot hang a refresh');
+});
+
 function createRatingDocument(initialRawValue = 6, options = {}) {
   const container = createElement({ left: -1000, top: 100, width: 100, height: 24 });
   const gestureSurface = createElement({ left: -1000, top: 100, width: 100, height: 24 });

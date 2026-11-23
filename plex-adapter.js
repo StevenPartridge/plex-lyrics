@@ -200,6 +200,60 @@
     };
   }
 
+  function getDjUpcomingSnapshot() {
+    // Plex Web 4.163.0 selectors 29606/37140/23498/84074; see docs/dj-queue-source.md.
+    // Only the playback control's ancestors are searched, never arbitrary page/store objects.
+    const anchor = document.querySelector('[data-testid="playerControlsContainer"]')
+      || document.querySelector('[data-testid="playerControls"]');
+    if (!anchor?.isConnected) return null;
+    try {
+      let fiber = getReactFiber(anchor);
+      const visited = new Set();
+      while (fiber && visited.size < 80 && !visited.has(fiber)) {
+        visited.add(fiber);
+        const store = fiber.memoizedProps?.store;
+        if (typeof store?.getState === 'function') {
+          const state = store.getState();
+          const player = state?.ui?.audioVideoPlayer;
+          // Plex nests a position-only Redux Provider inside the app Provider.
+          if (!player || !state?.entities) { fiber = fiber.return; continue; }
+          const queue = player?.playQueue;
+          const ids = queue?.playQueueItems;
+          const index = queue?.currentIndex;
+          if (!player?.isOpen || player.isPlayQueueLoading || player.repeatOne || queue?.isUpdatePending
+            || !Array.isArray(ids) || !Number.isInteger(index) || index < 0 || index >= ids.length) return null;
+          const items = state?.entities?.playQueueItems;
+          const metadata = state?.entities?.metadataItems;
+          const item = items?.[ids[index]];
+          const selected = queue.playQueueSelectedItemID;
+          if (!item || selected == null || selected === '' || item.playQueueItemID == null || item.playQueueItemID === ''
+            || String(item.playQueueItemID) !== String(selected)) return null;
+          const names = (entry) => {
+            const track = metadata?.[entry?.metadataItem];
+            if (entry?.advertisement || track?.type !== 'track') return null;
+            const title = core.cleanText(track.title);
+            const artist = core.cleanText(track.originalTitle || track.grandparentTitle);
+            return title && artist ? { title, artist } : null;
+          };
+          const current = names(item);
+          const playing = getMediaSessionMetadata();
+          const normalized = (text) => core.cleanText(text).normalize('NFKC').toLowerCase();
+          if (!current || normalized(current.title) !== normalized(playing.title)
+            || normalized(current.artist) !== normalized(playing.artist)) return null;
+          let next = index + 1;
+          if (next >= ids.length) {
+            // A partial loaded window must never wrap or infer an unseen successor.
+            if (!queue.repeat || queue.length !== ids.length) return null;
+            next = 0;
+          }
+          return names(items?.[ids[next]]);
+        }
+        fiber = fiber.return;
+      }
+    } catch (ignored) { /* Private Plex/React state can disappear during a render. */ }
+    return null;
+  }
+
   function observeDjPlayback(callback) {
     const types = ['play', 'playing', 'pause', 'ended', 'emptied', 'loadedmetadata',
       'durationchange', 'seeking', 'seeked', 'ratechange', 'volumechange'];
@@ -815,6 +869,7 @@
       ensureLyricsVisible: ensureLyricsVisibleForPip,
       getNowPlayingSnapshot,
       getDjPlaybackSnapshot,
+      getDjUpcomingSnapshot,
       observeDjPlayback,
       getRatingSnapshot,
       getVolumeSnapshot,
