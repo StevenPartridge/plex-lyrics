@@ -93,7 +93,7 @@ test('Good News matching keeps bonuses and explicit alternate editions outside t
   assert.equal(deck.get({ title: 'Float On', artist: presidents.artists[0] }), null);
 });
 
-test('Good News rotations and two-song predictions cover every interlude and wrap without consuming bits', () => {
+test('Good News rotations and four-song predictions cover every interlude and wrap without consuming bits', () => {
   const deck = content.createSongDeck(() => 0);
   for (let round = 0; round < 7; round++) {
     for (const [index, entry] of modestMouse.songs.entries()) {
@@ -101,7 +101,7 @@ test('Good News rotations and two-song predictions cover every interlude and wra
       Object.defineProperty(current, 'upNext', { get() { throw new Error('No Plex queue reads'); } });
       const plan = deck.get(current);
       assert.equal(plan.text, entry.texts[round % entry.texts.length]);
-      const predicted = [1, 2].map((offset) => deck.get(mouseSong(modestMouse.songs[(index + offset) % 16].title)).text);
+      const predicted = [1, 2, 3, 4].map((offset) => deck.get(mouseSong(modestMouse.songs[(index + offset) % 16].title)).text);
       assert.deepEqual(deck.preloadTexts(current), [...predicted, plan.text]);
       assert.equal(deck.get(current), plan);
       plan.commit();
@@ -150,7 +150,7 @@ test('preparing an authored sequence reserves clips without consuming rotation o
   Object.defineProperty(current, 'upNext', { get() { throw new Error('No queue access'); } });
   const plan = deck.get(current);
   for (let i = 0; i < 5; i++) {
-    assert.deepEqual(deck.preloadTexts(current), [presidents.songs[1].texts[0], presidents.songs[2].texts[0], plan.text]);
+    assert.deepEqual(deck.preloadTexts(current), [...presidents.songs.slice(1, 5).map((song) => song.texts[0]), plan.text]);
     assert.equal(deck.get(current), plan);
   }
   plan.commit();

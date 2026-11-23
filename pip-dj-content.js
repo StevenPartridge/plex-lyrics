@@ -95,11 +95,11 @@
         const { commit, ...entry } = plan;
         return entry;
       },
-      preloadTexts(song) {
+      preloadTexts(song, count = 2) {
         const eligible = render({ previous: song }).filter((entry) => entry.category === 'back');
         const texts = [];
-        // Reserve two slots without counting either as heard or retaining song metadata.
-        while (texts.length < 2 && eligible.length) {
+        // Reserve a bounded subset without counting it as heard or retaining song metadata.
+        while (texts.length < count && eligible.length) {
           const entry = choose(eligible);
           texts.push(entry.text);
           eligible.splice(eligible.indexOf(entry), 1);
@@ -335,8 +335,8 @@
       const match = songIndex.get(catalogueKey(song));
       if (!match) return [];
       // A bounded prediction from our authored sequence, never Plex's queue or Up Next.
-      // Two successors let a long track prepare the song after a short interlude.
-      const upcoming = [1, 2].map((offset) => {
+      // Four successors keep several short tracks ready without reading Plex's queue.
+      const upcoming = [1, 2, 3, 4].map((offset) => {
         const next = match.catalogue.songs[(match.index + offset) % match.catalogue.songs.length];
         return get({ title: next.title, artist: match.catalogue.artists[0] }).text;
       });

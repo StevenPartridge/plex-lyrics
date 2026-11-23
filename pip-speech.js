@@ -135,7 +135,7 @@
       if (decoded.has(key)) { decodedBytes -= decoded.get(key).bytes; decoded.delete(key); }
       decoded.set(key, { clip, bytes: samples.byteLength });
       decodedBytes += samples.byteLength;
-      while (decodedBytes > 8 * 1024 * 1024 || decoded.size > 8) {
+      while (decodedBytes > 16 * 1024 * 1024 || decoded.size > 12) {
         const oldest = decoded.keys().next().value;
         decodedBytes -= decoded.get(oldest).bytes;
         decoded.delete(oldest);
@@ -146,10 +146,16 @@
       voices: VOICES, warm, prepare, ready: readyClip, status: () => state,
       async preload(texts, voice, signal) {
         if (!VOICES.some((item) => item.voiceURI === voice)) return;
+        let failure;
         for (const text of texts) {
           if (closed || signal?.aborted) return;
-          await prepare(text, voice, signal, 'preload');
+          try { await prepare(text, voice, signal, 'preload'); }
+          catch (error) {
+            if (closed || signal?.aborted) throw error;
+            failure = error;
+          }
         }
+        if (failure) throw failure;
       },
       close() {
         if (closed) return;

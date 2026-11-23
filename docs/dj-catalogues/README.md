@@ -167,23 +167,25 @@ still apply before music may pause.
 
 ## Background warming
 
-`deck.preloadTexts(song)` reserves one bit for each of the next two songs in the
+`deck.preloadTexts(song)` reserves one bit for each of the next four songs in the
 **authored** album order, then one for the current song. Predictions wrap at
-the end. Two-song lookahead lets a preceding long track prepare both a short
-interlude and the song after it.
-This predicts ordinary album playback from bundled data; it does not inspect a
-Plex queue or guarantee an unexpected shuffle jump will have ready audio.
-Playback always rematches the actual incoming artist/title pair.
+the end. Preparation starts immediately, letting a preceding long track prepare
+several short successors. This predicts ordinary album playback from bundled
+data; it does not inspect a Plex queue or guarantee an unexpected shuffle jump
+will have ready audio. Playback always rematches the actual incoming artist/title.
 
-These three predictions come first in the inference batch, before generic
+These five predictions come first in the inference batch, before generic
 speech. They replace outgoing-song warmups for a matched album. Two generic
 links, up to two recent custom entries, and one relevant clock-prefixed predicted
-bit can share the batch, for at most eight texts. Unmatched songs retain three
-generic warmups and up to two outgoing-song links. Existing byte/clip cache limits,
-voice reservation, cancellation, and foreground-preview priority remain in
-force. `preloadTexts` reserves choices without consuming them. Do not warm every
-variant of every album: that would evict useful clips from the eight-clip PiP
-cache. Content and speech assets ship locally.
+bit can share the batch, for at most ten texts. Unmatched songs immediately
+prepare three outgoing links and two generic transitions. The final 30 playback
+seconds offer one refill, allowing ongoing work to finish first. Background
+preparation continues past an individual failed clip; cancellation still stops
+remaining work. Voice reservation and foreground-preview priority remain in force.
+`preloadTexts` reserves choices without consuming them. Do not warm every variant
+of every album: that would evict useful clips from the twelve-clip/16 MiB PiP
+cache. The worker cache remains bounded to 32 clips/24 MiB. Content and speech
+assets ship locally.
 
 ## Verification and shared-checkout handoff
 

@@ -133,6 +133,50 @@ const bitsFor = (title) => album.songs.find((item) => item.title === title).text
 const outgoingTexts = (song) => contentModule.preloadTexts(song)
   .filter((text) => !contentModule.preloadTexts(null).includes(text));
 
+test('buffered outgoing messages start preparing immediately while music keeps playing', async () => {
+  const h = builtInHarness('kokoro:am_puck');
+  h.dj.setEnabled(true); await settleSpeech();
+  const expected = outgoingTexts(h.song).slice(0, 3);
+  assert.deepEqual(h.preloads[0].texts.slice(0, 3), expected,
+    'prepare useful outgoing messages before generic speech, more than 30 seconds ahead');
+  assert.equal(h.pauses + h.plays, 0);
+  h.completePreload(); h.next();
+  assert.equal(h.clips[0].text, expected[0]);
+  assert.equal(h.requests.length, 0);
+  h.clips[0].onend(); h.dj.close();
+});
+
+test('buffered album lookahead readies four successors before a run of short tracks', async () => {
+  const h = builtInHarness('kokoro:am_puck');
+  Object.assign(h.song, { title: 'Kitty', artist: albumArtist });
+  h.dj.setEnabled(true); await settleSpeech();
+  const titles = ['Feather Pluckn', 'Lump', 'Stranger', 'Boll Weevil'];
+  assert.deepEqual(h.preloads[0].texts.slice(0, 4), titles.map((title) => bitsFor(title)[0]));
+  h.completePreload();
+  for (const [index, title] of titles.entries()) {
+    h.next(title, { duration: 9 });
+    assert.equal(h.clips.length, index + 1, `${title} is already ready without completing a new preload`);
+    assert.equal(h.clips.at(-1).text, bitsFor(title)[0]);
+    h.clips.at(-1).onend(); await settleSpeech();
+  }
+  assert.equal(h.requests.length, 0); h.dj.close();
+});
+
+test('the final-30-second refill does not cancel a slow buffer that is still preparing', async () => {
+  const h = builtInHarness('kokoro:am_puck');
+  h.dj.setEnabled(true); await settleSpeech();
+  const job = h.preloads[0];
+  h.song.currentTime = 150; h.dj.update(); await settleSpeech();
+  assert.equal(job.signal.aborted, false);
+  assert.equal(h.preloads.length, 1);
+  h.completePreload(); await settleSpeech(); h.dj.update(); await settleSpeech();
+  assert.equal(h.preloads.length, 2, 'refill after ongoing work finishes inside the end window');
+  h.completePreload(); await settleSpeech(); h.dj.update(); await settleSpeech();
+  assert.equal(h.preloads.length, 2, 'only one final refill per track');
+  h.next();
+  assert.equal(h.clips.length, 1); h.clips[0].onend(); h.dj.close();
+});
+
 test('Skip intro cancels pending system startup once and preserves opt-in and unconsumed frequency', () => {
   const h = harness([entry('Saved artist intro.', 'artist')]);
   h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false });
@@ -537,7 +581,7 @@ test('production outgoing preloads and ready selection cover all twelve template
     const possible = outgoingTexts(h.song);
     h.song.currentTime = 155; h.dj.update(); await settleSpeech();
     const warmed = h.preloads.at(-1).texts.filter((text) => possible.includes(text));
-    assert.equal(warmed.length, 2);
+    assert.equal(warmed.length, 3);
     assert.ok(h.preloads.at(-1).texts.length <= 5);
     for (const text of warmed) h.cache(text);
     const count = h.clips.length;
@@ -571,13 +615,13 @@ test('cold, blocked, failed, canceled and late outgoing speech leaves its templa
     h.dj.interrupt(); staleStart?.(); h.song.paused = false;
     h.song.currentTime = 155; h.dj.update(); await settleSpeech();
     const possible = outgoingTexts(h.song);
-    assert.deepEqual(h.preloads.at(-1).texts.filter((text) => possible.includes(text)), possible.slice(0, 2), failure);
+    assert.deepEqual(h.preloads.at(-1).texts.filter((text) => possible.includes(text)), possible.slice(0, 3), failure);
     h.cache(possible[0]); h.next('Retry');
     assert.equal(h.clips.at(-1).text, possible[0], failure);
     h.clips.at(-1).onend(); await settleSpeech();
     h.song.currentTime = 155; h.dj.update(); await settleSpeech();
     const afterStart = outgoingTexts(h.song);
-    assert.deepEqual(h.preloads.at(-1).texts.filter((text) => afterStart.includes(text)), afterStart.slice(1, 3), failure);
+    assert.deepEqual(h.preloads.at(-1).texts.filter((text) => afterStart.includes(text)), afterStart.slice(1, 4), failure);
     h.dj.close();
   }
 });
@@ -595,14 +639,14 @@ test('outgoing warming and ready selection share heard history across metadata a
   const possible = outgoingTexts(h.song);
   const job = h.preloads.at(-1);
   assert.equal(job.voice, 'kokoro:am_puck');
-  assert.deepEqual(job.texts.filter((text) => possible.includes(text)), possible.slice(1, 3));
+  assert.deepEqual(job.texts.filter((text) => possible.includes(text)), possible.slice(1, 4));
   h.cache(possible[0], job.voice); h.cache(possible[2], job.voice);
   h.next('A different artist', { artist: 'New Artist' });
   assert.equal(h.clips.at(-1).text, possible[2], 'choose unheard ready text over a heard ready template');
   h.clips.at(-1).onend(); await settleSpeech();
   h.song.currentTime = 155; h.dj.update(); await settleSpeech();
   const changed = outgoingTexts(h.song);
-  assert.deepEqual(h.preloads.at(-1).texts.filter((text) => changed.includes(text)), [changed[1], changed[3]]);
+  assert.deepEqual(h.preloads.at(-1).texts.filter((text) => changed.includes(text)), [changed[1], changed[3], changed[4]]);
   h.dj.close();
 });
 
@@ -624,7 +668,7 @@ test('saved and authored intros and preview do not consume the outgoing template
     h.next('Ordinary', { artist: 'Uncatalogued Artist', currentTime: 100 });
     h.song.currentTime = 155; h.dj.update(); await settleSpeech();
     const ordinary = outgoingTexts(h.song);
-    assert.deepEqual(h.preloads.at(-1).texts.filter((text) => ordinary.includes(text)), ordinary.slice(0, 2), kind);
+    assert.deepEqual(h.preloads.at(-1).texts.filter((text) => ordinary.includes(text)), ordinary.slice(0, 3), kind);
     h.dj.close();
   }
 });
@@ -737,11 +781,11 @@ test('bundled voices prepare a bounded album prediction and play the actual matc
   Object.assign(h.song, { title: 'Kitty', artist: albumArtist });
   h.dj.setEnabled(true); await settleSpeech();
   const job = h.preloads[0];
-  assert.deepEqual(job.texts.slice(0, 3), [bitsFor('Feather Pluckn')[0], bitsFor('Lump')[0], bitsFor('Kitty')[0]],
-    'both authored successors warm before generic inference');
+  assert.deepEqual(job.texts.slice(0, 5), ['Feather Pluckn', 'Lump', 'Stranger', 'Boll Weevil', 'Kitty'].map((title) => bitsFor(title)[0]),
+    'four authored successors and the current reservation warm before generic inference');
   assert.ok(job.texts.includes(bitsFor('Kitty')[0]));
   assert.ok(job.texts.includes(bitsFor('Feather Pluckn')[0]));
-  assert.equal(job.texts.length, 5);
+  assert.equal(job.texts.length, 7);
   h.completePreload();
   h.next('Feather Pluckin’');
   assert.equal(h.clips.length, 1);
@@ -762,7 +806,7 @@ test('authored lookahead prepares the track after an interlude before leaving it
   const h = builtInHarness('', saved, { now: new Date(2026, 10, 10, 14, 29) });
   Object.assign(h.song, { title: 'Kitty', artist: albumArtist });
   h.dj.setEnabled(true); await settleSpeech();
-  assert.equal(h.preloads[0].texts.length, 8, 'three predictions, two generics, a clock clip and two saved scripts');
+  assert.equal(h.preloads[0].texts.length, 10, 'five predictions, two generics, a clock clip and two saved scripts');
   assert.equal(h.preloads[0].texts[0], bitsFor('Feather Pluckn')[0]);
   assert.equal(h.preloads[0].texts[1], bitsFor('Lump')[0]);
   h.completePreload();
@@ -852,8 +896,8 @@ test('ready built-in audio starts synchronously at the transition, even while pr
   h.dj.setEnabled(true); await settleSpeech();
   assert.equal(h.pauses, 0);
   assert.equal(h.requests.length, 0);
-  assert.equal(h.preloads[0].texts.length, 3, 'warm only a few generic links');
-  assert.ok(h.preloads[0].texts.every((text) => !text.includes('First')));
+  assert.equal(h.preloads[0].texts.length, 5, 'warm three outgoing links and two generics immediately');
+  assert.deepEqual(h.preloads[0].texts.slice(0, 3), outgoingTexts(h.song).slice(0, 3));
   h.completePreload();
   h.song.volume = 0.3;
   h.next();
@@ -885,10 +929,12 @@ test('cold, blocked, late and busy built-in transitions leave music uninterrupte
   }
 });
 
-test('contextual preloading begins once in the last 30 playback seconds without inspecting a queue', async () => {
+test('early contextual buffering gets one final-30-playback-second refill without inspecting a queue', async () => {
   for (const rate of [0.5, 1, 2]) {
     const h = builtInHarness('kokoro:am_puck'); h.song.playbackRate = rate;
-    h.dj.setEnabled(true); await settleSpeech(); h.completePreload();
+    h.dj.setEnabled(true); await settleSpeech();
+    assert.ok(h.preloads[0].texts.some((text) => text.includes('That was First, by Artist')));
+    h.completePreload(); await settleSpeech();
     h.song.currentTime = 180 - 31 * rate; h.dj.update(); await settleSpeech();
     assert.equal(h.preloads.length, 1);
     h.song.currentTime = 180 - 30 * rate; h.dj.update(); await settleSpeech();
@@ -927,24 +973,28 @@ test('canceling background preloads cannot play late audio or steal playback own
   }
 });
 
-test('seeking away from the final 30 seconds discards the old plan and rearms for the new end', async () => {
+test('seeking cancels old preparation and starts a fresh early buffer', async () => {
   const h = builtInHarness(); h.dj.setEnabled(true); await settleSpeech();
   h.song.currentTime = 155; h.dj.update(); await settleSpeech();
   const old = h.preloads.at(-1);
   h.song.seeking = true; h.song.currentTime = 20; h.event('seeking');
   assert.equal(old.signal.aborted, true);
   h.song.seeking = false; h.event('seeked'); await settleSpeech();
-  assert.ok(h.preloads.at(-1).texts.every((text) => !text.includes('That was First')));
+  const fresh = h.preloads.at(-1);
+  assert.notEqual(fresh, old);
+  assert.ok(fresh.texts.some((text) => text.includes('That was First')));
   h.song.currentTime = 150; h.dj.update(); await settleSpeech();
-  assert.ok(h.preloads.at(-1).texts.some((text) => text.includes('That was First')));
+  assert.equal(h.preloads.at(-1), fresh, 'the end window must not cancel the new in-flight buffer');
+  assert.equal(fresh.signal.aborted, false);
   assert.equal(h.pauses, 0);
   h.dj.close();
 });
 
 test('end-of-song clock preloads forecast the transition time without claiming its chance', async () => {
   const h = builtInHarness('', [], { now: new Date(2026, 10, 10, 16, 29, 40) });
-  h.dj.setEnabled(true); await settleSpeech();
+  h.dj.setEnabled(true); await settleSpeech(); h.completePreload(); await settleSpeech();
   h.song.currentTime = 150; h.dj.update(); await settleSpeech();
+  assert.equal(h.preloads.length, 2);
   assert.ok(h.preloads.at(-1).texts.some((text) => text.startsWith("It's half past four.")));
   assert.equal(h.storage.has(djModule.TIME_STORAGE_KEY), false);
   h.completePreload();
@@ -2008,7 +2058,7 @@ test('time-off warming excludes clock clips and late completion or preference ch
   }
 });
 
-test('few skips preserve curated unheard rotation and the existing two-song authored lookahead', async () => {
+test('few skips preserve curated unheard rotation and four-song authored lookahead', async () => {
   const h = builtInHarness();
   const title = album.songs[0].title;
   h.dj.setListeningPreferences({ djFrequency: 'few', djTimeChecks: false }); h.dj.setEnabled(true);

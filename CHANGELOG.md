@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.27 · 2026-11-22
+
+- Start built-in DJ preparation immediately while music keeps playing. Buffer one bit for each of the next four songs in a bundled album's authored order; for other songs, prepare three outgoing links and two reusable generic transitions without reading Plex's queue.
+- Treat the final 30 playback seconds as one refill opportunity, allowing slow background work to finish instead of canceling it. Continue preparing remaining clips after an individual failure, retaining cancellation and foreground-preview priority.
+- Expand the bounded PiP decoded cache to twelve clips/16 MiB so a full prediction batch fits by clip count. Preserve ready-at-start-or-skip playback, rotations, saved-script priority, voice choices, and both albums' 84 bits.
+
 ## 2.26 · 2026-11-12
 
 - Extend loopback DJ Script Studio to edit both researched album catalogues and author new albums with canonical identities, explicit aliases, ordered tracks, two or three distinct spoken bits, short interlude limits, and separate research notes. Preserve all 84 existing bits, generic links/time endings, browser drafts, Undo, versioned JSON roundtrips, atomic saves and full-source revision conflicts.

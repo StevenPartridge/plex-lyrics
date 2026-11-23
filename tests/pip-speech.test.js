@@ -71,13 +71,13 @@ test('canceling preparation drops late worker results and clears every request t
 
 test('recent decoded clips bypass a worker busy with background preloads, with a bounded LRU', async () => {
   const h = harness();
-  for (let index = 0; index < 9; index++) {
+  for (let index = 0; index < 13; index++) {
     const pending = h.speech.prepare(`Sample ${index}`, 'kokoro:af_heart');
     h.reply(h.messages.at(-1).id); await pending;
   }
   const count = h.messages.length;
   assert.equal(h.speech.ready('Sample 0', 'kokoro:af_heart'), null, 'evicted audio is not ready');
-  const cached = await h.speech.prepare('Sample 8', 'kokoro:af_heart');
+  const cached = await h.speech.prepare('Sample 12', 'kokoro:af_heart');
   assert.equal(cached.cached, true);
   assert.equal(h.messages.length, count, 'cached playback cannot wait behind inference in the worker');
   const evicted = h.speech.prepare('Sample 0', 'kokoro:af_heart');
@@ -115,6 +115,60 @@ test('aborted preloads cannot fill the ready cache with late PCM', async () => {
   h.reply(id);
   assert.equal(h.speech.ready('Late link', 'kokoro:am_puck'), null);
   h.speech.close();
+});
+
+test('one failed background clip does not discard the remaining buffer', async () => {
+  const h = harness();
+  const result = h.speech.preload(['One', 'Two', 'Three'], 'kokoro:am_puck').catch((error) => error);
+  h.reply(h.messages.at(-1).id, { error: 'One failed' });
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.equal(h.messages.at(-1).text, 'Two');
+  h.reply(h.messages.at(-1).id);
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.equal(h.messages.at(-1).text, 'Three');
+  h.reply(h.messages.at(-1).id); await result;
+  assert.equal(h.speech.ready('One', 'kokoro:am_puck'), null);
+  assert.ok(h.speech.ready('Two', 'kokoro:am_puck'));
+  assert.ok(h.speech.ready('Three', 'kokoro:am_puck'));
+  assert.equal(h.sources.length, 0); h.speech.close();
+});
+
+test('a four-message buffer survives the other clips in the warming batch', async () => {
+  const h = harness();
+  const texts = [...Array.from({ length: 4 }, (_, i) => `Upcoming ${i}`),
+    'Current', 'Generic one', 'Generic two', 'Clock', 'Custom one', 'Custom two'];
+  for (const text of texts) {
+    const p = h.speech.preload([text], 'kokoro:am_puck');
+    h.reply(h.messages.at(-1).id); await p;
+  }
+  for (const text of texts.slice(0, 4)) assert.ok(h.speech.ready(text, 'kokoro:am_puck'), text);
+  assert.equal(h.sources.length, 0); h.speech.close();
+});
+
+test('long decoded clips remain bounded by bytes before the twelve-clip limit', async () => {
+  const h = harness();
+  for (let index = 0; index < 4; index++) {
+    const pending = h.speech.preload([`Long ${index}`], 'kokoro:am_puck');
+    h.reply(h.messages.at(-1).id, { audio: new Float32Array(24000 * 45).buffer });
+    await pending;
+  }
+  assert.equal(h.speech.ready('Long 0', 'kokoro:am_puck'), null, 'four 45-second clips exceed 16 MiB');
+  for (let index = 1; index < 4; index++) assert.ok(h.speech.ready(`Long ${index}`, 'kokoro:am_puck'));
+  assert.equal(h.sources.length, 0); h.speech.close();
+});
+
+test('canceling a partially failed buffer stops its remaining work and ignores late audio', async () => {
+  const h = harness(); const abort = new AbortController();
+  const pending = h.speech.preload(['Failed', 'In flight', 'Queued'], 'kokoro:am_puck', abort.signal);
+  h.reply(h.messages.at(-1).id, { error: 'Failed' });
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  const request = h.messages.at(-1);
+  assert.equal(request.text, 'In flight');
+  abort.abort(); await assert.rejects(pending, /canceled/);
+  h.reply(request.id);
+  assert.equal(h.messages.some((message) => message.text === 'Queued'), false);
+  assert.equal(h.speech.ready('In flight', 'kokoro:am_puck'), null);
+  assert.equal(h.sources.length, 0); h.speech.close();
 });
 
 test('warm requests coalesce; errors and closing reject pending work without starting audio', async () => {

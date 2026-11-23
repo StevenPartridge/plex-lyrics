@@ -86,6 +86,7 @@
     let active = null;
     let previewRun = null;
     let preloadAbort = null;
+    let preloadRunning = false;
     let preloadSong = null;
     let preloadNearEnd = false;
     let preloadRound = 0;
@@ -241,22 +242,26 @@
 
     function preloadFor(song, nearEnd) {
       if (!preparedVoice?.builtIn || !speech.preload || closed || !enabled) return;
+      // The end-of-song check is a refill opportunity, never a deadline for ongoing work.
+      if (nearEnd && same(preloadSong, song) && preloadRunning && !preloadAbort?.signal.aborted) {
+        return;
+      }
       preloadAbort?.abort();
       preloadAbort = new AbortController();
       const signal = preloadAbort.signal;
       const lead = voiceKey(preparedVoice);
       preloadSong = song;
       preloadNearEnd = nearEnd;
+      preloadRunning = true;
       const generic = content.preloadTexts(null);
       const offset = (preloadRound - 1) % generic.length;
       const songTexts = songDeck.preloadTexts(song);
+      // Unknown successors can use outgoing-song stories or reusable generic links.
+      // Prepare both immediately, while the current song is still playing.
+      const upcoming = songTexts.length ? songTexts : deck.preloadTexts(song, 3);
       // Prepare useful predictions before optional generic speech, within the same cache budget.
-      const texts = [...songTexts, ...[...generic.slice(offset), ...generic.slice(0, offset)]
-        .slice(0, songTexts.length ? 2 : 3)];
-      if (nearEnd && !songTexts.length) {
-        // The outgoing song is known; the next song/queue is deliberately never inspected.
-        texts.push(...deck.preloadTexts(song));
-      }
+      const texts = [...upcoming, ...[...generic.slice(offset), ...generic.slice(0, offset)]
+        .slice(0, upcoming.length ? 2 : 3)];
       const remaining = nearEnd ? (song.duration - song.currentTime) / (song.playbackRate || 1) : 0;
       const clock = timeChecks && content.timeCheck(new (hostWindow.Date || Date)(
         (hostWindow.Date || Date).now() + Math.max(0, remaining) * 1000));
@@ -267,7 +272,9 @@
       texts.push(...[...entries.values()].slice(-2).map((entry) => entry.text));
       void speech.warm().then(() => {
         if (!signal.aborted && !closed && enabled) return speech.preload([...new Set(texts)], lead, signal);
-      }).catch(() => {});
+      }).catch(() => {}).finally(() => {
+        if (preloadAbort?.signal === signal) preloadRunning = false;
+      });
     }
 
     function reserveAutomaticVoice() {
