@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.28 · 2026-11-23
+
+- Prepare natural outgoing-to-incoming DJ links from Plex's already-loaded local playback queue, without opening/flashing the queue, moving focus, requesting data, or broadening permissions. Validate playback against actual incoming metadata after skips, shuffle, reorder and stale predictions.
+- Prefer complete two-song links over incoming-only and outgoing fallback lines. Add concise bridges to saved scripts and researched stories without repeating names already spoken; keep same-artist handovers natural and retain all 84 song bits, listening modes, optional clock checks, previews and Skip intro.
+- Keep music playing during preparation and require decoded ready audio at the song boundary. Bound each preparation batch to twelve texts while reserving the queued link, four album successors, clock speech and recent saved scripts; retain existing memory limits, cancellation, voice reservations and actual-start-only commits.
+
 ## 2.27 · 2026-11-22
 
 - Start built-in DJ preparation immediately while music keeps playing. Buffer one bit for each of the next four songs in a bundled album's authored order; for other songs, prepare three outgoing links and two reusable generic transitions without reading Plex's queue.
