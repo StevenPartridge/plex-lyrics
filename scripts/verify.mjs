@@ -5,16 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { SPEECH_FILES } from './speech-files.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const runtimeScripts = [
   'lyrics-status.js',
   'pip-core.js',
   'plex-adapter.js',
-  'pip-dj-content.js',
-  'pip-speech.js',
-  'pip-dj.js',
   'pip-view.js',
   'pip-controller.js',
   'pip-page.js',
@@ -26,7 +22,6 @@ const intendedFiles = [
   'icons/icon-16.png',
   'icons/icon-48.png',
   ...runtimeScripts,
-  ...SPEECH_FILES,
   'manifest.json',
 ].sort();
 
@@ -65,17 +60,14 @@ function sha256(file) {
 
 function assertManifest(browser, manifest, sourceVersion) {
   assert.equal(manifest.version, sourceVersion);
+  assert.equal(manifest.content_scripts.length, 1);
+  assert.equal(manifest.web_accessible_resources, undefined);
+  assert.equal(manifest.content_security_policy, undefined);
   assert.deepEqual(manifest.content_scripts[0].matches, ['https://app.plex.tv/*']);
   assert.deepEqual(manifest.content_scripts[0].js, runtimeScripts);
   assert.equal(manifest.content_scripts[0].world, 'MAIN');
   assert.equal(manifest.permissions, undefined);
   assert.equal(manifest.host_permissions, undefined);
-  assert.deepEqual(manifest.content_scripts[1], { matches: ['https://app.plex.tv/*'],
-    js: ['speech/bridge.js'], world: 'ISOLATED', run_at: 'document_start' });
-  assert.deepEqual(manifest.web_accessible_resources,
-    [{ resources: ['speech/engine.html'], matches: ['https://app.plex.tv/*'] }]);
-  assert.equal(manifest.content_security_policy.extension_pages,
-    "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'");
 
   if (browser === 'chrome') {
     assert.equal(manifest.minimum_chrome_version, '116');
@@ -94,17 +86,9 @@ function assertManifest(browser, manifest, sourceVersion) {
 
 function assertPackage(browser, buildRoot, zipPath, sourceVersion) {
   const sourceDir = path.join(buildRoot, browser);
-  assert.ok(fs.statSync(zipPath).size < 200 * 1024 * 1024, 'speech package must fit the Firefox upload limit');
   assert.deepEqual(walkFiles(sourceDir).sort(), intendedFiles);
   const manifest = JSON.parse(fs.readFileSync(path.join(sourceDir, 'manifest.json'), 'utf8'));
   assertManifest(browser, manifest, sourceVersion);
-  for (const directory of ['assets', 'vendor']) {
-    const base = path.join(sourceDir, 'speech', directory);
-    const checksums = JSON.parse(fs.readFileSync(path.join(base, 'checksums.json'), 'utf8'));
-    for (const [file, expected] of Object.entries(checksums)) {
-      assert.equal(sha256(path.join(base, file)), expected, `Packaged speech asset differs: ${file}`);
-    }
-  }
 
   const archiveFiles = run('unzip', ['-Z1', zipPath], { capture: true })
     .trim()
@@ -124,7 +108,6 @@ function assertPackage(browser, buildRoot, zipPath, sourceVersion) {
 }
 
 run('npm', ['run', 'lint']);
-run('node', ['scripts/vendor-speech.mjs', '--check']);
 run('npm', ['test']);
 run('npm', ['run', 'harness']);
 

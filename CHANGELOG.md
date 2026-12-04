@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Shelve DJ intros and remove the bundled speech engine, voices, and playback queue reader. The complete 2.28 experiment is preserved on `codex/dj-experiment` at `27cc0fd`.
+
 ## 2.28 · 2026-11-23
 
 - Prepare natural outgoing-to-incoming DJ links from Plex's already-loaded local playback queue, without opening/flashing the queue, moving focus, requesting data, or broadening permissions. Validate playback against actual incoming metadata after skips, shuffle, reorder and stale predictions.

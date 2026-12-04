@@ -4,7 +4,7 @@ Read `CONTEXT.md`, `docs/architecture.md`, the relevant files under `docs/adr/`,
 
 ## Product guardrails
 
-The current Plex Lyrics PiP UX is intentional. Do not casually redesign its layout, copy, sizing, transitions, touch targets, rating interaction, lyric scrolling, or compact/expanded behavior. The extension is limited to `https://app.plex.tv/*`; do not add self-hosted Plex permissions, analytics, external lyric fetching, or other data transmission without explicit approval. The opt-in DJ may read already-loaded local playback queue metadata only as scoped in `docs/adr/0006-seamless-local-dj-queue.md`. Never open, close, flash, or toggle Plex's queue, move focus/scroll, or request data to discover a successor. Broader queue inspection requires explicit approval.
+The current Plex Lyrics PiP UX is intentional. Do not casually redesign its layout, copy, sizing, transitions, touch targets, rating interaction, lyric scrolling, or compact/expanded behavior. The extension is limited to `https://app.plex.tv/*`; do not add self-hosted Plex permissions, analytics, external lyric fetching, playback queue inspection, or other data transmission without explicit approval. Never open, close, flash, or toggle Plex's queue, move focus or scroll, or request data to discover the next song.
 
 Preserve dirty user changes. Inspect `git status` and the relevant diff before editing, stage only intended files, and never reset or overwrite unrelated work.
 

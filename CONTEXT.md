@@ -52,18 +52,6 @@ _Avoid_: Track ID, rating ID
 The on-screen Plex rating container whose width defines rating coordinates even when its slider thumb has transformed geometry.
 _Avoid_: Slider thumb, rating track
 
-**Prepared intro**:
-A spoken DJ intro whose audio is ready to play. Preparing it does not pause music.
-_Avoid_: Pending playback, speech request
-
-**Upcoming song**:
-The successor currently named in Plex's loaded playback queue; it may change before playback starts.
-_Avoid_: Guaranteed next song, incoming song
-
-**Incoming song**:
-The song that has just started, identified by Plex's actual now-playing metadata.
-_Avoid_: Queue prediction, upcoming song
-
 **Plex rating value**:
 Plex's raw integer rating from 0 through 10, where each step is half a displayed star.
 _Avoid_: Star count

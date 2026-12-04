@@ -13,27 +13,12 @@
         "lyrics-status.js",
         "pip-core.js",
         "plex-adapter.js",
-        "pip-dj-content.js",
-        "pip-speech.js",
-        "pip-dj.js",
         "pip-view.js",
         "pip-controller.js",
         "pip-page.js"
       ],
       "world": "MAIN"
-    },
-    {
-      "matches": ["https://app.plex.tv/*"],
-      "js": ["speech/bridge.js"],
-      "world": "ISOLATED",
-      "run_at": "document_start"
     }
-  ],
-  "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'"
-  },
-  "web_accessible_resources": [
-    { "resources": ["speech/engine.html"], "matches": ["https://app.plex.tv/*"] }
   ],
   "action": {
     "default_title": "Plex Lyrics PiP",

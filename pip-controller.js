@@ -17,7 +17,6 @@
     const viewModule = window.PlexLyricsPipView;
     let pipWindow = null;
     let pipView = null;
-    let dj = null;
     let pipWindowChromeSize = null;
     let updateTimer = null;
     let pipSizeSaveTimer = null;
@@ -182,50 +181,6 @@
       else if (preferences.lyricsMode === 'hidden') resizePipForLyrics(true);
     }
 
-    function updateDjStatus() {
-      if (dj && pipView) pipView.updateDjStatus(dj.status());
-    }
-
-    function toggleDj(enabled) {
-      preferences = { ...preferences, djEnabled: enabled === true };
-      savePreferences();
-      dj?.setEnabled(preferences.djEnabled);
-      pipView?.applyPreferences(preferences);
-    }
-
-    function changeDjListening(patch) {
-      preferences = core.normalizePreferences({ ...preferences, ...patch });
-      savePreferences();
-      dj?.setListeningPreferences(preferences);
-      pipView?.applyPreferences(preferences);
-    }
-
-    function syncDjPreferences(event) {
-      if (event.key !== PIP_PREFERENCES_STORAGE_KEY && event.key !== null) return;
-      const saved = readPreferences();
-      preferences = { ...preferences, djFrequency: saved.djFrequency, djTimeChecks: saved.djTimeChecks,
-        djEnabled: saved.djEnabled };
-      dj?.setListeningPreferences(preferences);
-      dj?.setEnabled(preferences.djEnabled);
-      pipView?.applyPreferences(preferences);
-    }
-
-    function saveDjText(kind, song, text) {
-      try { dj?.save(kind, song, text); return true; }
-      catch (error) {
-        source.showToast('DJ intro not saved', 'Local storage may be full or unavailable. Existing entries have been kept.');
-        return false;
-      }
-    }
-
-    function changeDjVoice(value) {
-      try { dj?.setVoice(value); }
-      catch (error) {
-        source.showToast('DJ voice not saved', 'Choose an available local voice. Local storage may be full or unavailable.');
-      }
-      updateDjStatus();
-    }
-
     function isPipOpen() {
       try {
         return Boolean(pipWindow && !pipWindow.closed);
@@ -244,8 +199,6 @@
       if (!browsingPlex) {
         source.ensureLyricsVisible();
       }
-      dj?.update();
-      updateDjStatus();
       pipView.render(source.createLyricsSnapshot({ browsing: browsingPlex }), options);
     }
 
@@ -296,8 +249,6 @@
       pipSizeSaveTimer = null;
       removePipListeners?.();
       removePipListeners = null;
-      dj?.close();
-      dj = null;
       pipView?.teardown();
       pipView = null;
       pipWindow = null;
@@ -328,18 +279,6 @@
             height: Math.max(0, Number(openedPipWindow.outerHeight) - Number(openedPipWindow.innerHeight)) || 0,
           };
           pipView = viewModule.create(openedPipWindow, source, {
-            toggleDj,
-            changeDjFrequency: (djFrequency) => changeDjListening({ djFrequency }),
-            toggleDjTimeChecks: (djTimeChecks) => changeDjListening({ djTimeChecks }),
-            changeDjVoice,
-            previewDjIntro: () => dj?.preview(),
-            testDjVoice: () => dj?.testVoice(),
-            skipDjIntro: () => dj?.skipIntro(),
-            hearDjDraft: (text) => dj?.previewDraft(text),
-            stopDjDraftPreview: () => dj?.stopDraftPreview(),
-            getDjText: (kind, song) => dj?.textFor(kind, song),
-            saveDjText,
-            beforePlaybackChange: () => dj?.interrupt(),
             changeFontSize,
             changeControlsMode,
             close: closePip,
@@ -347,10 +286,6 @@
             toggleLyrics,
           }, preferences);
           pipView.mount();
-          dj = window.PlexLyricsPipDj.create(window, openedPipWindow, source, updateDjStatus);
-          dj.setListeningPreferences(preferences);
-          dj.setEnabled(preferences.djEnabled);
-          updateDjStatus();
           const handleResize = () => {
             if (pipWindow !== openedPipWindow) return;
             schedulePipSizeSave();
@@ -416,7 +351,6 @@
       // This clock bypasses the debounce so even continuous class mutations cannot starve it.
       updateInterval = window.setInterval(refresh, 500);
       window.addEventListener('pagehide', closePip);
-      window.addEventListener('storage', syncDjPreferences);
       window.addEventListener('focus', yieldToPlex);
       window.addEventListener('blur', resumeLyrics);
       window.document?.addEventListener('visibilitychange', handleVisibilityChange);
@@ -438,7 +372,6 @@
       window.clearTimeout(updateTimer);
       updateTimer = null;
       window.removeEventListener?.('pagehide', closePip);
-      window.removeEventListener?.('storage', syncDjPreferences);
       window.removeEventListener?.('focus', yieldToPlex);
       window.removeEventListener?.('blur', resumeLyrics);
       window.document?.removeEventListener('visibilitychange', handleVisibilityChange);

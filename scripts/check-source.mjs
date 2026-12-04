@@ -8,9 +8,6 @@ const runtimeFiles = [
   'lyrics-status.js',
   'pip-core.js',
   'plex-adapter.js',
-  'pip-dj-content.js',
-  'pip-speech.js',
-  'pip-dj.js',
   'pip-view.js',
   'pip-controller.js',
   'pip-page.js',
@@ -22,10 +19,7 @@ const scriptFiles = fs.readdirSync(path.join(root, 'scripts'))
   .filter((file) => file.endsWith('.mjs'))
   .map((file) => path.join('scripts', file));
 
-const editorFiles = ['tools/dj-editor/editor.js', 'tools/dj-editor/model.js', 'tools/dj-editor/audition.js'];
-const speechFiles = ['speech/bridge.js', 'speech/engine.mjs', 'speech/session.mjs',
-  'speech/resources.mjs', 'speech/worker.mjs'];
-for (const file of [...runtimeFiles, ...speechFiles, ...testFiles, ...scriptFiles, ...editorFiles]) {
+for (const file of [...runtimeFiles, ...testFiles, ...scriptFiles]) {
   const result = spawnSync(process.execPath, ['--check', file], {
     cwd: root,
     encoding: 'utf8',

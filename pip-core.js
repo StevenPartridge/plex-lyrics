@@ -7,9 +7,6 @@
     fontSize: 20,
     lyricsMode: 'open',
     controlsMode: 'auto',
-    djEnabled: false,
-    djFrequency: 'every',
-    djTimeChecks: true,
   });
   const LYRICS_MODES = new Set(['open', 'hidden']);
   const CONTROLS_MODES = new Set(['auto', 'minimal', 'hidden']);
@@ -69,9 +66,7 @@
     const controlsMode = CONTROLS_MODES.has(source.controlsMode) ? source.controlsMode : 'auto';
     // A hidden controller must always leave lyrics visible.
     if (controlsMode === 'hidden') lyricsMode = 'open';
-    return { fontSize, lyricsMode, controlsMode, djEnabled: source.djEnabled === true,
-      djFrequency: ['every', 'few', 'authored'].includes(source.djFrequency) ? source.djFrequency : 'every',
-      djTimeChecks: source.djTimeChecks !== false };
+    return { fontSize, lyricsMode, controlsMode };
   }
 
   function adjustFontSize(fontSize, direction) {

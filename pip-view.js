@@ -12,8 +12,6 @@
     let typicalLyricWidth = 0;
     let measureContext = null;
     let lastLayout = '';
-    let djStatus = {};
-    let updateDjMenu = () => {};
 
   function getPipDocument() {
     try {
@@ -564,23 +562,6 @@
       }
       .plc-layout-option:hover { background: #303744; }
       .plc-layout-option[aria-pressed="true"] { color: var(--gold-bright); background: #efb44318; }
-      .plc-dj-section { border-top: 1px solid #ffffff18; margin-top: 4px; padding-top: 4px; }
-      .plc-dj-label { display: flex; align-items: center; gap: 7px; min-height: 32px; font-size: 12px; cursor: pointer; }
-      .plc-dj-enabled { accent-color: var(--gold-bright); }
-      .plc-dj-info { color: #aab4c4; font-size: 10px; line-height: 1.4; margin: 2px 5px 5px; }
-      .plc-dj-voice-label { display: block; font-size: 11px; margin: 5px; }
-      .plc-dj-voice-row { display: flex; gap: 4px; margin: 3px 5px 5px; }
-      .plc-dj-voice { box-sizing: border-box; flex: 1; width: 0; min-width: 0; min-height: 32px;
-        background: #11151c; color: #edf1f7; border: 1px solid #ffffff38; border-radius: 4px; font: inherit; font-size: 11px; }
-      .plc-dj-preview { flex: 0 0 auto; width: auto; padding-inline: 5px; }
-      .plc-dj-voice-actions button { flex: 1; text-align: center; }
-      .plc-dj-voice-status { overflow-wrap: anywhere; }
-      .plc-dj-help summary { cursor: pointer; }
-      .plc-dj-editor label { display: block; overflow-wrap: anywhere; font-size: 11px; margin: 4px; }
-      .plc-dj-editor textarea { box-sizing: border-box; width: 100%; resize: vertical; background: #11151c;
-        color: #edf1f7; border: 1px solid #ffffff38; border-radius: 4px; padding: 5px; font: inherit; font-size: 12px; }
-      .plc-dj-actions { display: flex; flex-wrap: wrap; }
-      .plc-dj-actions button { flex: 1; width: auto; padding-inline: 4px; text-align: center; }
       .plc-layout-option:disabled { opacity: .45; cursor: default; }
       .plc-layout-font { display: flex; border-top: 1px solid #ffffff18; margin-top: 4px; }
       .plc-layout-font button { text-align: center; }
@@ -818,10 +799,7 @@
       button.dataset.action = action;
       button.setAttribute('aria-label', label);
       button.title = label;
-      button.addEventListener('click', () => {
-        handlers.beforePlaybackChange?.();
-        source.clickPlayerControl(action);
-      });
+      button.addEventListener('click', () => source.clickPlayerControl(action));
       const icon = pipDocument.createElement('span');
       icon.className = 'plc-icon';
       icon.setAttribute('aria-hidden', 'true');
@@ -845,7 +823,6 @@
       // Enter and Space synthesize a button click without a pointer position.
       if (event.detail === 0) return;
       const rect = event.currentTarget.getBoundingClientRect();
-      handlers.beforePlaybackChange?.();
       source.seekPlaybackToFraction((event.clientX - rect.left) / rect.width);
     });
     progress.addEventListener('keydown', (event) => {
@@ -853,7 +830,6 @@
         return;
       }
       event.preventDefault();
-      handlers.beforePlaybackChange?.();
       source.seekPlaybackByKey(event.key);
     });
     const progressFill = pipDocument.createElement('span');
@@ -952,7 +928,6 @@
     layoutMenu.setAttribute('aria-label', 'Display settings');
     layoutMenu.hidden = true;
     const closeLayoutMenu = () => {
-      handlers.stopDjDraftPreview?.();
       layoutMenu.hidden = true;
       layoutButton.setAttribute('aria-expanded', 'false');
     };
@@ -990,299 +965,12 @@
       layoutButton.focus();
     });
     layoutMenu.append(menuFonts, menuLyrics);
-    const djSection = pipDocument.createElement('div');
-    djSection.className = 'plc-dj-section';
-    const djLabel = pipDocument.createElement('label');
-    djLabel.className = 'plc-dj-label';
-    const djCheckbox = pipDocument.createElement('input');
-    djCheckbox.type = 'checkbox';
-    djCheckbox.className = 'plc-dj-enabled';
-    djCheckbox.checked = preferences.djEnabled;
-    djCheckbox.addEventListener('change', () => handlers.toggleDj?.(djCheckbox.checked));
-    const djLabelText = pipDocument.createElement('span');
-    djLabelText.textContent = 'DJ intros';
-    djLabel.append(djCheckbox, djLabelText);
-    const djInfo = pipDocument.createElement('p');
-    djInfo.className = 'plc-dj-info';
-    const skipIntroButton = pipDocument.createElement('button');
-    skipIntroButton.type = 'button';
-    skipIntroButton.className = 'plc-layout-option plc-dj-skip';
-    skipIntroButton.textContent = 'Skip intro';
-    skipIntroButton.title = 'Skip this intro and resume this song. DJ stays on.';
-    skipIntroButton.hidden = true;
-    skipIntroButton.disabled = true;
-    skipIntroButton.addEventListener('click', () => {
-      if (djStatus.introActive) handlers.skipDjIntro?.();
-    });
-    const frequencyLabel = pipDocument.createElement('label');
-    frequencyLabel.className = 'plc-dj-voice-label';
-    frequencyLabel.textContent = 'Listening frequency';
-    frequencyLabel.htmlFor = 'plc-dj-frequency';
-    const frequencyRow = pipDocument.createElement('div');
-    frequencyRow.className = 'plc-dj-voice-row';
-    const frequencySelect = pipDocument.createElement('select');
-    frequencySelect.id = 'plc-dj-frequency';
-    frequencySelect.className = 'plc-dj-voice';
-    for (const [value, label] of [['every', 'Every eligible song'], ['few', 'Every few songs'],
-      ['authored', 'Only songs or artists with intros']]) {
-      const option = pipDocument.createElement('option');
-      option.value = value;
-      option.textContent = label;
-      frequencySelect.appendChild(option);
-    }
-    frequencySelect.value = preferences.djFrequency;
-    frequencySelect.addEventListener('change', () => handlers.changeDjFrequency?.(frequencySelect.value));
-    frequencySelect.setAttribute('aria-describedby', 'plc-dj-frequency-help');
-    const frequencyHelp = pipDocument.createElement('p');
-    frequencyHelp.id = 'plc-dj-frequency-help';
-    frequencyHelp.className = 'plc-dj-info';
-    frequencyHelp.textContent = 'Every few songs skips two songs after an intro starts. Authored intros include saved scripts and bundled song stories.';
-    frequencyRow.appendChild(frequencySelect);
-    const timeLabel = pipDocument.createElement('label');
-    timeLabel.className = 'plc-dj-label';
-    const timeCheckbox = pipDocument.createElement('input');
-    timeCheckbox.type = 'checkbox';
-    timeCheckbox.className = 'plc-dj-time-checks';
-    timeCheckbox.checked = preferences.djTimeChecks;
-    timeCheckbox.addEventListener('change', () => handlers.toggleDjTimeChecks?.(timeCheckbox.checked));
-    const timeLabelText = pipDocument.createElement('span');
-    timeLabelText.textContent = 'Hour / half-hour announcements';
-    timeLabel.append(timeCheckbox, timeLabelText);
-    const voiceLabel = pipDocument.createElement('label');
-    voiceLabel.className = 'plc-dj-voice-label';
-    voiceLabel.textContent = 'DJ voice';
-    voiceLabel.htmlFor = 'plc-dj-voice';
-    const voiceRow = pipDocument.createElement('div');
-    voiceRow.className = 'plc-dj-voice-row';
-    const voiceSelect = pipDocument.createElement('select');
-    voiceSelect.id = 'plc-dj-voice';
-    voiceSelect.className = 'plc-dj-voice';
-    voiceSelect.setAttribute('aria-describedby', 'plc-dj-voice-status');
-    voiceSelect.addEventListener('change', () => {
-      // Reconcile the committed choice even if persistence fails and status stays unchanged.
-      renderedVoiceChoice = null;
-      handlers.changeDjVoice?.(voiceSelect.value);
-    });
-    const previewButton = pipDocument.createElement('button');
-    previewButton.type = 'button';
-    previewButton.className = 'plc-layout-option plc-dj-preview';
-    previewButton.addEventListener('click', () => handlers.previewDjIntro?.());
-    previewButton.title = 'Play a random intro with the selected DJ voice';
-    const testVoiceButton = pipDocument.createElement('button');
-    testVoiceButton.type = 'button';
-    testVoiceButton.className = 'plc-layout-option plc-dj-preview';
-    testVoiceButton.title = 'Compare voices using the same short sentence';
-    testVoiceButton.addEventListener('click', () => handlers.testDjVoice?.());
-    voiceRow.append(voiceSelect);
-    const voiceActions = pipDocument.createElement('div');
-    voiceActions.className = 'plc-dj-voice-row plc-dj-voice-actions';
-    voiceActions.append(testVoiceButton, previewButton);
-    const voiceInfo = pipDocument.createElement('p');
-    voiceInfo.id = 'plc-dj-voice-status';
-    voiceInfo.className = 'plc-dj-info plc-dj-voice-status';
-    voiceInfo.setAttribute('role', 'status');
-    const voiceHelp = pipDocument.createElement('details');
-    voiceHelp.className = 'plc-dj-info plc-dj-help';
-    const voiceHelpLabel = pipDocument.createElement('summary');
-    voiceHelpLabel.textContent = 'Improve voice quality';
-    const voiceHelpText = pipDocument.createElement('p');
-    voiceHelpText.textContent = 'Heart and Puck are included and work offline. Bella, Emma, and Michael offer more built-in choices. Speech prepares in the background; music is paused only when the audio is ready. System voices are optional.';
-    voiceHelpText.textContent += /Mac/i.test(pipWindow.navigator?.platform || '')
-      ? ' For more system voices, download an Enhanced or Premium voice in System Settings → Accessibility → Read & Speak (Spoken Content on older macOS), then restart this browser.'
-      : ' For more system voices, install one in your system speech settings, then restart this browser.';
-    voiceHelpText.textContent += ' A system voice can be substituted by the browser without reporting it; use Test voice to compare.';
-    voiceHelp.append(voiceHelpLabel, voiceHelpText);
-    const voiceLabelText = (item) => {
-      let language = item.lang;
-      try { language = new Intl.DisplayNames(['en'], { type: 'language' }).of(item.lang.replace(/_/g, '-')); }
-      catch (ignored) { /* Keep the browser's language tag when it cannot be displayed. */ }
-      const quality = item.quality && !item.name.includes(item.quality) ? ` · ${item.quality}` : '';
-      return `${item.name}${quality} · ${language}${item.character ? ' · character' : ''}`;
-    };
-    let voiceOptionsSignature = '';
-    let renderedVoiceChoice = null;
-    const scriptsButton = pipDocument.createElement('button');
-    scriptsButton.type = 'button';
-    scriptsButton.className = 'plc-layout-option plc-dj-scripts-toggle';
-    scriptsButton.textContent = 'Intro scripts…';
-    scriptsButton.setAttribute('aria-expanded', 'false');
-    scriptsButton.setAttribute('aria-controls', 'plc-dj-scripts');
-    const scripts = pipDocument.createElement('div');
-    scripts.id = 'plc-dj-scripts';
-    scripts.hidden = true;
-    const setScriptsOpen = (open) => {
-      if (!open) handlers.stopDjDraftPreview?.();
-      scripts.hidden = !open;
-      scriptsButton.setAttribute('aria-expanded', String(open));
-    };
-    scriptsButton.addEventListener('click', () => setScriptsOpen(scripts.hidden));
-    const editor = pipDocument.createElement('div');
-    editor.className = 'plc-dj-editor';
-    editor.hidden = true;
-    const editorTitle = pipDocument.createElement('label');
-    editorTitle.htmlFor = 'plc-dj-text';
-    const text = pipDocument.createElement('textarea');
-    text.id = 'plc-dj-text';
-    text.maxLength = 500;
-    text.rows = 4;
-    text.setAttribute('aria-describedby', 'plc-dj-draft-info');
-    const draftInfo = pipDocument.createElement('div');
-    draftInfo.id = 'plc-dj-draft-info';
-    draftInfo.className = 'plc-dj-info';
-    draftInfo.setAttribute('role', 'status');
-    draftInfo.setAttribute('aria-live', 'polite');
-    const draftError = () => !text.value?.trim() ? 'Enter text to hear a draft.'
-      : text.value.length > 500 ? 'Keep the draft at 500 characters or fewer.' : '';
-    text.addEventListener('input', () => {
-      handlers.stopDjDraftPreview?.();
-      updateDjMenu();
-    });
-    let editing = null;
-    const editButtons = [];
-    for (const kind of ['song', 'artist']) {
-      const button = pipDocument.createElement('button');
-      button.type = 'button';
-      button.className = `plc-layout-option plc-dj-${kind}`;
-      button.addEventListener('click', () => {
-        handlers.stopDjDraftPreview?.();
-        const song = source.getNowPlayingSnapshot();
-        editing = { kind, song: { title: song.title, artist: song.artist } };
-        editorTitle.textContent = kind === 'song' ? `${song.title} — ${song.artist}` : song.artist;
-        // Read by the captured target, not a periodic status that may describe the previous song.
-        text.value = handlers.getDjText?.(kind, editing.song) || (kind === 'song'
-          ? `About to play ${song.title} by ${song.artist}.` : `Here's a song by ${song.artist}.`);
-        editor.hidden = false;
-        updateDjMenu();
-        text.focus();
-      });
-      editButtons.push([kind, button]);
-    }
-    const editorActions = pipDocument.createElement('div');
-    editorActions.className = 'plc-dj-actions';
-    const hearDraftButton = pipDocument.createElement('button');
-    hearDraftButton.type = 'button';
-    hearDraftButton.className = 'plc-layout-option plc-dj-hear';
-    hearDraftButton.addEventListener('click', () => {
-      if (editing && (!draftError() || djStatus.hearingDraft)) handlers.hearDjDraft?.(text.value);
-    });
-    editorActions.appendChild(hearDraftButton);
-    for (const action of ['Save', 'Remove', 'Cancel']) {
-      const button = pipDocument.createElement('button');
-      button.type = 'button';
-      button.className = 'plc-layout-option';
-      button.textContent = action;
-      button.addEventListener('click', () => {
-        handlers.stopDjDraftPreview?.();
-        if (action === 'Cancel' || (editing && handlers.saveDjText?.(editing.kind, editing.song,
-          action === 'Remove' ? '' : text.value))) {
-          const kind = editing?.kind;
-          editor.hidden = true;
-          editing = null;
-          const editButton = editButtons.find(([entryKind]) => entryKind === kind)?.[1];
-          (editButton && !editButton.disabled ? editButton : scriptsButton).focus();
-        }
-      });
-      editorActions.appendChild(button);
-    }
-    editor.append(editorTitle, text, draftInfo, editorActions);
-    scripts.append(djInfo, ...editButtons.map(([, button]) => button), editor);
-    djSection.append(djLabel, skipIntroButton, frequencyLabel, frequencyRow,
-      voiceLabel, voiceRow, voiceActions, voiceInfo, timeLabel, frequencyHelp, voiceHelp, scriptsButton, scripts);
-    layoutMenu.appendChild(djSection);
-    updateDjMenu = () => {
-      // A disappearing action must not strand keyboard focus in hidden content.
-      if (!djStatus.introActive && pipDocument.activeElement === skipIntroButton) djCheckbox.focus();
-      skipIntroButton.hidden = !djStatus.introActive;
-      skipIntroButton.disabled = !djStatus.introActive;
-      djInfo.textContent = djStatus.error || (djStatus.voice
-        ? `${djStatus.count || 0} saved · ${djStatus.builtInCount || 0} DJ lines`
-        : 'No local voice available. Intros will be skipped.');
-      const voices = djStatus.voices || [];
-      const signature = JSON.stringify(voices);
-      const voicesChanged = signature !== voiceOptionsSignature;
-      if (voicesChanged) {
-        voiceOptionsSignature = signature;
-        const optionFor = (item, label) => {
-          const option = pipDocument.createElement('option');
-          option.value = item.id;
-          option.textContent = label;
-          return option;
-        };
-        const options = [optionFor({ id: '' }, djStatus.hasBuiltInVoices ? 'Auto · Heart (built-in)' : 'Auto · narration')];
-        if (djStatus.hasBuiltInVoices) {
-          options.push(optionFor({ id: 'kokoro:random' }, 'Random · built-in'));
-          options.push(optionFor({ id: 'system:auto' }, 'Auto · system'));
-        }
-        options.push(optionFor({ id: 'random' }, djStatus.hasBuiltInVoices ? 'Random · system' : 'Random · narration'));
-        for (const [label, matches] of [
-          ['Built-in voices', (item) => item.builtIn && item.featured],
-          ['More built-in voices', (item) => item.builtIn && !item.featured],
-          ['System narration', (item) => !item.builtIn && !item.character && item.matchesLanguage],
-          ['System · other languages', (item) => !item.builtIn && !item.character && !item.matchesLanguage],
-          ['System · character & novelty', (item) => !item.builtIn && item.character],
-        ]) {
-          const members = voices.filter(matches);
-          if (!members.length) continue;
-          const group = pipDocument.createElement('optgroup');
-          group.label = label;
-          group.append(...members.map((item) => optionFor(item, voiceLabelText(item))));
-          options.push(group);
-        }
-        voiceSelect.replaceChildren(...options);
-      }
-      const voiceChoice = djStatus.voiceChoice || '';
-      // Reassigning value during a native popup interaction can reset its pending choice.
-      if (voicesChanged || voiceChoice !== renderedVoiceChoice) {
-        renderedVoiceChoice = voiceChoice;
-        if (voiceSelect.value !== voiceChoice) voiceSelect.value = voiceChoice;
-      }
-      voiceSelect.disabled = voices.length === 0;
-      const selected = voices.find((item) => item.id === djStatus.voiceId)
-        || voices.find((item) => item.name === djStatus.voice && item.lang === djStatus.voiceLang);
-      const description = selected ? voiceLabelText(selected) : djStatus.voice;
-      const mode = ['random', 'kokoro:random'].includes(djStatus.voiceChoice) ? 'Random'
-        : djStatus.voiceChoice === 'system:auto' ? 'System auto' : selected?.builtIn ? 'Built-in'
-          : djStatus.voiceChoice ? 'Selected' : 'Auto';
-      voiceInfo.textContent = djStatus.speechNotice || (djStatus.preparing
-        ? djStatus.previewing ? 'Preparing sample…' : 'Preparing intro… Music keeps playing.'
-        : djStatus.speakingVoice ? `Playing · requested voice: ${djStatus.speakingVoice}`
-          : djStatus.voiceLoading ? 'Preparing built-in voice…'
-            : description ? `${mode}: ${description}` : 'No local voice available.');
-      if (djStatus.voiceFallback) voiceInfo.textContent += ' Saved voice unavailable; using Auto until it returns.';
-      // Rewriting an unchanged tooltip dismisses Firefox/Zen's native select popup.
-      if (voiceSelect.title !== voiceInfo.textContent) voiceSelect.title = voiceInfo.textContent;
-      previewButton.textContent = djStatus.previewing && !djStatus.testingVoice && !djStatus.hearingDraft ? 'Stop' : 'Preview intro';
-      previewButton.setAttribute('aria-label', djStatus.previewing && !djStatus.testingVoice && !djStatus.hearingDraft
-        ? 'Stop DJ intro preview' : 'Preview a random DJ intro');
-      previewButton.disabled = !djStatus.canPreview || djStatus.testingVoice || djStatus.hearingDraft;
-      testVoiceButton.textContent = djStatus.testingVoice ? 'Stop sample' : 'Test voice';
-      testVoiceButton.disabled = !djStatus.canPreview || (djStatus.previewing && !djStatus.testingVoice);
-      hearDraftButton.textContent = djStatus.hearingDraft ? 'Stop' : 'Hear draft';
-      hearDraftButton.setAttribute('aria-label', djStatus.hearingDraft ? 'Stop draft preview' : 'Hear draft');
-      hearDraftButton.disabled = !editing || !djStatus.canPreview || Boolean(draftError())
-        || (djStatus.previewing && !djStatus.hearingDraft);
-      text.setAttribute('aria-invalid', String(Boolean(draftError())));
-      const draftMessage = draftError() || djStatus.speechNotice || (djStatus.hearingDraft
-        ? djStatus.preparing ? 'Preparing draft…' : 'Playing draft…'
-        : 'Hear unsaved text with the selected voice. Save keeps it.');
-      if (draftInfo.textContent !== draftMessage) draftInfo.textContent = draftMessage;
-      for (const [kind, button] of editButtons) {
-        button.disabled = !djStatus.canEdit;
-        button.textContent = `${djStatus[`${kind}Text`] ? 'Edit' : 'Add'} ${kind} intro…`;
-      }
-    };
-    updateDjMenu();
     pipDocument.addEventListener('pointerdown', (event) => {
       if (!layoutMenu.contains(event.target) && !layoutButton.contains(event.target)) closeLayoutMenu();
     });
     pipDocument.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !layoutMenu.hidden) {
         event.preventDefault();
-        if (!scripts.hidden && (scripts.contains(event.target) || event.target === scriptsButton)) {
-          setScriptsOpen(false);
-          scriptsButton.focus();
-          return;
-        }
         closeLayoutMenu();
         layoutButton.focus();
       }
@@ -1308,12 +996,6 @@
     const lyricsHidden = core.shouldHideLyrics(preferences.lyricsMode);
     pipDocument.body.dataset.lyricsHidden = lyricsHidden ? 'true' : 'false';
     pipDocument.body.dataset.controlsMode = preferences.controlsMode;
-    const djCheckbox = pipDocument.querySelector('.plc-dj-enabled');
-    if (djCheckbox) djCheckbox.checked = preferences.djEnabled;
-    const frequencySelect = pipDocument.querySelector('#plc-dj-frequency');
-    if (frequencySelect && frequencySelect.value !== preferences.djFrequency) frequencySelect.value = preferences.djFrequency;
-    const timeCheckbox = pipDocument.querySelector('.plc-dj-time-checks');
-    if (timeCheckbox) timeCheckbox.checked = preferences.djTimeChecks;
     for (const option of pipDocument.querySelectorAll('.plc-layout-option[data-controls-mode]')) {
       option.setAttribute('aria-pressed', String(option.dataset.controlsMode === preferences.controlsMode));
     }
@@ -1704,7 +1386,6 @@
       element.textContent = line.text;
       element.addEventListener('click', () => {
         if (element.dataset.seekable === 'true') {
-          handlers.beforePlaybackChange?.();
           source.seekToLyricLine(index, element.dataset.textHash);
         }
       });
@@ -1713,7 +1394,6 @@
           return;
         }
         event.preventDefault();
-        handlers.beforePlaybackChange?.();
         source.seekToLyricLine(index, element.dataset.textHash);
       });
     }
@@ -1844,7 +1524,6 @@
 
 
     return Object.freeze({
-      updateDjStatus(status) { djStatus = status; updateDjMenu(); },
       applyPreferences(nextPreferences, options = {}) {
         preferences = core.normalizePreferences(nextPreferences);
         applyPresentationState(getPipDocument(), options);
@@ -1865,7 +1544,6 @@
       },
       syncVolumeRangeLength,
       teardown() {
-        handlers.stopDjDraftPreview?.();
         cancelLyricsScrollAnimation();
         lastRenderedPlaybackSnapshot = null;
         lastSignature = '';

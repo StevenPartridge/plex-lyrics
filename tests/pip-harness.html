@@ -251,47 +251,8 @@
   <script src="../lyrics-status.js?harness"></script>
   <script src="../pip-core.js?harness"></script>
   <script src="../plex-adapter.js?harness"></script>
-  <script src="../pip-dj-content.js?harness"></script>
-  <script src="../pip-speech.js?harness"></script>
-  <script src="../pip-dj.js?harness"></script>
   <script src="../pip-view.js?harness"></script>
   <script src="../pip-controller.js?harness"></script>
-  <script>
-    // The fixture supplies the same port handoff as the isolated extension bridge.
-    let speechFrame;
-    let speechFrameReady = false;
-    let speechPorts = [];
-    window.addEventListener('message', (event) => {
-      if (event.source !== window || event.origin !== location.origin
-        || event.data?.type !== 'plex-lyrics-speech-connect' || event.ports.length !== 1) return;
-      const forward = (port) => speechFrame.contentWindow.postMessage(
-        { type: 'plex-lyrics-speech-port' }, location.origin, [port]);
-      if (speechFrameReady) { forward(event.ports[0]); return; }
-      speechPorts.push(event.ports[0]);
-      if (speechFrame) return;
-      speechFrame = document.createElement('iframe');
-      speechFrame.hidden = true;
-      speechFrame.src = '../speech/engine.html';
-      speechFrame.onload = () => {
-        speechFrameReady = true;
-        speechPorts.forEach(forward);
-        speechPorts = [];
-      };
-      document.body.appendChild(speechFrame);
-    });
-    // Pin a real DJ link to compare its wording without waiting for a random draw.
-    const djSample = window.PlexLyricsPipDjContent.entries.find((entry) => entry.id === harnessParams.get('djSample'));
-    if (djSample) {
-      const djContent = window.PlexLyricsPipDjContent;
-      window.PlexLyricsPipDjContent = Object.freeze({
-        ...djContent,
-        createDeck: (random) => djContent.createDeck(random, [djSample]),
-      });
-      const label = document.createElement('p');
-      label.textContent = `Pinned DJ sample: ${djSample.id} (${djSample.category}). Use Preview, or enable DJ intros then Next.`;
-      document.querySelector('.harness-tools').appendChild(label);
-    }
-  </script>
   <script src="../pip-page.js?harness"></script>
   <script>
     window.setTimeout(() => document.getElementById('plex-lyrics-pip-button').click(), 650);
