@@ -1,0 +1,487 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const FakeClock = require('./helpers/fake-clock.js');
+require('../pip-video.js');
+
+const origin = 'https://www.youtube-nocookie.com';
+const first = Object.freeze({ id: 'IeTybKL1pM4', title: 'First' });
+const second = Object.freeze({ id: 'M7lc1UVf-VE', title: 'Second' });
+
+function fixture(width = 320) {
+  const clock = new FakeClock();
+  const frames = [];
+  const panels = [];
+  const events = [];
+  const doc = new EventTarget();
+  doc.createElement = tag => {
+    const node = Object.assign(new EventTarget(), {
+      ownerDocument: doc, style: {}, children: [], clientWidth: width, clientHeight: 300,
+      setAttribute() {}, focus() { this.focused = true; }, remove() { this.removed = true; },
+      append(...nodes) { this.children.push(...nodes); }, appendChild(child) { this.children.push(child); },
+    });
+    if (tag === 'iframe') {
+      const frame = { node, commands: [] };
+      node.contentWindow = {
+        location: { replace(url) { frame.url = new URL(url); } },
+        postMessage(payload, target) {
+          assert.equal(target, origin);
+          frame.commands.push(JSON.parse(payload));
+        },
+      };
+      frames.push(frame);
+    }
+    if (tag === 'section') panels.push(node);
+    return node;
+  };
+  doc.body = doc.createElement('body');
+  const lyrics = doc.createElement('section'); panels.pop();
+  doc.querySelector = sel => sel === '.plc-pip-shell' ? doc.body : lyrics;
+  const pip = Object.assign(new EventTarget(), { document: doc });
+  const host = Object.assign(new EventTarget(), {
+    location: { origin: 'https://app.plex.tv' },
+    setInterval: clock.setInterval.bind(clock), clearInterval: clock.clearTimeout.bind(clock),
+    setTimeout: clock.setTimeout.bind(clock), clearTimeout: clock.clearTimeout.bind(clock),
+  });
+  const callbacks = Object.fromEntries(['ready', 'playing', 'ended', 'blocked', 'error', 'returnToPlex']
+    .map(key => [key, video => events.push({ key, video })]));
+  const player = globalThis.PlexLyricsPipVideo.createQueuedPlayer(host, pip, callbacks);
+  function message(event, info, frame = frames.at(-1), sender = origin) {
+    host.dispatchEvent(Object.assign(new Event('message'), {
+      origin: sender, source: frame.node.contentWindow, data: JSON.stringify({ event, info }),
+    }));
+  }
+  function state(video, playerState, currentTime = 0) {
+    message('infoDelivery', { videoData: { video_id: video.id }, playerState, currentTime, muted: false, volume: 50 });
+  }
+  return { clock, doc, pip, frames, panels, lyrics, player, events, message, state, callbacks };
+}
+
+function playingFirst() {
+  const h = fixture();
+  h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.play();
+  h.state(first, 1, 0.01); h.message('infoDelivery', { currentTime: 0.3 });
+  return h;
+}
+
+test('a second silent cue leaves controls, visibility and playback events with the current upload', () => {
+  const h = playingFirst();
+  const old = h.frames[0];
+  h.player.prepare(second); h.player.prepare(second);
+  assert.equal(h.frames.length, 2);
+  const next = h.frames[1];
+  assert.equal(next.url.searchParams.get('autoplay'), '0');
+  h.message('onReady'); h.state(second, 5);
+  assert.equal(h.panels[0].inert, false);
+  assert.equal(h.panels[1].inert, true);
+  assert.equal(h.lyrics.inert, true);
+  assert.equal(h.player.playback().currentTime, 0.3);
+  h.player.control('playPause');
+  assert.equal(old.commands.at(-1).func, 'pauseVideo');
+  assert.ok(next.commands.every(command => command.func === 'addEventListener'));
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing']);
+  h.message('infoDelivery', { playerState: 0, videoData: { video_id: first.id } }, old);
+  h.player.clear(); h.player.cue(second);
+  assert.equal(old.node.removed, true);
+  assert.equal(h.frames.length, 2);
+  assert.equal(h.events.at(-1).video, second);
+  assert.equal(h.events.at(-1).key, 'ready');
+  assert.equal(h.panels[1].inert, true);
+  h.player.play(25);
+  assert.equal(h.panels[1].inert, false);
+  assert.deepEqual(next.commands.slice(-2).map(c => c.func), ['setVolume', 'playVideo']);
+  h.state(second, 1, 0.01); h.message('infoDelivery', { currentTime: 0.4 });
+  h.message('onError', 150, old);
+  h.message('infoDelivery', { playerState: 0, videoData: { video_id: first.id } }, old);
+  h.state(second, 0);
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing', 'ended', 'ready', 'playing', 'ended']);
+  h.player.destroy();
+  assert.equal(h.clock.timers.size, 0);
+});
+
+test('a speculative error, cancellation or unsolicited start cannot disrupt the visible video', () => {
+  for (const action of ['error', 'cancel', 'timeout', 'play']) {
+    const h = playingFirst();
+    h.player.prepare(second);
+    const pending = h.frames[1];
+    if (action === 'error') h.message('onError', 150);
+    if (action === 'cancel') h.player.prepare(null);
+    if (action === 'timeout') h.clock.tick(10000);
+    if (action === 'play') { h.message('onReady'); h.state(second, 5); h.state(second, 1); }
+    assert.equal(pending.node.removed, true);
+    assert.equal(h.lyrics.inert, true);
+    assert.equal(h.panels[0].inert, false);
+    assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing']);
+    h.message('infoDelivery', { playerState: 0, videoData: { video_id: first.id } }, h.frames[0]);
+    h.player.clear(); h.player.cue(second);
+    assert.equal(h.frames[0].commands.at(-1).func, 'cueVideoById');
+    h.message('onReady', undefined, pending);
+    assert.equal(h.events.at(-1).key, 'ended');
+    h.player.destroy();
+    assert.equal(h.clock.timers.size, 0);
+  }
+});
+
+test('a cue still in flight is adopted once and teardown removes both frames', () => {
+  const h = playingFirst();
+  h.player.prepare(second);
+  h.clock.tick(9800);
+  h.message('infoDelivery', { playerState: 0, videoData: { video_id: first.id } }, h.frames[0]);
+  h.player.clear(); h.player.cue(second);
+  h.clock.tick(300); // The original speculative deadline has passed.
+  assert.equal(h.events.at(-1).key, 'ended');
+  h.message('onReady'); h.state(second, 5); h.state(second, 5);
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing', 'ended', 'ready']);
+  h.player.play(); h.state(second, 1); h.message('infoDelivery', { currentTime: 0.4 });
+  h.player.prepare(first);
+  assert.equal(h.frames.length, 3);
+  h.pip.dispatchEvent(new Event('pagehide'));
+  assert.ok(h.frames.every(frame => frame.node.removed));
+  assert.equal(h.clock.timers.size, 0);
+});
+
+test('preparation needs CUED for the exact upload and never starts playback or takes focus', () => {
+  const h = fixture();
+  h.player.cue(first);
+  assert.equal(h.frames[0].url.pathname, '/embed/' + first.id);
+  assert.equal(h.frames[0].url.searchParams.get('autoplay'), '0');
+  assert.equal(h.panels[0].inert, true);
+  const back = h.panels[0].children[1].children[1];
+  assert.equal(back.focused, undefined);
+  h.player.play();
+  h.message('onReady');
+  h.message('onStateChange', 5);
+  h.state(second, 5);
+  h.message('infoDelivery', { playerState: 5 });
+  h.message('infoDelivery', { playerState: 5, videoData: { video_id: first.id } }, h.frames[0], 'https://elsewhere.example');
+  assert.deepEqual(h.events, []);
+  h.state(first, 5);
+  h.state(first, 5);
+  assert.deepEqual(h.events, [{ key: 'ready', video: first }]);
+  assert.equal(h.events[0].video, first);
+  assert.ok(!h.frames[0].commands.some(c => c.func === 'playVideo' || c.func === 'loadVideoById'));
+  h.player.destroy();
+  assert.equal(h.clock.timers.size, 0);
+});
+
+test('a native click after a block arms the visible player, and a natural end retains it for a new cue', () => {
+  const h = fixture();
+  h.player.cue(first);
+  h.message('initialDelivery', { playerState: 5, videoData: { video_id: first.id }, muted: false, volume: 50 });
+  assert.deepEqual(h.events, []);
+  h.message('onReady');
+  h.player.play();
+  assert.equal(h.panels[0].inert, false);
+  h.message('onAutoplayBlocked');
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'blocked']);
+  h.clock.tick(15000);
+  assert.equal(h.panels[0].inert, false);
+  h.state(first, 1, 0.01);
+  h.message('onStateChange', 0);
+  assert.equal(h.events.length, 2);
+  h.message('infoDelivery', { currentTime: 0.3 });
+  h.player.prepare(second);
+  assert.equal(h.frames.length, 1, 'preserve the player that received the native click');
+  h.state(second, 0);
+  h.state(first, 0);
+  h.state(first, 0);
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'blocked', 'playing', 'ended']);
+  assert.ok(h.events.every(e => e.video === first));
+  h.player.clear();
+  h.player.cue(second);
+  assert.equal(h.frames.length, 1);
+  assert.deepEqual(h.frames[0].commands.at(-1).args, [{ videoId: second.id, startSeconds: 0 }]);
+  h.state(first, 5);
+  h.state(first, 0);
+  h.state(second, 5);
+  h.player.play();
+  h.state(second, 1, 0);
+  h.message('infoDelivery', { currentTime: 0.25 });
+  h.message('onStateChange', 0);
+  h.state(first, 0);
+  assert.equal(h.events.at(-1).key, 'playing');
+  h.state(second, 0);
+  assert.deepEqual(h.events.slice(4).map(e => e.key), ['ready', 'playing', 'ended']);
+  assert.ok(h.events.slice(4).every(e => e.video === second));
+  h.player.destroy();
+});
+
+test('returning or cancelling active playback discards its frame and late messages', () => {
+  const h = fixture();
+  h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.play();
+  const old = h.frames[0];
+  h.panels[0].children[1].children[1].dispatchEvent(new Event('click'));
+  assert.equal(h.events.at(-1).key, 'returnToPlex');
+  assert.equal(h.events.at(-1).video, first);
+  assert.equal(old.node.removed, true);
+  h.player.cue(second);
+  h.message('onReady');
+  h.state(second, 5);
+  h.player.play();
+  h.message('infoDelivery', { videoData: { video_id: second.id }, playerState: 0 }, old);
+  h.message('onAutoplayBlocked', undefined, old);
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'returnToPlex', 'ready']);
+  h.player.clear();
+  assert.equal(h.frames[1].node.removed, true);
+  h.player.destroy(); h.player.destroy(); h.player.cue(first);
+  assert.equal(h.frames.length, 2);
+});
+
+test('only confirmed removal or embed restrictions mark a video unplayable', () => {
+  for (const code of [100, 101, 150, 153, 5, undefined]) {
+    const h = fixture();
+    let reason;
+    h.callbacks.error = (video, cause) => { reason = cause; assert.equal(video, first); };
+    h.player.cue(first);
+    h.message('onError', code);
+    assert.equal(reason, [100, 101, 150].includes(code) ? 'unplayable' : undefined);
+    assert.equal(h.frames[0].node.removed, true);
+  }
+});
+
+test('a buffering upload can start after four seconds and still needs a moving clock', () => {
+  const h = fixture();
+  h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.play();
+  // Zen delivered BUFFERING, then only volume updates until the first frame.
+  h.state(first, -1);
+  h.state(first, 3);
+  h.message('infoDelivery', { muted: false, volume: 100 });
+  h.clock.tick(11000);
+  assert.deepEqual(h.events.map(e => e.key), ['ready']);
+  assert.equal(h.panels[0].inert, false);
+  const status = h.panels[0].children[1].children[0];
+  assert.equal(status.textContent, 'Buffering…');
+  h.state(first, 1, 0.016);
+  h.message('infoDelivery', { currentTime: 0.016 });
+  assert.equal(h.events.length, 1);
+  h.clock.tick(280);
+  h.message('infoDelivery', { currentTime: 0.297 });
+  assert.equal(status.textContent, '');
+  h.clock.tick(6000);
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing']);
+  h.player.destroy();
+});
+
+test('repeated buffering has a hard startup limit and late playback cannot reclaim the song', () => {
+  const h = fixture();
+  const failures = [];
+  h.callbacks.error = (video, reason) => failures.push([video, reason]);
+  h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.play();
+  for (let i = 0; i < 5; i++) { h.state(first, 3); h.clock.tick(2999); }
+  assert.deepEqual(failures, []);
+  h.clock.tick(5);
+  assert.deepEqual(failures, [[first, 'buffering_timeout']]);
+  assert.equal(h.frames[0].node.removed, true);
+  h.state(first, 1); h.state(first, 1, 0.3); h.state(first, 0);
+  assert.deepEqual(h.events.map(e => e.key), ['ready']);
+  assert.equal(h.clock.timers.size, 0);
+});
+
+test('unrelated buffering cannot extend startup, but a first frame at the deadline gets a clock sample', () => {
+  const h = fixture();
+  h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.play();
+  h.state(second, 3);
+  h.message('onStateChange', 3);
+  h.message('infoDelivery', { playerState: 3 });
+  h.clock.tick(4000);
+  assert.equal(h.events.at(-1).key, 'error');
+  h.player.cue(second); h.message('onReady'); h.state(second, 5); h.player.play();
+  h.clock.tick(3990);
+  h.state(second, 1, 0.01);
+  h.clock.tick(280);
+  h.message('infoDelivery', { currentTime: 0.29 });
+  assert.equal(h.events.at(-1).key, 'playing');
+  h.player.destroy();
+});
+
+test('returning to Plex during a slow start cancels both playback and its timeout', () => {
+  const h = fixture();
+  h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.play();
+  h.state(first, 3);
+  h.clock.tick(5000);
+  h.panels[0].children[1].children[1].dispatchEvent(new Event('click'));
+  h.clock.tick(20000);
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'returnToPlex']);
+  assert.equal(h.frames[0].node.removed, true);
+  assert.equal(h.clock.timers.size, 0);
+});
+
+test('silent or stalled starts, cue timeouts, and embed errors return control', () => {
+  for (const phase of ['cue', 'startup', 'muted', 'error']) {
+    const h = fixture();
+    h.player.cue(first);
+    if (phase !== 'cue') {
+      h.message('onReady'); h.state(first, 5); h.player.play();
+      if (phase === 'error') h.message('onError', 150);
+      if (phase === 'muted') {
+        h.state(first, 1);
+        h.message('infoDelivery', { currentTime: 0.3, muted: true });
+      }
+    }
+    h.clock.tick(11000);
+    assert.ok(!h.events.some(e => e.key === 'playing' || e.key === 'ended'));
+    assert.equal(h.events.at(-1).key, 'error');
+    assert.equal(h.events.at(-1).video, first);
+    assert.equal(h.frames[0].node.removed, true);
+    assert.equal(h.clock.timers.size, 0);
+  }
+});
+
+test('small, hidden, or prematurely playing embeds fail before a handoff can complete', () => {
+  const small = fixture(199);
+  small.player.cue(first);
+  assert.equal(small.frames.length, 0);
+  assert.deepEqual(small.events, [{ key: 'error', video: first }]);
+  for (const during of ['preload', 'resize', 'hide']) {
+    const h = fixture();
+    h.player.cue(first); h.message('onReady'); h.state(first, 5);
+    if (during === 'preload') h.state(first, 1);
+    if (during === 'resize') {
+      h.panels[0].children[0].clientHeight = 199;
+      h.pip.dispatchEvent(new Event('resize'));
+    }
+    if (during === 'hide') {
+      h.player.play();
+      h.doc.hidden = true;
+      h.doc.dispatchEvent(new Event('visibilitychange'));
+    }
+    assert.equal(h.events.at(-1).key, 'error');
+    assert.equal(h.frames[0].node.removed, true);
+  }
+});
+
+test('sound setup confirms mute before showing YouTube, Done leaves A audible, and the boundary restores sound', () => {
+  const h = fixture();
+  assert.equal(h.player.setup(), false);
+  h.player.cue(first); h.message('onReady'); h.state(first, 5);
+  assert.equal(h.player.setup(), true);
+  assert.equal(h.panels[0].inert, true);
+  assert.equal(h.frames[0].commands.at(-1).func, 'mute');
+  h.message('infoDelivery', { muted: true });
+  const back = h.panels[0].children[1].children[1];
+  assert.equal(back.textContent, 'Done');
+  assert.equal(h.panels[0].inert, false);
+  back.dispatchEvent(new Event('click'));
+  assert.equal(h.panels[0].inert, true);
+  assert.deepEqual(h.events.map(e => e.key), ['ready']);
+  assert.ok(!h.frames[0].commands.some(c => c.func === 'playVideo' || c.func === 'unMute'));
+  h.player.play();
+  assert.equal(back.textContent, 'Return to Plex');
+  assert.deepEqual(h.frames[0].commands.slice(-2).map(c => c.func), ['unMute', 'playVideo']);
+  assert.equal(h.panels[0].inert, false);
+  h.player.destroy();
+});
+
+test('setup rejects premature native playback or an unmute before the boundary', () => {
+  for (const info of [{ playerState: 3, videoData: { video_id: first.id } }, { muted: false }]) {
+    const h = fixture();
+    h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.setup();
+    h.message('infoDelivery', { muted: true });
+    h.message('infoDelivery', info);
+    assert.deepEqual(h.events.map(e => e.key), ['ready', 'error']);
+    assert.equal(h.frames[0].node.removed, true);
+    assert.ok(!h.frames[0].commands.some(c => c.func === 'playVideo' || c.func === 'unMute'));
+    h.player.destroy();
+  }
+});
+
+test('recueing the same upload for another occurrence isolates messages sent by the previous iframe', () => {
+  const h = fixture();
+  h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.play(); h.state(first, 1);
+  h.message('infoDelivery', { currentTime: 0.4 }); h.state(first, 0);
+  const old = h.frames[0];
+  const nextOccurrence = { ...first };
+  h.player.clear(); h.player.cue(nextOccurrence); h.message('onReady'); h.state(nextOccurrence, 5);
+  assert.equal(h.frames.length, 2);
+  h.player.play(); h.state(nextOccurrence, 1); h.message('infoDelivery', { currentTime: 0.4 });
+  h.message('infoDelivery', { playerState: 0, videoData: { video_id: first.id } }, old);
+  assert.equal(h.events.at(-1).key, 'playing');
+  assert.equal(h.events.at(-1).video, nextOccurrence);
+  h.state(nextOccurrence, 0);
+  assert.equal(h.events.at(-1).key, 'ended');
+  h.player.destroy();
+});
+
+test('full timestamp packets confirm playback and repeated stationary packets do not extend a stalled turn', () => {
+  const h = fixture();
+  h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.play();
+  h.state(first, 1, 0.05); h.state(first, 1, 0.30); h.state(first, 1, 0.60);
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing']);
+  h.clock.tick(11000);
+  h.state(first, 1, 0.60);
+  h.clock.tick(1000);
+  assert.equal(h.events.at(-1).key, 'error');
+  h.state(first, 0);
+  assert.ok(!h.events.some(e => e.key === 'ended'));
+});
+
+test('listener pause survives a long wait, resumed progress refreshes the deadline, and buffering is bounded', () => {
+  const h = fixture();
+  h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.play();
+  h.state(first, 1, 0.05); h.message('infoDelivery', { currentTime: 0.30 }); h.state(first, 2, 0.30);
+  h.clock.tick(120000);
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing']);
+  h.state(first, 1, 0.30); h.clock.tick(11000); h.message('infoDelivery', { currentTime: 11.25 });
+  h.clock.tick(11000);
+  assert.equal(h.events.length, 2);
+  h.state(first, 3, 11.25); h.clock.tick(11000); h.state(first, 3, 11.25); h.clock.tick(1000);
+  assert.equal(h.events.at(-1).key, 'error');
+  h.player.destroy();
+});
+
+test('a near-end Mic Check seek that stays in BUFFERING releases the held track without advancing', () => {
+  const h = fixture();
+  const video = { id: 'HHkZ6wiL0yo', title: 'Mic Check' };
+  h.player.cue(video); h.message('onReady'); h.state(video, 5); h.player.play();
+  h.state(video, 1, 0.01039); h.message('infoDelivery', { currentTime: 0.20539 });
+  // In Chrome the media clock jumped to this seek target while only the
+  // first 18.752 seconds were buffered. No further frame or end event arrived.
+  h.message('infoDelivery', {
+    videoData: { video_id: video.id }, playerState: 3, currentTime: 215.921, duration: 218,
+  });
+  h.message('onStateChange', 3);
+  h.clock.tick(12000);
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing', 'error']);
+  assert.equal(h.events.at(-1).video, video);
+  h.player.destroy();
+});
+
+test('terminal time and anonymous end signals wait for confirmation from the exact upload', () => {
+  const h = fixture();
+  const video = { id: 'HHkZ6wiL0yo', title: 'Mic Check' };
+  h.player.cue(video); h.message('onReady'); h.state(video, 5); h.player.play();
+  h.state(video, 1, 216.109854); h.message('infoDelivery', { currentTime: 216.375368 });
+  h.message('infoDelivery', { currentTime: 217.921 });
+  h.message('onStateChange', 0);
+  h.message('infoDelivery', { playerState: 0, currentTime: 217.921, duration: 218 });
+  h.state(second, 0, 217.921);
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing']);
+  h.message('infoDelivery', {
+    videoData: { video_id: video.id }, playerState: 0, currentTime: 217.921, duration: 218,
+  });
+  h.message('onStateChange', 0); h.clock.tick(12000);
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing', 'ended']);
+  assert.equal(h.events.at(-1).video, video);
+  h.player.destroy();
+});
+
+test('the shared controller reads the video clock and targets the active embed for transport, seek and volume', () => {
+  const h = fixture();
+  assert.equal(h.player.control('playPause'), false);
+  h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.play();
+  h.state(first, 1, 3); h.message('infoDelivery', { currentTime: 4, duration: 100 });
+  assert.deepEqual(h.player.playback(), { currentTime: 4, duration: 100, progress: 0.04, playing: true, muted: false, volume: 50 });
+  for (const [action, value, func, args] of [
+    ['playPause', null, 'pauseVideo', []], ['seek', 0.75, 'seekTo', [75, true]],
+    ['seekKey', 'ArrowRight', 'seekTo', [9, true]], ['volume', '34', 'setVolume', [34]], ['mute', null, 'mute', []],
+  ]) {
+    assert.equal(h.player.control(action, value), true);
+    const sent = h.frames[0].commands.at(-1);
+    assert.deepEqual([sent.func, sent.args], [func, args]);
+  }
+  assert.equal(h.player.control('next'), false);
+  h.state(first, 2, 4); h.player.control('playPause');
+  assert.equal(h.frames[0].commands.at(-1).func, 'playVideo');
+  h.player.clear();
+  assert.equal(h.player.playback(), null);
+  h.player.destroy();
+});
