@@ -1,4 +1,24 @@
 ((root) => {
+  const historyLabels = {
+    track_missing: 'Track missing',
+    video_missing: 'Video missing',
+    match_rejected: 'Match rejected',
+    invalid_video_url: 'Invalid video link',
+    timeout: 'Video timed out',
+    setup_timeout: 'Sound setup timed out',
+    cue_timeout: 'Video load timed out',
+    startup_timeout: 'Video start timed out',
+    buffering_timeout: 'Buffering timed out',
+    playback_timeout: 'Playback stalled',
+  };
+
+  function historyLabel(row) {
+    if (row.playback?.status === 'failed') return historyLabels[row.playback.reason] || 'Playback failed';
+    if (row.playback?.status === 'blocked') return 'Autoplay blocked';
+    if (row.result === 'found') return row.source === 'Wikidata' ? 'Found via Wikidata' : 'Found';
+    return historyLabels[row.reason] || 'Missing';
+  }
+
   function create(pipWindow, source, handlers = {}, initialPreferences) {
     const core = root.PlexLyricsPipCore;
     const clamp = core.clamp;
@@ -563,6 +583,7 @@
       .plc-layout-option:hover { background: #303744; }
       .plc-layout-option[aria-pressed="true"] { color: var(--gold-bright); background: #efb44318; }
       .plc-layout-option:disabled { opacity: .45; cursor: default; }
+      .plc-queue-video-status, #plc-queue-video-disclosure { margin: 0 6px 4px; color: #cbd2dd; font-size: 11px; }
       .plc-layout-font { display: flex; border-top: 1px solid #ffffff18; margin-top: 4px; }
       .plc-layout-font button { text-align: center; }
       body[data-layout="full"] .plc-volume-value { transform: translateX(-8px); }
@@ -630,6 +651,36 @@
         body[data-layout="slim"] .plc-track-meta { display: none; }
         body[data-layout="slim"] .plc-transport { justify-content: start; }
       }
+      .plc-identity-pair { min-width: 0; }
+      .plc-identity-pair:has(.plc-up-next:not([hidden])) {
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 32%); align-items: center; gap: 4px;
+      }
+      .plc-up-next { min-width: 0; padding: 4px 0 0; text-align: right; }
+      .plc-next-label { color: #abb6c6; font-size: 9px; letter-spacing: .10em; text-transform: uppercase; }
+      .plc-up-next[data-video="true"] .plc-next-label::after {
+        content: '▶'; display: inline-block; margin-left: 4px; padding: 0 2px; border: 1px solid currentColor;
+        border-radius: 2px; vertical-align: 1px; color: var(--gold); font-size: 7px; line-height: 8px;
+      }
+      .plc-next-title, .plc-next-artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .plc-next-title { margin-top: 3px; font-size: 12px; color: #d9dee5; }
+      .plc-next-artist { margin-top: 2px; font-size: 10px; color: #abb6c6; }
+      body[data-layout="slim"] .plc-up-next { padding: 0; }
+      body[data-layout="slim"] .plc-next-artist, body[data-layout="tiny"] .plc-playback-stack .plc-identity-pair { display: none; }
+      body[data-layout="slim"] .plc-next-title { font-size: 10px; margin-top: 1px; }
+      .plc-lyrics-viewport, .plc-video-panel { grid-column: 1; grid-row: 2; }
+      body[data-controls-mode="hidden"] :is(.plc-lyrics-viewport, .plc-video-panel) { grid-row: 1; }
+      .plc-video-panel { z-index: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #080b10; }
+      .plc-video-stage { flex: 1; min-width: 0; min-height: 0; background: #000; }
+      .plc-video-stage iframe { display: block; width: 100%; height: 100%; border: 0; }
+      .plc-video-footer { display: flex; align-items: center; justify-content: space-between; padding: 3px 6px; gap: 6px; color: #cbd2dd; font-size: 11px; }
+      body[data-controls-mode="hidden"] .plc-video-footer { padding-right: 34px; }
+      .plc-video-footer button { flex: none; padding: 4px 7px; color: inherit; background: #222935; border: 0; border-radius: 4px; cursor: pointer; }
+      .plc-menu-next, .plc-video-history p, .plc-video-history ul { margin: 4px 6px; font-size: 11px; color: #cbd2dd; }
+      .plc-video-history summary { padding: 6px; font-size: 12px; color: var(--gold-bright); cursor: pointer; }
+      .plc-video-history ul { list-style: none; padding: 0; max-height: 12em; overflow: auto; }
+      .plc-video-history time { display: block; color: #a1adbf; font-size: 10px; }
+      .plc-video-history li { padding: 4px 0; border-top: 1px solid #ffffff16; overflow-wrap: anywhere; }
+      .plc-video-history textarea { box-sizing: border-box; width: 100%; font: inherit; }
       @media (max-width: 140px) {
         .plc-layout-option { min-height: 20px; padding: 2px 3px; font-size: 10px; }
       }
@@ -799,7 +850,9 @@
       button.dataset.action = action;
       button.setAttribute('aria-label', label);
       button.title = label;
-      button.addEventListener('click', () => source.clickPlayerControl(action));
+      button.addEventListener('click', () => {
+        if (!handlers.videoControl?.(action)) source.clickPlayerControl(action);
+      });
       const icon = pipDocument.createElement('span');
       icon.className = 'plc-icon';
       icon.setAttribute('aria-hidden', 'true');
@@ -823,14 +876,15 @@
       // Enter and Space synthesize a button click without a pointer position.
       if (event.detail === 0) return;
       const rect = event.currentTarget.getBoundingClientRect();
-      source.seekPlaybackToFraction((event.clientX - rect.left) / rect.width);
+      const fraction = (event.clientX - rect.left) / rect.width;
+      if (!handlers.videoControl?.('seek', fraction)) source.seekPlaybackToFraction(fraction);
     });
     progress.addEventListener('keydown', (event) => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
         return;
       }
       event.preventDefault();
-      source.seekPlaybackByKey(event.key);
+      if (!handlers.videoControl?.('seekKey', event.key)) source.seekPlaybackByKey(event.key);
     });
     const progressFill = pipDocument.createElement('span');
     progressFill.className = 'plc-progress-fill';
@@ -848,7 +902,9 @@
     volumeButton.type = 'button';
     volumeButton.setAttribute('aria-label', 'Mute');
     volumeButton.title = 'Mute';
-    volumeButton.addEventListener('click', source.toggleMute);
+    volumeButton.addEventListener('click', () => {
+      if (!handlers.videoControl?.('mute')) source.toggleMute();
+    });
     const svgNamespace = 'http://www.w3.org/2000/svg';
     const volumeIcon = pipDocument.createElementNS(svgNamespace, 'svg');
     volumeIcon.classList.add('plc-volume-icon');
@@ -878,7 +934,9 @@
     volumeRange.step = '1';
     volumeRange.value = '0';
     volumeRange.setAttribute('aria-label', 'Playback volume');
-    volumeRange.addEventListener('input', () => source.setVolume(volumeRange.value));
+    volumeRange.addEventListener('input', () => {
+      if (!handlers.videoControl?.('volume', volumeRange.value)) source.setVolume(volumeRange.value);
+    });
     const volumeTrack = pipDocument.createElement('div');
     volumeTrack.className = 'plc-volume-track';
     volumeTrack.appendChild(volumeRange);
@@ -889,7 +947,21 @@
 
     const playbackStack = pipDocument.createElement('div');
     playbackStack.className = 'plc-playback-stack';
-    playbackStack.append(identity, transport);
+    const identityPair = pipDocument.createElement('div');
+    identityPair.className = 'plc-identity-pair';
+    const nextTrack = pipDocument.createElement('div');
+    nextTrack.className = 'plc-up-next';
+    nextTrack.hidden = true;
+    const nextLabel = pipDocument.createElement('div');
+    nextLabel.className = 'plc-next-label';
+    nextLabel.textContent = 'Up next';
+    const nextTitle = pipDocument.createElement('div');
+    nextTitle.className = 'plc-next-title';
+    const nextArtist = pipDocument.createElement('div');
+    nextArtist.className = 'plc-next-artist';
+    nextTrack.append(nextLabel, nextTitle, nextArtist);
+    identityPair.append(identity, nextTrack);
+    playbackStack.append(identityPair, transport);
     const primary = pipDocument.createElement('div');
     primary.className = 'plc-primary';
     primary.appendChild(playbackStack);
@@ -964,7 +1036,107 @@
       closeLayoutMenu();
       layoutButton.focus();
     });
-    layoutMenu.append(menuFonts, menuLyrics);
+    const queueLabel = pipDocument.createElement('label');
+    queueLabel.className = 'plc-layout-option';
+    const queueCheckbox = pipDocument.createElement('input');
+    queueCheckbox.type = 'checkbox';
+    queueCheckbox.dataset.action = 'queuedVideos';
+    queueLabel.append(queueCheckbox, ' Play queued music videos on YouTube');
+    const queueDisclosure = pipDocument.createElement('p');
+    queueDisclosure.id = 'plc-queue-video-disclosure';
+    queueDisclosure.textContent = 'TheAudioDB gets artist and title. For misses, Wikidata gets an artist ID and YouTube checks video IDs. History stays on this device.';
+    queueCheckbox.setAttribute('aria-describedby', queueDisclosure.id);
+    const queueStatus = pipDocument.createElement('p');
+    queueStatus.className = 'plc-queue-video-status';
+    queueStatus.setAttribute('role', 'status');
+    queueStatus.hidden = true;
+    const setupButton = createToolButton(pipDocument, 'setupVideoSound', 'Enable YouTube sound…',
+      'Open the cued video to enable YouTube sound for this window');
+    setupButton.className = 'plc-layout-option';
+    setupButton.hidden = true;
+    setupButton.addEventListener('click', (event) => {
+      if (!event.isTrusted) return;
+      closeLayoutMenu();
+      handlers.setupVideoSound();
+    });
+    queueCheckbox.addEventListener('change', (event) => {
+      if (event.isTrusted) handlers.setQueuedVideos(queueCheckbox.checked);
+    });
+    const skipLabel = pipDocument.createElement('label');
+    skipLabel.className = 'plc-layout-option';
+    skipLabel.hidden = true;
+    const skipCheckbox = pipDocument.createElement('input');
+    skipCheckbox.type = 'checkbox';
+    skipCheckbox.dataset.action = 'videosOnly';
+    skipLabel.append(skipCheckbox, ' Skip songs without videos');
+    skipLabel.title = 'Check up to three songs ahead and skip unmatched songs, including the current one';
+    skipCheckbox.addEventListener('change', event => {
+      if (event.isTrusted) handlers.setVideosOnly(skipCheckbox.checked);
+    });
+    const menuNext = pipDocument.createElement('p');
+    menuNext.className = 'plc-menu-next';
+    menuNext.hidden = true;
+    const history = pipDocument.createElement('details');
+    history.className = 'plc-video-history';
+    history.hidden = true;
+    const summary = pipDocument.createElement('summary');
+    summary.textContent = 'Video matches';
+    const counts = pipDocument.createElement('p');
+    const recent = pipDocument.createElement('ul');
+    recent.setAttribute('aria-label', 'Recent catalog checks');
+    const download = createToolButton(pipDocument, 'exportChecks', 'Export history (JSON)', 'Export all video catalog checks as JSON');
+    download.className = 'plc-layout-option';
+    download.addEventListener('click', async (event) => {
+      if (!event.isTrusted) return;
+      try {
+        const checks = await handlers.exportChecks();
+        if (!checks || history.hidden || pipWindow.closed) return;
+        const data = { version: 1, catalog: 'TheAudioDB', fallbackCatalog: 'Wikidata', exportedAt: new Date().toISOString(),
+          curationPrompt: root.PlexLyricsPipVideoHistory.curationPrompt, checks };
+        const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+        // Zen closes Document PiP on a top-level download, even from its opener.
+        // Keep the download in a temporary, same-origin about:blank frame.
+        const frame = pipDocument.createElement('iframe');
+        frame.hidden = true;
+        root.setTimeout(() => {
+          frame.remove();
+          URL.revokeObjectURL(url);
+        }, 10000);
+        pipDocument.body.append(frame);
+        const link = frame.contentDocument.createElement('a');
+        link.href = url;
+        link.download = 'plex-video-checks-' + data.exportedAt.slice(0, 10) + '.json';
+        link.click();
+      } catch { counts.textContent = 'Could not export video history.'; }
+    });
+    const copyPrompt = createToolButton(pipDocument, 'copyCurationPrompt', 'Copy curation prompt',
+      'Copy the prompt to use with your JSON export in another chat');
+    copyPrompt.className = 'plc-layout-option';
+    const copyStatus = pipDocument.createElement('p');
+    copyStatus.setAttribute('role', 'status');
+    copyStatus.hidden = true;
+    const manualCopy = pipDocument.createElement('textarea');
+    manualCopy.readOnly = true;
+    manualCopy.hidden = true;
+    manualCopy.setAttribute('aria-label', 'Curation prompt');
+    copyPrompt.addEventListener('click', async (event) => {
+      if (!event.isTrusted) return;
+      const prompt = root.PlexLyricsPipVideoHistory.curationPrompt;
+      try {
+        await pipWindow.navigator.clipboard.writeText(prompt);
+        manualCopy.hidden = true;
+        copyStatus.textContent = 'Prompt copied. Attach the JSON export in your chat.';
+      } catch {
+        manualCopy.value = prompt;
+        manualCopy.hidden = false;
+        manualCopy.focus();
+        manualCopy.select();
+        copyStatus.textContent = 'Copy the selected prompt and attach the JSON export in your chat.';
+      }
+      copyStatus.hidden = false;
+    });
+    history.append(summary, counts, recent, download, copyPrompt, copyStatus, manualCopy);
+    layoutMenu.append(menuFonts, menuLyrics, menuNext, queueLabel, queueDisclosure, skipLabel, queueStatus, setupButton, history);
     pipDocument.addEventListener('pointerdown', (event) => {
       if (!layoutMenu.contains(event.target) && !layoutButton.contains(event.target)) closeLayoutMenu();
     });
@@ -1268,8 +1440,8 @@
     }
   }
 
-  function updatePipVolume(pipDocument) {
-    const snapshot = source.getVolumeSnapshot();
+  function updatePipVolume(pipDocument, video) {
+    const snapshot = video ? { available: true, muted: video.muted, value: video.volume } : source.getVolumeSnapshot();
     const button = pipDocument.querySelector('.plc-volume-button');
     const range = pipDocument.querySelector('.plc-volume-range');
     const value = pipDocument.querySelector('.plc-volume-value');
@@ -1290,14 +1462,14 @@
     }
   }
 
-  function updatePipControls(pipDocument) {
-    const playing = source.isPlaybackPlaying();
+  function updatePipControls(pipDocument, video) {
+    const playing = video ? video.playing : source.isPlaybackPlaying();
     const playPauseButton = pipDocument.querySelector('.plc-transport-button[data-action="playPause"]');
     if (playPauseButton) {
       playPauseButton.dataset.state = playing ? 'playing' : 'paused';
       playPauseButton.setAttribute('aria-label', playing ? 'Pause' : 'Play');
       playPauseButton.title = playing ? 'Pause' : 'Play';
-      playPauseButton.disabled = !source.hasPlayerControl(playing ? 'pause' : 'play');
+      playPauseButton.disabled = !video && !source.hasPlayerControl(playing ? 'pause' : 'play');
     }
     const previousButton = pipDocument.querySelector('.plc-transport-button[data-action="previous"]');
     if (previousButton) {
@@ -1490,9 +1662,10 @@
       setRatingPickerOpen(pipDocument, false);
     }
     applyPresentationState(pipDocument);
-    updatePipControls(pipDocument);
-    updateNowPlaying(pipDocument, nowPlaying);
-    updatePipVolume(pipDocument);
+    const video = handlers.videoPlayback?.();
+    updatePipControls(pipDocument, video);
+    updateNowPlaying(pipDocument, video ? { ...nowPlaying, ...video } : nowPlaying);
+    updatePipVolume(pipDocument, video);
     updatePipRating(pipDocument);
     if (!snapshot) {
       snapshot = source.createLyricsSnapshot();
@@ -1533,6 +1706,56 @@
       },
       measureCompactControllerHeight,
       mount: setupPipDocument,
+      setQueuedVideoState(enabled, message, canSetUp) {
+        const doc = getPipDocument();
+        if (!doc) return;
+        doc.querySelector('[data-action="queuedVideos"]').checked = enabled;
+        const skipCheckbox = doc.querySelector('[data-action="videosOnly"]');
+        skipCheckbox.parentElement.hidden = !enabled;
+        if (!enabled) skipCheckbox.checked = false;
+        const status = doc.querySelector('.plc-queue-video-status');
+        if (status.textContent !== message) status.textContent = message;
+        status.hidden = !enabled || !message;
+        const history = doc.querySelector('.plc-video-history');
+        history.hidden = !enabled;
+        if (!enabled) history.open = false;
+        doc.querySelector('[data-action="setupVideoSound"]').hidden = !enabled || !canSetUp;
+      },
+      setNextTrack(entry, matched = false) {
+        const doc = getPipDocument();
+        const next = doc?.querySelector('.plc-up-next');
+        if (!next) return;
+        const label = entry ? 'Up next · ' + entry.title + ' — ' + entry.artist + (matched ? ' · Music video' : '') : '';
+        if (next.title === label) return;
+        next.title = label;
+        next.hidden = !entry;
+        next.dataset.video = String(matched);
+        next.querySelector('.plc-next-label').setAttribute('aria-label', matched ? 'Up next, music video' : 'Up next');
+        next.querySelector('.plc-next-title').textContent = entry?.title || '';
+        next.querySelector('.plc-next-artist').textContent = entry?.artist || '';
+        const menuNext = doc.querySelector('.plc-menu-next');
+        menuNext.hidden = !entry;
+        menuNext.textContent = label;
+      },
+      setVideoHistory(stats) {
+        const history = getPipDocument()?.querySelector('.plc-video-history');
+        if (!history || history.hidden) return;
+        const total = stats?.total || 0;
+        history.querySelector('summary').textContent = total ? Math.round(stats.found / total * 100) + '% videos found' : 'Video matches';
+        history.querySelector('p').textContent = !stats ? 'Local history unavailable.'
+          : total ? stats.found + ' found · ' + (total - stats.found) + ' missing' : 'No catalog checks yet.';
+        history.querySelector('[data-action="exportChecks"]').disabled = !total;
+        const rows = (stats?.recent || []).map(row => {
+          const item = history.ownerDocument.createElement('li');
+          item.textContent = row.artist + ' — ' + row.title + ' · ' + historyLabel(row);
+          const when = history.ownerDocument.createElement('time');
+          when.dateTime = row.checkedAt;
+          when.textContent = new Date(row.checkedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+          item.appendChild(when);
+          return item;
+        });
+        history.querySelector('ul').replaceChildren(...rows);
+      },
       render: renderPip,
       resize() {
         const pipDocument = getPipDocument();

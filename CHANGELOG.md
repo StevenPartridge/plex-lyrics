@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Shelve DJ intros and remove the bundled speech engine, voices, and playback queue reader. The complete 2.28 experiment is preserved on `codex/dj-experiment` at `27cc0fd`.
+- Shelve DJ intros and remove the bundled speech engine and voices. The complete 2.28 experiment is preserved on `codex/dj-experiment` at `27cc0fd`.
+- Show Up next from the local queue Plex has already loaded, without opening its queue panel.
+- Offer queued YouTube music videos for the current PiP session. Matching uses TheAudioDB with a Wikidata fallback and YouTube metadata checks. Firefox declares website content transmission. A separate option skips songs without videos.
+- Keep catalog checks and playback outcomes in local history with a manual JSON export.
 
 ## 2.28 · 2026-11-23
 

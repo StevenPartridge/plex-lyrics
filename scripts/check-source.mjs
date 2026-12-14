@@ -9,6 +9,11 @@ const runtimeFiles = [
   'pip-core.js',
   'plex-adapter.js',
   'pip-view.js',
+  'pip-video.js',
+  'plex-queue.js',
+  'video-catalog.js',
+  'video-history.js',
+  'queued-video-session.js',
   'pip-controller.js',
   'pip-page.js',
 ];

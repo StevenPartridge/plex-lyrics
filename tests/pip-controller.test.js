@@ -85,8 +85,13 @@ function createControllerHarness() {
         measureCompactControllerHeight() {
           return 212;
         },
+        setNextTrack() {},
+        setVideoHistory() {},
         mount() {
           viewCalls.push(['mount']);
+        },
+        setQueuedVideoState(enabled, status, canSetUp = false) {
+          viewCalls.push(['setQueuedVideoState', enabled, status, canSetUp]);
         },
         render(snapshot, options) {
           viewCalls.push(['render', snapshot, options]);
@@ -103,6 +108,8 @@ function createControllerHarness() {
 
   const hostWindow = {
     PlexLyricsPipCore: pipCore,
+    PlexLyricsPipQueue: { read: () => null },
+    PlexLyricsPipVideoHistory: { create: () => ({ summary: async () => ({ total: 0, found: 0, recent: [] }) }) },
     PlexLyricsPipPlexAdapter: { create: () => source },
     PlexLyricsPipView: viewModule,
     addEventListener(type, listener) { hostListeners.set(type, listener); },
@@ -384,4 +391,52 @@ test('old PiP pagehide callbacks cannot clear a replacement session', async () =
   assert.equal(countCalls(h.viewCalls, 'teardown'), before);
   h.controller.close();
   assert.equal(replacement.closed, true);
+});
+
+test('queue matching starts on opt-in, keeps lyrics updating, and stops on toggle or PiP close', async () => {
+  const h = createControllerHarness();
+  const calls = [];
+  const findVideo = () => null;
+  h.hostWindow.PlexLyricsPipVideoCatalog = { create: () => findVideo };
+  h.hostWindow.PlexLyricsPipQueuedVideo = {
+    create(host, pip, source, options) {
+      assert.equal(host, h.hostWindow);
+      assert.equal(pip, h.pipWindow);
+      assert.equal(options.findVideo, findVideo);
+      return {
+        start() { calls.push('start'); options.onStatus('Ready for Mic Check', true); },
+        setup() { calls.push('setup'); },
+        setVideosOnly(enabled) { calls.push(['videosOnly', enabled]); },
+        refresh() { calls.push('refresh'); },
+        stop() { calls.push('stop'); options.onStop(); },
+      };
+    },
+  };
+  h.controller.start();
+  await h.controller.open();
+  h.clock.tick(1000);
+  assert.deepEqual(calls, []);
+  h.view.handlers.setQueuedVideos(true);
+  h.view.handlers.setQueuedVideos(true);
+  assert.deepEqual(calls, ['start']);
+  assert.deepEqual(h.viewCalls.at(-1), ['setQueuedVideoState', true, 'Ready for Mic Check', true]);
+  h.view.handlers.setVideosOnly(true);
+  assert.deepEqual(calls.at(-1), ['videosOnly', true]);
+  h.view.handlers.setVideosOnly(false);
+  assert.deepEqual(calls.at(-1), ['videosOnly', false]);
+  h.view.handlers.setupVideoSound();
+  assert.equal(calls.at(-1), 'setup');
+  const renders = countCalls(h.viewCalls, 'render');
+  h.clock.tick(1000);
+  assert.ok(calls.includes('refresh'));
+  assert.ok(countCalls(h.viewCalls, 'render') > renders);
+  h.view.handlers.setQueuedVideos(false);
+  h.clock.tick(500);
+  assert.equal(calls.at(-1), 'stop');
+  assert.deepEqual(h.viewCalls.filter(([name]) => name === 'setQueuedVideoState').at(-1),
+    ['setQueuedVideoState', false, '', false]);
+  h.view.handlers.setQueuedVideos(true);
+  h.pipListeners.get('pagehide')();
+  assert.deepEqual(calls.slice(-2), ['start', 'stop']);
+  h.controller.stop();
 });

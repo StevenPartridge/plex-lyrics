@@ -1,5 +1,10 @@
 # Release checklist
 
+## Open polish before the next release
+
+- [ ] Shorten wordy control labels and instructions, especially in the small display menu. Keep the video opt-in and data sharing clear.
+- [ ] Review music video matches and transitions on real Plex playback in Chrome and Firefox/Zen. Check wrong recordings, audible starts before handoff, slow buffering, blocked autoplay and **Return to Plex**.
+
 ## Preflight
 
 - [ ] Work on the intended release branch and inspect `git status`.
@@ -10,7 +15,7 @@
 
 ## Version and metadata
 
-- [ ] Choose a version higher than the current manifest and the last store upload. Add its entry at the top of `CHANGELOG.md` and update any marketplace release copy.
+- [ ] Choose a version higher than the current manifest and the last store upload. Move the relevant Unreleased notes into the new entry in `CHANGELOG.md`. Update the README development status, privacy disclosures and marketplace copy.
 - [ ] Leave the version bump to `npm run release -- <new-version>`; `manifest.json` remains the only release-version source.
 - [ ] Do not copy the release version into `package.json`.
 
@@ -40,7 +45,10 @@
 - [ ] Temporarily install the Chrome package.
 - [ ] On real Plex playback, test open/focus/close, song changes, timed/plain/no/error lyrics, lyric seeking, transport, progress, volume/mute, rating, compact/expanded sizing, and persisted preferences.
 - [ ] Return to Plex and browse its queue or playlists without lyrics reopening, including in controller-only mode. Switch tabs, focus another application, and return to PiP to check all resume paths in each browser.
-- [ ] Confirm no Up Next UI, external network request, analytics, or broader host access appears.
+- [ ] Confirm ordinary lyrics playback makes no extension network requests and leaves Plex’s queue UI alone.
+- [ ] Enable queued music videos. Confirm TheAudioDB receives only artist and title or artist alone. A direct hit bypasses Wikidata. For a miss, check Wikidata receives only a public artist ID and YouTube oEmbed receives only a video URL. Check a fallback match plays, shows once in history with its source, and exports with the original search attempts. With skipping on, a failed fallback request must leave Plex playing. Disable the option and confirm catalog requests stop.
+- [ ] Check **Skip songs without videos** with two misses between matches. Verify Up next, forward progress in Plex order, and cancellation during a lookup.
+- [ ] Export video history in Zen and Chrome. Verify the JSON includes the checks and curation prompt and PiP stays open.
 
 ## Git handoff
 

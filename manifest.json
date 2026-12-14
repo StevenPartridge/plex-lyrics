@@ -14,6 +14,11 @@
         "pip-core.js",
         "plex-adapter.js",
         "pip-view.js",
+        "pip-video.js",
+        "plex-queue.js",
+        "video-catalog.js",
+        "video-history.js",
+        "queued-video-session.js",
         "pip-controller.js",
         "pip-page.js"
       ],
@@ -38,7 +43,7 @@
       "id": "{bb57550a-75f8-4fed-8d36-568f2c74d4d9}",
       "strict_min_version": "151.0",
       "data_collection_permissions": {
-        "required": ["none"]
+        "required": ["websiteContent"]
       }
     }
   }

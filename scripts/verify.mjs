@@ -12,6 +12,11 @@ const runtimeScripts = [
   'pip-core.js',
   'plex-adapter.js',
   'pip-view.js',
+  'pip-video.js',
+  'plex-queue.js',
+  'video-catalog.js',
+  'video-history.js',
+  'queued-video-session.js',
   'pip-controller.js',
   'pip-page.js',
 ];
@@ -78,7 +83,7 @@ function assertManifest(browser, manifest, sourceVersion) {
       gecko: {
         id: '{bb57550a-75f8-4fed-8d36-568f2c74d4d9}',
         strict_min_version: '151.0',
-        data_collection_permissions: { required: ['none'] },
+        data_collection_permissions: { required: ['websiteContent'] },
       },
     });
   }
@@ -104,7 +109,12 @@ function assertPackage(browser, buildRoot, zipPath, sourceVersion) {
   assert.doesNotMatch(packagedRuntime, /\bdebugger\b/);
   assert.doesNotMatch(packagedRuntime, /console\.(?:debug|info|log|warn|error)\s*\(/);
   assert.doesNotMatch(packagedRuntime, /__plexLyricsPipTestHooks/);
-  assert.doesNotMatch(packagedRuntime, /\b(?:fetch|sendBeacon)\s*\(|\b(?:WebSocket|XMLHttpRequest)\b/);
+  assert.doesNotMatch(packagedRuntime, /\bsendBeacon\s*\(|\b(?:WebSocket|XMLHttpRequest)\b/);
+  for (const file of runtimeScripts) {
+    const code = fs.readFileSync(path.join(sourceDir, file), 'utf8');
+    const requests = code.match(/\bfetch\s*\(/g) || [];
+    assert.equal(requests.length, file === 'video-catalog.js' ? 1 : 0, file + ' outbound request sites');
+  }
 }
 
 run('npm', ['run', 'lint']);

@@ -27,6 +27,11 @@ build_target() {
   cp "${root}/pip-core.js" "${out_dir}/"
   cp "${root}/plex-adapter.js" "${out_dir}/"
   cp "${root}/pip-view.js" "${out_dir}/"
+  cp "${root}/pip-video.js" "${out_dir}/"
+  cp "${root}/plex-queue.js" "${out_dir}/"
+  cp "${root}/video-catalog.js" "${out_dir}/"
+  cp "${root}/video-history.js" "${out_dir}/"
+  cp "${root}/queued-video-session.js" "${out_dir}/"
   cp "${root}/pip-controller.js" "${out_dir}/"
   cp "${root}/pip-page.js" "${out_dir}/"
   cp "${root}/README.md" "${out_dir}/"
@@ -52,9 +57,6 @@ if (browser === 'chrome') {
     ...gecko,
     id: gecko.id || '{bb57550a-75f8-4fed-8d36-568f2c74d4d9}',
     strict_min_version: '151.0',
-    data_collection_permissions: {
-      required: ['none'],
-    },
   };
 }
 

@@ -775,6 +775,7 @@
       ensureLauncher: ensureButton,
       ensureLyricsVisible: ensureLyricsVisibleForPip,
       getNowPlayingSnapshot,
+      getPrimaryMediaElement,
       getRatingSnapshot,
       getVolumeSnapshot,
       hasPlayerControl,

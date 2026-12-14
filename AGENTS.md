@@ -4,22 +4,21 @@ Read `CONTEXT.md`, `docs/architecture.md`, the relevant files under `docs/adr/`,
 
 ## Product guardrails
 
-The current Plex Lyrics PiP UX is intentional. Do not casually redesign its layout, copy, sizing, transitions, touch targets, rating interaction, lyric scrolling, or compact/expanded behavior. The extension is limited to `https://app.plex.tv/*`; do not add self-hosted Plex permissions, analytics, external lyric fetching, playback queue inspection, or other data transmission without explicit approval. Never open, close, flash, or toggle Plex's queue, move focus or scroll, or request data to discover the next song.
+The current Plex Lyrics PiP UX is intentional. Preserve layout, copy, sizing, transitions, touch targets, rating interaction, lyric scrolling, and compact/expanded behavior unless asked.
+
+Keep the extension limited to `https://app.plex.tv/*`. Follow [ADR 0006](docs/adr/0006-prepare-videos-from-the-loaded-plex-queue.md) for Up next and video matching. While PiP is open, read only the current entry and up to three already-loaded successors. Never open, close, flash, or toggle Plex's queue, move focus or scroll, or request data to discover the next song.
+
+Require session opt-in for catalog requests, YouTube embeds and match history, and separate opt-in for skipping. Do not add self-hosted Plex permissions, analytics, external lyric fetching, broader queue inspection or other data transmission without explicit approval.
 
 Preserve dirty user changes. Inspect `git status` and the relevant diff before editing, stage only intended files, and never reset or overwrite unrelated work.
 
 ## Developer workflow
 
-- Install pinned tooling with `npm ci` using Node 22 or newer.
-- Run unit tests with `npm test`.
-- Run harness/seam regressions with `npm run harness`.
-- Serve `tests/pip-harness.html` from the repository root for visual checks, for example with `python3 -m http.server 4173 --bind 127.0.0.1`.
-- Run the complete release-grade workflow with `npm run verify`.
-- Package both browsers with `npm run build`, or one browser with `npm run build:chrome` / `npm run build:firefox`.
+- Use Node 22+ and `npm ci`. Run `npm test` for units and `npm run harness` for seam regressions.
+- Run `npm run preview` and open [the local harness](http://127.0.0.1:4173/tests/pip-harness.html?reset) for visual checks.
+- Run `npm run verify` for all checks. For packaging alone use `npm run build`, `npm run build:chrome` or `npm run build:firefox`. Development builds preserve the manifest version and write to ignored `build/marketplace/<UTC timestamp>/`.
 
-For a release or publishable-build request, follow `docs/release-checklist.md` and run `npm run release -- <new-version>`. Add the matching changelog entry first; the command advances `manifest.json` exactly once and verifies both browser packages. Hand off only the ZIPs from that successful run, with their version and paths. Ordinary `build` and `verify` runs preserve the version and produce development packages.
-
-`manifest.json` is the only release-version source. Packaging projects that manifest into browser-specific variants and writes ignored output below `build/marketplace/<UTC timestamp>/`.
+Only for release or publishable-build requests, follow `docs/release-checklist.md`. Add the changelog entry, then run `npm run release -- <new-version>` to advance `manifest.json` (the only version source) once and verify both packages. Hand off only that successful run’s ZIPs with version and paths.
 
 After temporarily loading Firefox or Zen, the user may need to enable the optional site permission named `Access your data for https://app.plex.tv` before the content scripts can run.
 
@@ -38,22 +37,13 @@ Changes to any of these areas require focused regression tests and a rendered ha
 - late lyric arrival, private React timestamp extraction, active-line signatures, and 0.5-second seek lead;
 - track-change reset-to-top and scroll-animation cancellation;
 - PiP open, resize, pagehide, close, and preference migration;
+- queue order, video consent, catalog matching, playback handoff, skipping, and cancellation;
 - Firefox/Chrome manifest projections and packaged runtime file lists.
 
 ## Commits
 
 Use small, reviewable commits with an imperative Conventional Commit-style subject such as `test:`, `refactor:`, `build:`, `docs:`, or `chore:`. Do not commit generated archives. Do not push or create a pull request unless the user asks.
 
-## Agent skills
+## Project references
 
-### Issue tracker
-
-Issues live in GitHub Issues for `StevenPartridge/plex-lyrics`. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Use the default five-role label vocabulary. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-This is a single-context repository with root `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md`.
+Use [GitHub Issues](docs/agents/issue-tracker.md) for `StevenPartridge/plex-lyrics`, the default [five triage roles](docs/agents/triage-labels.md), and the [single-context domain guide](docs/agents/domain.md).

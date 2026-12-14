@@ -428,6 +428,70 @@ test('browsing Plex suppresses stale hidden lyrics without misreporting missing 
     'visible lyrics should continue updating while Plex is focused');
 });
 
+test('history distinguishes startup buffering from a later stall and keeps old timeouts readable', () => {
+  const list = createElement();
+  const history = createElement();
+  history.ownerDocument = { createElement: () => createElement() };
+  history.querySelector = selector => selector === 'ul' ? list : createElement();
+  const view = pipViewModule.create({ document: { querySelector: () => history } }, {});
+  const recent = ['buffering_timeout', 'playback_timeout', 'timeout', 'player_error'].map(reason => ({
+    result: 'found', artist: 'Artist', title: 'Song', checkedAt: '2026-12-07T22:45:15.123Z',
+    playback: { status: 'failed', reason },
+  }));
+  view.setVideoHistory({ total: 4, found: 4, recent });
+  assert.deepEqual(list.children.map(row => row.textContent), [
+    'Artist — Song · Buffering timed out', 'Artist — Song · Playback stalled',
+    'Artist — Song · Video timed out', 'Artist — Song · Playback failed',
+  ]);
+});
+
+test('a history download never navigates the PiP window and includes every check and the prompt', async t => {
+  require('../video-history.js');
+  const { pipDocument } = createPipDocument();
+  const elements = [];
+  const downloads = [];
+  const timers = [];
+  const checks = [{ title: 'First', result: 'missing' }, { title: 'Second', result: 'found', source: 'Wikidata' }];
+  const original = globalThis.document;
+  globalThis.document = { documentElement: { lang: 'en' } };
+  t.after(() => { globalThis.document = original; });
+  t.mock.method(globalThis, 'setTimeout', callback => timers.push(callback));
+  pipDocument.head = createElement();
+  pipDocument.addEventListener = () => {};
+  pipDocument.createElementNS = (_namespace, name) => pipDocument.createElement(name);
+  pipDocument.createElement = name => {
+    const element = createElement();
+    elements.push(element);
+    if (name === 'a') element.click = () => downloads.push({ topLevel: true });
+    if (name === 'iframe') {
+      element.contentDocument = { createElement: () => ({
+        click() { downloads.push({ topLevel: false, url: this.href, filename: this.download }); },
+      }) };
+      element.remove = () => { element.isConnected = false; };
+    }
+    return element;
+  };
+  const view = pipViewModule.create({ document: pipDocument, requestAnimationFrame: () => 1 }, {},
+    { exportChecks: async () => checks });
+  view.mount();
+  elements.find(e => e.className === 'plc-video-history').hidden = false;
+  const button = elements.find(e => e.dataset.action === 'exportChecks');
+  button.dispatchEvent({ type: 'click', isTrusted: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].topLevel, false, 'Zen closes PiP on top-level downloads');
+  assert.match(downloads[0].filename, /^plex-video-checks-.*\.json$/);
+  const data = await (await fetch(downloads[0].url)).json();
+  assert.deepEqual(data.checks, checks);
+  assert.equal(data.catalog, 'TheAudioDB');
+  assert.equal(data.fallbackCatalog, 'Wikidata');
+  assert.match(data.curationPrompt, /Wikidata/);
+  assert.match(elements.find(e => e.id === 'plc-queue-video-disclosure').textContent, /Wikidata/);
+  assert.equal(data.curationPrompt, globalThis.PlexLyricsPipVideoHistory.curationPrompt);
+  timers.forEach(callback => callback());
+  assert.equal(elements.find(e => e.contentDocument).isConnected, false);
+});
+
 test('seek slider ignores keyboard-generated clicks and preserves pointer seeking', () => {
   const { pipDocument } = createPipDocument();
   const created = [];

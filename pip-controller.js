@@ -17,6 +17,8 @@
     const viewModule = window.PlexLyricsPipView;
     let pipWindow = null;
     let pipView = null;
+    let history;
+    let queuedVideoSession = null;
     let pipWindowChromeSize = null;
     let updateTimer = null;
     let pipSizeSaveTimer = null;
@@ -196,10 +198,19 @@
       if (!isPipOpen() || !pipView) {
         return;
       }
+      if (queuedVideoSession) queuedVideoSession.refresh();
+      else pipView.setNextTrack(window.PlexLyricsPipQueue.read(window)?.upcoming[0]);
       if (!browsingPlex) {
         source.ensureLyricsVisible();
       }
       pipView.render(source.createLyricsSnapshot({ browsing: browsingPlex }), options);
+    }
+
+    async function refreshHistory(session) {
+      if (queuedVideoSession !== session) return;
+      let stats;
+      try { stats = await history.summary(); } catch { stats = null; }
+      if (queuedVideoSession === session) pipView?.setVideoHistory(stats);
     }
 
     function refresh() {
@@ -247,6 +258,7 @@
       }
       window.clearTimeout(pipSizeSaveTimer);
       pipSizeSaveTimer = null;
+      queuedVideoSession?.stop();
       removePipListeners?.();
       removePipListeners = null;
       pipView?.teardown();
@@ -284,6 +296,50 @@
             close: closePip,
             scheduleUpdate,
             toggleLyrics,
+            setQueuedVideos(enabled) {
+              if (!enabled) {
+                queuedVideoSession?.stop();
+                return;
+              }
+              if (queuedVideoSession) return;
+              history ??= window.PlexLyricsPipVideoHistory.create(window);
+              function updateHistory(write) {
+                write.then(() => refreshHistory(session), () => {
+                  if (queuedVideoSession === session) pipView?.setVideoHistory(null);
+                });
+              }
+              const session = window.PlexLyricsPipQueuedVideo.create(window, openedPipWindow, source, {
+                findVideo: window.PlexLyricsPipVideoCatalog.create(window, (entry, match, diagnostics) => {
+                  updateHistory(history.record(entry, match, diagnostics));
+                }),
+                onPlayback(match, status, reason) {
+                  updateHistory(history.recordPlayback(match, status, reason));
+                },
+                onNext(entry, matched) { pipView?.setNextTrack(entry, matched); },
+                createPlayer: (callbacks) => window.PlexLyricsPipVideo.createQueuedPlayer(window, openedPipWindow, callbacks),
+                onStatus(message, canSetUp = false) {
+                  if (queuedVideoSession === session) pipView?.setQueuedVideoState(true, message, canSetUp);
+                },
+                onStop() {
+                  if (queuedVideoSession !== session) return;
+                  queuedVideoSession = null;
+                  pipView?.setQueuedVideoState(false, '');
+                  pipView?.setNextTrack(window.PlexLyricsPipQueue.read(window)?.upcoming[0]);
+                },
+              });
+              queuedVideoSession = session;
+              session.start();
+              refreshHistory(session);
+            },
+            setupVideoSound() {
+              queuedVideoSession?.setup();
+            },
+            setVideosOnly(enabled) {
+              queuedVideoSession?.setVideosOnly(enabled);
+            },
+            videoPlayback: () => queuedVideoSession?.playback(),
+            videoControl: (action, value) => queuedVideoSession?.control(action, value),
+            exportChecks: () => queuedVideoSession && history.all(),
           }, preferences);
           pipView.mount();
           const handleResize = () => {

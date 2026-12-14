@@ -22,7 +22,7 @@ npm ci
 
 ```sh
 npm run lint            # syntax, manifest order, shell syntax, debug-probe scan
-npm test                # core, status, controller, sizing, and lifecycle tests
+npm test                # core, status, controller, queue, video, and release tests
 npm run harness         # rating, lyrics, scheduler, and harness-contract regressions
 npm run preview         # uncached visual fixture on localhost:4173
 npm run build           # Firefox and Chrome packages
@@ -52,6 +52,6 @@ The GitHub Actions workflow runs `npm run verify` on Node 22 and 24 for pushes a
 
 ## Versions and builds
 
-Change only `manifest.json` when setting a release version. The private `package.json` version is intentionally not a product version. Run `npm run verify`; successful output names the timestamped directory containing both browser archives. Repeated builds from identical source produce identical ZIP hashes.
+`manifest.json` is the only release-version source. Use `npm run verify` for development checks and reproducible browser packages. For an authorized release, follow the [release checklist](docs/release-checklist.md), add the changelog entry and let `npm run release -- <new-version>` advance the manifest and verify both archives.
 
 Firefox/Zen users may need to enable `Access your data for https://app.plex.tv` after temporary installation.

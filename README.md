@@ -4,6 +4,8 @@ WebExtension helper for Plex Music listeners who want Plex Web lyrics in a local
 
 Plex lyrics are useful, but the web player keeps them tied to the Plex tab. This extension adds a small `Lyrics PiP` button inside Plex Web and mirrors the lyrics Plex already shows into a portrait Picture-in-Picture window.
 
+**Development status** — Up next and optional queued music videos are [unreleased](CHANGELOG.md#unreleased). The manifest still reads `2.28`. These changes have not been submitted to Mozilla or Google.
+
 ## Features
 
 - Opens a focused lyrics Picture-in-Picture view from Plex Web.
@@ -69,6 +71,30 @@ The public marketplace build injects only on `https://app.plex.tv/*`. Self-hoste
 
 Resize PiP to switch layouts automatically. The content supports sizes down to 96 × 96 pixels, though your browser may enforce a larger window minimum. Open `⋯` and choose `Minimal` for just play/pause and next, or `Hide controls` to give the window to lyrics. Choose `Auto controls` to restore the responsive controller. The same menu contains lyric size and visibility controls at sizes where the full controller is hidden.
 
+### Try a queued music video
+
+**Up next** shows the next song Plex has already loaded, even with videos off. In the smallest layouts, open the display menu to see the full title and artist.
+
+While a song is playing locally in Plex Web, expand PiP, open the display menu (`⋯`) and check **Play queued music videos on YouTube**. The checkbox lasts for the current PiP session. A small video icon appears when the catalog has a match.
+
+With videos enabled, PiP searches TheAudioDB first and tries Wikidata if it finds no usable video link. A matched video takes the place of the lyrics. Play/pause, progress, seeking, and volume control the video. Rating and Previous/Next still operate on the Plex track. **Return to Plex** resumes the recording. Finishing the video advances Plex once. If the browser blocks autoplay, press Play inside the video.
+
+PiP can cue one upcoming video while the current song or video plays. This prepares the YouTube player and thumbnail. The stream can still take time to buffer once Plex selects the song. If you needed to enable sound or press Play, PiP reuses that player for the next video to preserve your permission.
+
+For known matches, PiP listens for native track changes and holds the recording while the embed starts. If YouTube is still buffering after four seconds, PiP allows up to 15 seconds total for playback to start. You can choose **Return to Plex** at any time during buffering. By default, Plex plays the song if the video cannot fit, fails to load, or has no catalog entry. Playback paths that publish the next song late can still let a few notes through.
+
+Check **Skip songs without videos** to move past missing videos, including YouTube uploads reported as private, removed, or blocked from embedding. This applies to the current song too. PiP checks up to three songs ahead in Plex order and shows the next candidate under **Up next**. It pauses at the end of the loaded queue or after a full loop of misses. Turn off skipping to resume. A catalog outage, player timeout, or **Return to Plex** lets the recording play.
+
+If a search finds no matching track, PiP can retry with simpler punctuation, the primary artist of a featured credit, or an alternate artist spelling. A guest listed with “with” may appear in the catalog title instead. If that entry has no video, PiP can use a link from another release of the same recording after checking the artist, title and MusicBrainz recording ID.
+
+For a remaining miss, PiP uses the artist’s MusicBrainz ID from TheAudioDB to look up videos on Wikidata. If needed, it asks TheAudioDB for an exact artist match first. PiP compares song titles locally, then checks candidate titles and uploader names with YouTube. It prefers a matching music video over a lyric video. These checks can miss alternative spellings and cannot guarantee the same recording or permission to play the video in PiP.
+
+Open the percentage in the display menu to see found and missing counts, recent checks, and **Export history (JSON)**. Each completed search counts once, including searches for upcoming songs. Retries, cached results and request errors add no extra checks. A found link still counts as found if YouTube later fails to play it.
+
+New checks include the source of a match, search attempts, matching strategy, returned catalog artist, title and track ID when available. A fallback match appears as **Found via Wikidata** and counts once. The export keeps the original TheAudioDB attempts and the Wikidata outcome together. The latest playback outcome is recorded separately when available. Older history retains its original fields.
+
+The JSON export includes your listening history and checks for upcoming songs. Review it before sharing. To fill gaps in TheAudioDB, choose **Copy curation prompt**, paste it into a chat with web access, and attach the checks you want to share. The prompt asks the chat to verify official videos for the right recordings and prepare links for you to review. Each new export also includes the same text under `curationPrompt`.
+
 ## Manual Smoke Test
 
 - Open PiP from the injected `Lyrics PiP` button: PiP should open after the trusted page click.
@@ -91,7 +117,9 @@ Resize PiP to switch layouts automatically. The content supports sizes down to 9
 
 ## Privacy
 
-Plex Lyrics PiP does not fetch lyrics, inspect the playback queue, call external APIs, run analytics, or transmit listening data elsewhere. Lyric text, artwork URLs, and track metadata stay in the Plex page and PiP window. When you explicitly choose a star score, the extension operates Plex Web's existing rating control so Plex can save that rating. Artwork and ratings are not persisted by the extension. The extension saves the expanded PiP size, lyric text size, lyric visibility, and media-control mode in Plex Web origin local storage. Clearing Plex site data clears these preferences.
+While PiP is open, Up next reads entries already loaded by the local Plex player. Only with videos enabled, PiP sends the artist and song title to TheAudioDB. A fallback can send the artist name alone to TheAudioDB, a public MusicBrainz artist ID to Wikidata and candidate video IDs to YouTube’s metadata service. These requests omit credentials and the page referrer. Browsers can still send the Plex Web origin. The extension caches catalog results in memory for the session. PiP stores catalog check history locally in IndexedDB on the Plex Web origin. Clearing Plex site data removes it.
+
+Preparing a match loads YouTube’s privacy-enhanced embedded player. YouTube receives the selected video ID, the Plex Web origin, and ordinary player requests from your browser. The extension sends no queue, search query, Plex token, artwork, or lyrics to YouTube. When you explicitly choose a star score, the extension operates Plex Web's existing rating control so Plex can save that rating. The extension saves the expanded PiP size, lyric text size, lyric visibility, and media-control mode in Plex Web origin local storage. Clearing Plex site data clears these preferences.
 
 ## Packaging
 
