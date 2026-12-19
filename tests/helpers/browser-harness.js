@@ -2,18 +2,19 @@ const path = require('node:path');
 const manifest = require('../../manifest.json');
 
 const root = path.resolve(__dirname, '../..');
-const origin = 'https://app.plex.tv';
 const scripts = manifest.content_scripts.find(script => script.world === 'MAIN').js;
 
-// Use Plex's origin so the real queue reader and cross-origin requests run.
+// Use Plex's origin by default so the real queue reader and cross-origin requests run.
 // Everything, including the initial navigation, is fulfilled locally. No
 // server, user browser profile, external network or injected runtime hooks.
-async function openHarness(browser, { artwork, onRequest } = {}) {
-  const context = await browser.newContext({ offline: true, serviceWorkers: 'block' });
+async function openHarness(browser, { artwork, onRequest, params = {}, reducedMotion, origin = 'https://app.plex.tv' } = {}) {
+  const context = await browser.newContext({ offline: true, serviceWorkers: 'block', reducedMotion });
   context.setDefaultTimeout(5000);
   const url = new URL('/tests/pip-harness.html?title=First&artist=Fixture&album=Private', origin);
+  for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
   if (artwork) url.searchParams.set('artwork', artwork);
   const assets = new Map(scripts.map(name => [origin + '/' + name + '?harness', name]));
+  assets.set(origin + '/tests/helpers/queue-fixture.js', 'tests/helpers/queue-fixture.js');
   assets.set(url.href, 'tests/pip-harness.html');
   const requests = [];
   const errors = [];

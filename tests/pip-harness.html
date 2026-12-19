@@ -37,6 +37,7 @@
     <p>Browse Plex closes its lyrics panel. The PiP should let you browse for as long as you like. Click inside PiP to resume lyrics.</p>
     <label>Width <input id="pip-width" type="number" min="96" max="2000" value="320"></label>
     <label>Height <input id="pip-height" type="number" min="96" max="2000" value="600"></label>
+    <p id="queue-demo"><a style="color: inherit" href="?reset&amp;queue">Try the offline queue and video demo</a></p>
   </aside>
   <iframe id="pip-frame" title="Mock Picture-in-Picture window"></iframe>
   <div id="plex-fixture" class="Player-miniPlayerContainer-demo" data-testid="playerControlsContainer">
@@ -172,9 +173,8 @@
       } },
     });
     document.querySelector('[data-testid="nextButton"]').addEventListener('click', () => {
-      navigator.mediaSession.metadata.title = nextTrackTitle;
-      navigator.mediaSession.metadata.artist = nextTrackArtist;
-      navigator.mediaSession.metadata.album = nextTrackAlbum;
+      const next = window.nextFixtureTrack?.() ?? { title: nextTrackTitle, artist: nextTrackArtist, album: nextTrackAlbum };
+      Object.assign(navigator.mediaSession.metadata, { title: next.title, artist: next.artist, album: next.album });
       audio.currentTime = 0.02;
       audio.play();
       if (harnessParams.has('simulateTrackLyrics')) {
@@ -259,6 +259,7 @@
   <script src="../video-history.js?harness"></script>
   <script src="../queued-video-session.js?harness"></script>
   <script src="../pip-controller.js?harness"></script>
+  <script src="./helpers/queue-fixture.js"></script>
   <script src="../pip-page.js?harness"></script>
   <script>
     window.setTimeout(() => document.getElementById('plex-lyrics-pip-button').click(), 650);
