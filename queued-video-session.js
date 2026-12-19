@@ -2,8 +2,25 @@
   const mediaEvents = ['ended', 'loadstart', 'loadeddata', 'play', 'playing', 'seeking', 'volumechange'];
   const advanceFailed = 'Could not advance · continuing in Plex';
 
+  // An error or explicit return ends any cue. Other player notifications
+  // have authority only after the matching command for this occurrence.
+  const playerEvents = {
+    loading: ['ready'],
+    starting: ['blocked', 'playing'],
+    blocked: ['playing'],
+    playing: ['ended'],
+  };
+
   function sameEntry(a, b) {
     return a && b && a.id === b.id && a.title === b.title && a.artist === b.artist;
+  }
+
+  // A queue slot has one disposition. Only an explicit catalog miss or
+  // embedding denial may authorize a skip. A completed turn stays retired
+  // until Plex gives the occurrence a fresh turn in the loaded queue.
+  /** @typedef {'new'|'searching'|'unavailable'|'missing'|'found'|'unplayable'|'needsRoom'|'done'} SlotState */
+  function confirmedMiss(slot) {
+    return slot.state === 'missing' || slot.state === 'unplayable';
   }
 
   function create(host, pip, source, { findVideo, createPlayer, onStatus, onNext, onStop, onPlayback }) {
@@ -15,7 +32,6 @@
     let entries = [];
     let boundary;
     let closed = false;
-    let clearing = false;
     let videosOnly = false;
     const skipped = new Set();
     let status = '';
@@ -48,7 +64,7 @@
 
     function armBoundary(q, media) {
       const [outgoing, next] = entries;
-      if (!next || next.state === 'unavailable' || (!videosOnly && (!next.match || next.failed))
+      if (!next || (next.state !== 'found' && !(videosOnly && (next.state === 'searching' || confirmedMiss(next))))
         || !selected(outgoing, q) || !sameEntry(q.upcoming[0], next.entry)) return;
       const mute = source.mutePlayerOutput(media);
       if (!mute) return;
@@ -104,11 +120,13 @@
       }
     }
 
-    function finish(t, { advance = false, resume = true, reason = '' } = {}) {
-      if (!t || turn !== t) return;
-      // Clear ownership before the iframe teardown or a Plex click can call back.
-      turn = null;
-      clearing = true;
+    function finish(t, { advance = false, resume = true, reason = '', outcome = 'done' } = {}) {
+      if (!t || turn !== t || t.phase === 'finishing') return;
+      // Reject re-entry before the iframe teardown or a Plex click can call back.
+      const skipping = t.phase === 'checking';
+      t.phase = 'finishing';
+      if (t.slot.state === 'searching' && outcome === 'done') t.slot.lookup.abort();
+      t.slot.state = outcome;
       try {
         t.removeListeners?.();
         if (t.video) player.clear();
@@ -120,6 +138,7 @@
             armBoundary(q, t.media);
             if (source.clickPlayerControl('next') && !closed) {
               advancing = t;
+              advancing.skipping = skipping;
               watchPlayback(t, () => settleAdvance(t));
               t.timer = host.setTimeout(() => settleAdvance(t, true), 2000);
               queueMicrotask(refresh);
@@ -132,7 +151,7 @@
         }
         if (ownsHold(t, q)) resumeHeld(t);
       } finally {
-        clearing = false;
+        turn = null;
         if (!closed) message(reason || 'Watching the Plex queue');
       }
     }
@@ -185,13 +204,17 @@
 
     async function search(slot) {
       slot.state = 'searching';
+      const { signal } = slot.lookup;
       try {
-        slot.match = await findVideo(slot.entry, slot.lookup.signal);
-        slot.state = slot.match ? 'found' : 'missing';
+        const match = await findVideo(slot.entry, signal);
+        if (signal.aborted) return;
+        slot.match = match;
+        slot.state = match ? 'found' : 'missing';
       } catch {
+        if (signal.aborted) return;
         slot.state = 'unavailable';
       }
-      if (!slot.lookup.signal.aborted) refresh();
+      refresh();
     }
 
     function cue(t) {
@@ -210,7 +233,7 @@
         finish(t, { reason: 'Video catalog unavailable · continuing in Plex' });
         return;
       }
-      if (t.slot.match && !t.slot.unplayable) {
+      if (t.slot.state === 'found') {
         cue(t);
         if (turn === t) followSelected(t);
         return;
@@ -222,6 +245,7 @@
         message('Searching for ' + t.entry.title);
         return;
       }
+      if (!confirmedMiss(t.slot)) { finish(t); return; }
       const next = q.upcoming[0];
       if (!next && !q.atEnd) {
         finish(t, { reason: advanceFailed });
@@ -245,7 +269,7 @@
     }
 
     function refresh() {
-      if (!player || closed || clearing) return;
+      if (!player || closed || turn?.phase === 'finishing') return;
       const q = read();
       if (advancing && !ownsHold(advancing, q)) settleAdvance(advancing);
       if (!q?.queueId) {
@@ -267,7 +291,7 @@
         fresh.push(slot);
         // A reorder can move an in-flight search behind a new candidate.
         // Retain only contiguous misses and the first match or unresolved entry.
-        if (fresh.length > 1 && (!videosOnly || (slot.state !== 'missing' && !slot.unplayable))) {
+        if (fresh.length > 1 && (!videosOnly || !confirmedMiss(slot))) {
           upcoming = slot;
           break;
         }
@@ -277,24 +301,21 @@
       if (boundary && !(boundary.next === current || (boundary.outgoing === current && boundary.next === next))) releaseBoundary();
       if (current.state === 'new') search(current);
       if (upcoming?.state === 'new' && current.state !== 'searching') search(upcoming);
-      onNext?.(upcoming?.entry, !!upcoming?.match && !upcoming.failed);
+      onNext?.(upcoming?.entry, upcoming?.state === 'found');
 
-      const check = videosOnly && !current.used &&
-        (current.state === 'searching' || current.state === 'missing' || current.unplayable);
-      const playCurrent = current.match && !current.used && !current.failed;
+      const check = videosOnly && (current.state === 'searching' || confirmedMiss(current));
+      const playCurrent = current.state === 'found';
       if (turn && turn.slot !== current && (turn.media || turn.phase === 'checking' || turn.slot !== next || check || playCurrent)) {
-        if (!turn.media) turn.slot.used = false;
-        finish(turn, { resume: false });
+        finish(turn, { resume: false, outcome: turn.media ? 'done' : turn.slot.state });
       }
-      if (check) {
-        current.used = true;
+      if (check && !turn) {
         turn = { slot: current, entry: current.entry, queueId: q.queueId, phase: 'checking' };
       }
       if (turn) {
         if (turn.phase === 'checking') checkSelection(turn, q);
         else if (turn.slot === current) {
           followSelected(turn);
-          if (turn?.phase === 'playing' && upcoming?.match && !upcoming.failed && !upcoming.used &&
+          if (turn?.phase === 'playing' && upcoming?.state === 'found' &&
               prepared?.slot !== upcoming) {
             prepared = { slot: upcoming, video: { ...upcoming.match } };
             player.prepare(prepared.video);
@@ -303,46 +324,42 @@
         return;
       }
       const slot = playCurrent ? current : next;
-      if (slot?.match && !slot.failed && !slot.used && current.state !== 'searching') {
-        slot.used = true;
+      if (slot?.state === 'found' && current.state !== 'searching') {
         const t = { slot, entry: slot.entry, queueId: q.queueId };
         turn = t;
         cue(t);
         if (turn === t && slot === current) followSelected(t);
-      } else if (!current.used && current.state !== 'found') {
-        if (current.state === 'searching') message('Searching for ' + current.entry.title);
-        else if (current.state === 'unavailable') message('Video catalog unavailable · continuing in Plex');
-        else message('No catalog video for ' + current.entry.title);
-      }
+      } else if (current.state === 'searching') message('Searching for ' + current.entry.title);
+      else if (current.state === 'unavailable') message('Video catalog unavailable · continuing in Plex');
+      else if (current.state === 'missing') message('No catalog video for ' + current.entry.title);
     }
 
     function playerEvent(event, video, reason) {
       const t = turn;
-      if (!t || t.video !== video) return;
+      if (!t || !video || t.video !== video || t.phase === 'finishing') return;
       if (event === 'error' || event === 'returnToPlex') {
         if (event === 'error' && reason !== 'size' && reason !== 'hidden') {
           onPlayback?.(t.slot.match, 'failed', reason || 'player_error');
         }
-        t.slot.failed = true;
-        t.slot.needsRoom = reason === 'size' && !t.media;
         if (reason === 'unplayable') {
-          t.slot.unplayable = true;
           if (videosOnly && t.media) {
+            t.slot.state = 'unplayable';
             t.video = null;
             t.phase = 'checking';
           } else {
-            t.slot.used = false;
-            finish(t, { reason: 'Video unavailable · continuing in Plex' });
+            finish(t, { reason: 'Video unavailable · continuing in Plex', outcome: 'unplayable' });
           }
           refresh();
           return;
         }
         releaseBoundary();
         const status = reason === 'size' ? 'More room needed for video · continuing in Plex' : 'Video unavailable · continuing in Plex';
-        finish(t, { reason: event === 'error' ? status : '' });
+        const outcome = reason === 'size' && !t.media ? 'needsRoom' : 'done';
+        finish(t, { reason: event === 'error' ? status : '', outcome });
         return;
       }
-      if (event === 'ready' && t.phase === 'loading') {
+      if (!playerEvents[t.phase]?.includes(event)) return;
+      if (event === 'ready') {
         t.phase = 'ready';
         message('Ready for ' + video.title);
         refresh();
@@ -351,6 +368,7 @@
       const q = read();
       if (!t.media || !stillPaused(t) || (q && !selected(t, q))) { finish(t); return; }
       if (event === 'blocked') {
+        t.phase = 'blocked';
         onPlayback?.(t.slot.match, 'blocked', 'autoplay');
         message('Press Play in the video or return to Plex');
       } else if (event === 'playing') {
@@ -359,18 +377,16 @@
         t.phase = 'playing';
         message('Playing ' + video.title);
         refresh();
-      } else if (event === 'ended' && t.phase === 'playing') {
+      } else if (event === 'ended') {
         onPlayback?.(t.slot.match, 'completed');
         finish(t, { advance: true });
       }
     }
 
     function retryAfterResize() {
-      const waiting = entries.filter(slot => slot.needsRoom);
+      const waiting = entries.filter(slot => slot.state === 'needsRoom');
       if (!waiting.length) return;
-      for (const slot of waiting) {
-        slot.needsRoom = slot.used = slot.failed = false;
-      }
+      for (const slot of waiting) slot.state = 'found';
       pip.requestAnimationFrame(refresh);
     }
 
@@ -400,10 +416,9 @@
         // Revocation cannot depend on a fresh snapshot during a Plex reload.
         retainEntries(entries.slice(0, 2));
         releaseBoundary();
-        if (advancing?.phase === 'checking') settleAdvance(advancing, true);
+        if (advancing?.skipping) settleAdvance(advancing, true);
         if (turn?.phase === 'checking') {
-          turn.slot.used = false;
-          finish(turn);
+          finish(turn, { outcome: turn.slot.state });
         }
       }
       refresh();

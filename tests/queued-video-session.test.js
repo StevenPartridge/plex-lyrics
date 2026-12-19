@@ -123,6 +123,23 @@ test('autoplay can recover and a voluntary return, resize or hidden window is no
   }
 });
 
+test('only a requested video can claim playback and duplicate player events cannot repeat a handoff', async () => {
+  const f = fixture();
+  f.select(B, [C]);
+  f.session.start(); await settle();
+  const cue = f.player;
+  for (const event of ['playing', 'blocked', 'ended']) cue.signal(event);
+  assert.deepEqual(f.playback, []);
+  assert.deepEqual(f.clicks, []);
+  assert.equal(f.media.paused, true);
+  for (const event of ['ready', 'ready', 'blocked', 'blocked', 'playing', 'playing', 'blocked', 'ended', 'ended']) {
+    cue.signal(event);
+  }
+  assert.equal(cue.plays, 1);
+  assert.deepEqual(f.playback.map(row => row.status), ['blocked', 'started', 'completed']);
+  assert.deepEqual(f.clicks, ['next']);
+});
+
 test('local blob and direct recordings yield to a cued video on Plex selection without a native ended event', async () => {
   for (const scheme of ['blob:https://app.plex.tv/', 'https://media.example/']) {
     for (const reuse of [true, false]) {
@@ -572,6 +589,24 @@ test('videos only holds an unknown track during lookup and cancels safely on use
     if (action === 'hit') { assert.equal(original.resumes, 0); assert.equal(f.player.plays, 1); }
     if (action === 'replacement') assert.equal(original.resumes, 0);
   }
+});
+
+test('taking Plex playback back during a skip lookup cancels the search and retires that occurrence', async () => {
+  let pending;
+  const f = fixture({ synchronous: true, findVideo(entry, signal) {
+    return new Promise(resolve => { pending = { signal, resolve }; });
+  } });
+  f.select(B, []);
+  f.session.start(); f.session.setVideosOnly(true);
+  assert.equal(f.media.paused, true);
+  await f.media.play();
+  assert.equal(pending.signal.aborted, true);
+  pending.resolve(videos.get(B.title)); await settle();
+  f.session.refresh(); f.session.setVideosOnly(false); f.session.setVideosOnly(true);
+  assert.equal(f.media.pauses, 1);
+  assert.equal(f.media.paused, false);
+  assert.deepEqual(f.clicks, []);
+  assert.deepEqual(f.cues, []);
 });
 
 test('videos only never advances paused playback or a stale selection, and stops a repeat-all miss loop', async () => {
