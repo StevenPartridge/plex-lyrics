@@ -28,7 +28,11 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
   const preparations = [];
   let active, callbacks, stops = 0, destroys = 0, setups = 0;
   const container = { querySelectorAll: () => outputs };
-  const doc = Object.assign(new EventTarget(), { querySelector: () => ({ closest: () => container }) });
+  const controls = {
+    closest: () => container, querySelector: () => null,
+    contains: button => button?.parentElement === controls,
+  };
+  const doc = Object.assign(new EventTarget(), { querySelector: () => controls });
   const captures = new Map();
   const listen = doc.addEventListener.bind(doc);
   doc.addEventListener = (name, callback, capture) => {
@@ -38,7 +42,6 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
   const clock = new FakeClock();
   const nextTracks = [];
   const playback = [];
-  media.closest = () => container;
   const pip = Object.assign(new EventTarget(), { requestAnimationFrame: task => task() });
   const host = { setTimeout: clock.setTimeout.bind(clock), clearTimeout: clock.clearTimeout.bind(clock), document: doc, PlexLyricsPipQueue: { read: () => queue } };
   const source = {
@@ -72,7 +75,6 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
     if (reuse) {
       media.currentSrc = scheme + current.id; media.paused = media.ended = false; media.currentTime = 0.7;
     } else media = audio(current, scheme);
-    media.closest = () => container;
     outputs = [media];
     session.refresh();
   }
@@ -82,6 +84,11 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
   return {
     session, cues, preparations, clicks, source, doc, pip, select, handoff, clock, nextTracks, playback,
     emit(type) { captures.get(type)({ target: media, type }); },
+    clickTransport(name = 'nextButton', inPlayer = true) {
+      const button = { parentElement: inPlayer ? controls : null };
+      doc.closest = selector => selector.includes('[data-testid="' + name + '"]') ? button : null;
+      doc.dispatchEvent(new Event('click'));
+    },
     get status() { return status.at(-1); }, get stops() { return stops; }, get setups() { return setups; },
     get destroys() { return destroys; }, get player() { return active; }, get media() { return media; },
     get queue() { return queue; }, set queue(value) { queue = value; }, set outputs(value) { outputs = value; },
@@ -212,15 +219,27 @@ test('user transport, seeks, selection changes and replaced sources cancel stale
     const f = fixture(); await f.handoff(); const p = f.player;
     if (action === 'resume') { f.media.paused = false; f.media.dispatchEvent(new Event('play')); }
     if (action === 'seek') { f.media.currentTime = 14; f.media.dispatchEvent(new Event('seeking')); }
-    if (action === 'next') {
-      f.doc.closest = () => true;
-      f.doc.dispatchEvent(new Event('click'));
-    }
+    if (action === 'next') f.clickTransport();
     if (action === 'source') f.media.currentSrc += '-new';
     if (action === 'occurrence') f.queue.current = { ...B, id: 'another copy' };
     if (action === 'queue') f.queue.queueId = 'new';
     p.signal('ended'); f.session.refresh();
     assert.deepEqual(f.clicks, []); assert.equal(f.media.resumes, 0);
+  }
+});
+
+test('only transport clicks inside the Plex player cancel a video, including skip button variants', async () => {
+  for (const name of ['skipPreviousButton', 'skipNextButton']) {
+    const f = fixture();
+    await f.handoff();
+    const playing = f.player;
+    f.clickTransport('playButton', false);
+    assert.equal(playing.clears, 0, 'an unrelated play button cannot cancel the video');
+    f.clickTransport(name);
+    assert.equal(playing.clears, 1);
+    playing.signal('ended');
+    assert.deepEqual(f.clicks, []);
+    assert.equal(f.media.resumes, 0);
   }
 });
 
@@ -285,7 +304,7 @@ test('after Next, user takeover or a different selection cancels any pending res
     const original = f.media;
     f.player.signal('ended'); await settle();
     if (action === 'play') { await original.play(); original.pause(); }
-    if (action === 'transport') { f.doc.closest = () => true; f.doc.dispatchEvent(new Event('click')); }
+    if (action === 'transport') f.clickTransport();
     if (action === 'seek') { original.seeking = true; original.dispatchEvent(new Event('seeking')); original.seeking = false; }
     if (action === 'source') original.currentSrc += '-new';
     if (action === 'occurrence') f.queue.current = { ...B, id: 'another copy' };

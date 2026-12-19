@@ -1,8 +1,4 @@
 ((root) => {
-  const playerContainer = '[class*="Player-miniPlayerContainer-"], [class*="Player-fullPlayerContainer-"]';
-  const transportButtons = ['nextButton', 'previousButton', 'resumeButton', 'playButton', 'pauseButton']
-    .map(id => '[data-testid="' + id + '"]').join(', ');
-
   const mediaEvents = ['ended', 'loadstart', 'loadeddata', 'play', 'playing', 'seeking', 'volumechange'];
   const advanceFailed = 'Could not advance · continuing in Plex';
 
@@ -42,60 +38,43 @@
         && !media.ended && !media.seeking && Math.abs(media.currentTime - t.position) < 0.1;
     }
 
-    // Mute only across a known transition. Plex may recycle the outgoing
-    // element or attach a fresh one before publishing the next Media Session.
+    // Limit silence to a known transition. Only the adapter identifies and
+    // restores outputs, including those attached during a player update.
     function releaseBoundary() {
       if (!boundary) return;
-      const { muted, timer, observer } = boundary;
+      const { mute, timer } = boundary;
       boundary = null;
       host.clearTimeout(timer);
-      observer?.disconnect();
-      for (const media of muted) {
-        if (media.muted) media.muted = false;
-      }
-    }
-
-    function quietOutput() {
-      const media = source.getPrimaryMediaElement();
-      if (boundary && media?.closest?.(playerContainer) === boundary.container && !media.muted && !boundary.muted.has(media)) {
-        boundary.muted.add(media);
-        media.muted = true;
-      }
+      mute.release();
     }
 
     function armBoundary(q, media) {
       const [outgoing, next] = entries;
       if (!next || next.state === 'unavailable' || (!videosOnly && (!next.match || next.failed))
-        || !selected(outgoing, q) || !sameEntry(q.upcoming[0], next.entry)
-        || !media || media.muted || media.volume === 0) return;
-      const container = media.closest?.(playerContainer);
-      if (!container) return;
+        || !selected(outgoing, q) || !sameEntry(q.upcoming[0], next.entry)) return;
+      const mute = source.mutePlayerOutput(media);
+      if (!mute) return;
       releaseBoundary();
-      const transition = { outgoing, next, container, muted: new Set() };
+      const transition = { outgoing, next, mute };
       boundary = transition;
       transition.timer = host.setTimeout(() => {
         // Media Session changes need not fire another DOM event.
         refresh();
         if (boundary === transition) releaseBoundary();
       }, 650);
-      quietOutput();
-      if (host.MutationObserver) {
-        boundary.observer = new host.MutationObserver(quietOutput);
-        boundary.observer.observe(container, { childList: true, subtree: true });
-      }
     }
 
     function mediaEvent(event) {
       if (event.target !== source.getPrimaryMediaElement()) return;
       if (event.type === 'seeking' || event.type === 'volumechange') {
-        if (event.type === 'seeking' || (boundary?.muted.has(event.target) && !event.target.muted)) releaseBoundary();
+        if (event.type === 'seeking' || (boundary?.mute.ownsMute(event.target) && !event.target.muted)) releaseBoundary();
         return;
       }
       if (event.type === 'ended') {
         if (event.target.ended) armBoundary(read(), event.target);
       } else {
-        if (boundary && boundary.muted.has(event.target) && !event.target.muted) releaseBoundary();
-        quietOutput();
+        if (boundary?.mute.ownsMute(event.target) && !event.target.muted) releaseBoundary();
+        boundary?.mute.refresh();
         refresh();
       }
     }
@@ -167,13 +146,13 @@
         message(waiting + ' · waiting for local playback');
         return;
       }
-      if ((media.muted && !boundary?.muted.has(media)) || media.volume === 0) {
+      if ((media.muted && !boundary?.mute.ownsMute(media)) || media.volume === 0) {
         message(waiting + ' · Plex is muted');
         return;
       }
       t.media = media;
       t.src = media.currentSrc;
-      t.silentStart = boundary?.next === t.slot && boundary.muted.has(media) && media.currentTime < 0.75;
+      t.silentStart = boundary?.next === t.slot && boundary.mute.ownsMute(media) && media.currentTime < 0.75;
       media.pause();
       releaseBoundary();
       if (!media.paused) { finish(t); return; }
@@ -186,16 +165,13 @@
       const userTookOver = () => {
         if (!stillPaused(t)) cancel();
       };
-      const transportClick = e => {
-        if (e.target.closest?.(transportButtons)) cancel();
-      };
+      const stopObservingTransport = source.observeTransportClicks(cancel);
       media.addEventListener('play', userTookOver);
       media.addEventListener('seeking', userTookOver);
-      host.document.addEventListener('click', transportClick, true);
       t.removeListeners = () => {
         media.removeEventListener('play', userTookOver);
         media.removeEventListener('seeking', userTookOver);
-        host.document.removeEventListener('click', transportClick, true);
+        stopObservingTransport();
       };
     }
 

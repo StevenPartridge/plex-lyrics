@@ -153,6 +153,7 @@
       '[aria-label="Play" i]',
     ],
   };
+  const TRANSPORT_SELECTOR = Object.values(PLAYER_CONTROL_SELECTORS).flat().join(', ');
 
   function isVisibleEnabledControl(element) {
     if (!element || element.disabled || element.getAttribute('aria-disabled') === 'true') {
@@ -167,11 +168,24 @@
       || document.querySelector('[data-testid="playerControls"]');
   }
 
+  function getTransportRoot() {
+    const container = getPlayerControlRoot();
+    return container?.querySelector('[data-testid="playerControls"]') || container;
+  }
+
+  function observeTransportClicks(callback) {
+    function onClick(event) {
+      const button = event.target.closest?.(TRANSPORT_SELECTOR);
+      if (button && getTransportRoot()?.contains(button)) callback();
+    }
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }
+
   function findPlayerControl(type) {
     const selectors = PLAYER_CONTROL_SELECTORS[type] || [];
-    const container = getPlayerControlRoot();
-    if (!container) return null;
-    const root = container.querySelector('[data-testid="playerControls"]') || container;
+    const root = getTransportRoot();
+    if (!root) return null;
     for (const selector of selectors) {
       const control = root.querySelector(selector);
       if (isVisibleEnabledControl(control)) return control;
@@ -179,11 +193,52 @@
     return null;
   }
 
-  function getPrimaryMediaElement() {
-    const player = getPlayerControlRoot()?.closest?.(PLAYER_CONTAINER);
+  function getPlayerContainer() {
+    return getPlayerControlRoot()?.closest?.(PLAYER_CONTAINER);
+  }
+
+  function findOutput(player) {
     // A preview elsewhere in Plex can have a duration and even be playing.
     const outputs = player?.querySelectorAll('audio, video');
     return outputs?.length === 1 ? outputs[0] : null;
+  }
+
+  function getPrimaryMediaElement() {
+    return findOutput(getPlayerContainer());
+  }
+
+  const transitionMutes = new WeakSet();
+
+  // Plex may replace the output under the same player before it publishes
+  // the next selection. Silence only outputs we can identify in that player.
+  function mutePlayerOutput(media) {
+    const player = getPlayerContainer();
+    if (!media || media.muted || media.volume === 0 || media !== findOutput(player)) return null;
+    const muted = new Set();
+    function mute(output) {
+      if (!output || output.muted || muted.has(output)) return;
+      muted.add(output);
+      transitionMutes.add(output);
+      output.muted = true;
+    }
+    function refresh() {
+      if (getPlayerContainer() === player) mute(findOutput(player));
+    }
+    mute(media);
+    const observer = window.MutationObserver && new window.MutationObserver(refresh);
+    observer?.observe(player, { childList: true, subtree: true });
+    return {
+      refresh,
+      ownsMute: output => muted.has(output),
+      release() {
+        observer?.disconnect();
+        for (const output of muted) {
+          transitionMutes.delete(output);
+          if (output.muted) output.muted = false;
+        }
+        muted.clear();
+      },
+    };
   }
 
   function isPlaybackPlaying() {
@@ -316,7 +371,11 @@
   function getVolumeSnapshot() {
     const button = findVolumeButton();
     const slider = findVolumeSlider();
-    const muted = Boolean(button && /\bunmute\b/i.test(button.getAttribute('aria-label') || ''));
+    const media = getPrimaryMediaElement();
+    // The button label is localized. A temporary handoff mute is separate
+    // from the listener's volume setting and must not toggle Plex's mute.
+    const muted = Boolean((media?.muted && !transitionMutes.has(media)) ||
+      (button && /\bunmute\b/i.test(button.getAttribute('aria-label') || '')));
     const maximum = Number(slider && slider.getAttribute('aria-valuemax')) || 100;
     const rawValue = Number(slider && slider.getAttribute('aria-valuenow'));
     const value = Number.isFinite(rawValue) ? clamp(Math.round((rawValue / maximum) * 100), 0, 100) : 0;
@@ -806,7 +865,9 @@
       getVolumeSnapshot,
       hasPlayerControl,
       isPlaybackPlaying,
+      mutePlayerOutput,
       observeRelevantMutations,
+      observeTransportClicks,
       requestLyricsPanelVisible,
       seekPlaybackByKey,
       seekPlaybackToFraction,
