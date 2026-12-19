@@ -68,6 +68,8 @@ if (browser === 'chrome') {
 fs.writeFileSync(outputPath, `${JSON.stringify(manifest, null, 2)}\n`);
 NODE
 
+  # zip -X still records each file's Unix mode, even when omitting extra fields.
+  find "${out_dir}" -type f -exec chmod 0644 {} +
   find "${out_dir}" -exec touch -t 200001010000 {} +
   (cd "${out_dir}" && find . -type f -print | sort | zip -X -q "${zip_path}" -@)
   echo "${zip_path}"

@@ -101,6 +101,9 @@ function assertPackage(browser, buildRoot, zipPath, sourceVersion) {
   const intendedFiles = [...sharedFiles, ...extra].sort();
   const sourceDir = path.join(buildRoot, browser);
   assert.deepEqual(walkFiles(sourceDir).sort(), intendedFiles);
+  for (const file of intendedFiles) {
+    assert.equal(fs.statSync(path.join(sourceDir, file)).mode & 0o777, 0o644, `${file} staging permissions`);
+  }
   const manifest = JSON.parse(fs.readFileSync(path.join(sourceDir, 'manifest.json'), 'utf8'));
   assertManifest(browser, manifest, sourceVersion);
 
@@ -132,9 +135,17 @@ run('npm', ['test']);
 run('npm', ['run', 'harness']);
 run('npm', ['run', 'test:browser']);
 
-const buildOutput = run('bash', ['scripts/package-extension.sh', 'all'], { capture: true });
-const zipPaths = buildOutput.split('\n').filter((line) => line.endsWith('.zip'));
-assert.equal(zipPaths.length, 2, 'packaging should produce exactly two browser archives');
+function buildWithMask(mask, env = {}) {
+  const output = run('bash', ['-c', 'umask "$1" && exec bash scripts/package-extension.sh all', 'verify', mask], {
+    capture: true,
+    env,
+  });
+  const zips = output.split('\n').filter((line) => line.endsWith('.zip'));
+  assert.equal(zips.length, 2, 'packaging should produce exactly two browser archives');
+  return zips;
+}
+
+const zipPaths = buildWithMask('022');
 const buildRoot = path.dirname(zipPaths[0]);
 const sourceVersion = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8')).version;
 
@@ -146,9 +157,13 @@ for (const browser of ['chrome', 'firefox']) {
 
 const webExtConfig = fs.mkdtempSync(path.join(os.tmpdir(), 'plex-lyrics-web-ext-'));
 try {
-  run('web-ext', ['lint', '--source-dir', path.join(buildRoot, 'firefox'), '--self-hosted', '--warnings-as-errors'], {
-    env: { NO_UPDATE_NOTIFIER: '1', XDG_CONFIG_HOME: webExtConfig },
-  });
+  for (const flags of [[], ['--self-hosted']]) {
+    const output = run('web-ext', ['lint', '--source-dir', path.join(buildRoot, 'firefox'), ...flags, '--warnings-as-errors', '--output=json'], {
+      capture: true,
+      env: { NO_UPDATE_NOTIFIER: '1', XDG_CONFIG_HOME: webExtConfig },
+    });
+    assert.deepEqual(JSON.parse(output).summary, { errors: 0, warnings: 0, notices: 0 });
+  }
 } finally {
   fs.rmSync(webExtConfig, { force: true, recursive: true });
 }
@@ -156,15 +171,11 @@ try {
 const reproducibleRootParent = fs.mkdtempSync(path.join(os.tmpdir(), 'plex-lyrics-build-'));
 const reproducibleRoot = path.join(reproducibleRootParent, 'repeat');
 try {
-  const repeatedOutput = run('bash', ['scripts/package-extension.sh', 'all'], {
-    capture: true,
-    env: { PLEX_LYRICS_BUILD_ROOT: reproducibleRoot },
-  });
-  const repeatedZips = repeatedOutput.split('\n').filter((line) => line.endsWith('.zip'));
+  const repeatedZips = buildWithMask('077', { PLEX_LYRICS_BUILD_ROOT: reproducibleRoot });
   for (const browser of ['chrome', 'firefox']) {
     const original = zipPaths.find((file) => file.endsWith(`-${browser}.zip`));
     const repeated = repeatedZips.find((file) => file.endsWith(`-${browser}.zip`));
-    assert.equal(sha256(repeated), sha256(original), `${browser} archive should be byte-reproducible`);
+    assert.equal(sha256(repeated), sha256(original), `${browser} archive differs under umask 022 and 077`);
   }
 } finally {
   fs.rmSync(reproducibleRootParent, { force: true, recursive: true });
