@@ -47,11 +47,13 @@
 
 ## Manual Plex smoke test
 
+Keep a [native compatibility record](browser-smoke.md) for each tested browser and build.
+
 - [ ] Temporarily install the Firefox/Zen package and enable `Access your data for https://app.plex.tv` if prompted.
 - [ ] Temporarily install the Chrome package.
 - [ ] On real Plex playback, test open/focus/close, song changes, timed/plain/no/error lyrics, lyric seeking, transport, progress, volume/mute, rating, compact/expanded sizing, and persisted preferences.
 - [ ] Return to Plex and browse its queue or playlists without lyrics reopening, including in controller-only mode. Switch tabs, focus another application, and return to PiP to check all resume paths in each browser.
-- [ ] Confirm ordinary lyrics playback makes no extension network requests and leaves Plex’s queue UI alone.
+- [ ] Confirm ordinary lyrics playback makes no catalog or video requests and leaves Plex’s queue UI alone.
 - [ ] Enable local history and queued music videos. Confirm TheAudioDB receives only artist and title or artist alone. A direct hit bypasses Wikidata. For a miss, check Wikidata receives only a public artist ID and YouTube oEmbed receives only a video URL. Check a fallback match plays, shows once in history with its source, and exports with the original search attempts. With skipping on, a failed fallback request must leave Plex playing. Disable the option and confirm catalog requests stop.
 - [ ] Check **Skip songs without videos** with two misses between matches. Verify Up next, forward progress in Plex order, and cancellation during a lookup.
 - [ ] Confirm history starts off. Enable saving and make an uncached search. Disable videos and open Video matches. Export all and missing-only JSON in Zen and Chrome, check the selected rows and prompt, and verify PiP stays open. Cancel clearing, then clear test records and verify that reopening shows none.

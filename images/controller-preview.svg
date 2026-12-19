@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 386" role="img" aria-labelledby="title desc">
+  <title id="title">Plex Lyrics PiP in two sizes</title>
+  <desc id="desc">A timed line follows Second Sun by Mira Vale. The compact player keeps the controls and hides the lyrics.</desc>
+  <defs>
+    <linearGradient id="sky" x2=".94" y2="1">
+      <stop stop-color="#171b29"/><stop offset=".6" stop-color="#703649"/><stop offset="1" stop-color="#e69065"/>
+    </linearGradient>
+    <linearGradient id="art" x2=".9" y2=".56">
+      <stop stop-color="#392939"/><stop offset="1" stop-color="#111722"/>
+    </linearGradient>
+    <g id="player" font-family="system-ui, sans-serif">
+      <rect width="332" height="213" rx="11" fill="url(#art)"/>
+      <circle cx="94" cy="76" r="56" fill="#ffc84f" opacity=".075"/>
+      <path d="M285 11v189" stroke="#ffffff" stroke-opacity=".08"/>
+      <g fill="#f6f3ee">
+        <text x="8" y="15" font-size="13">×</text>
+        <text x="21" y="25" fill="#ffce70" font-size="10" letter-spacing="2" font-weight="bold">NOW PLAYING</text>
+        <text x="21" y="51" font-size="22" font-weight="bold">Second Sun</text>
+        <text x="21" y="73" font-size="14" fill="#c0c6d0">Mira Vale · Tide</text>
+        <text x="288" y="17" font-size="11">68% ⋯</text>
+        <text x="10" y="203" font-size="11">1:19</text>
+        <text x="298" y="203" font-size="11">4:06</text>
+      </g>
+      <g fill="#ffffff" fill-opacity=".05" stroke="#ffffff" stroke-opacity=".12">
+        <circle cx="83" cy="111" r="23"/><circle cx="205" cy="111" r="23"/>
+        <circle cx="309" cy="164" r="16"/><rect x="113" y="145" width="38" height="41" rx="9"/>
+        <rect x="9" y="145" width="100" height="41" rx="9"/>
+      </g>
+      <path d="M77 104v14m135-14v14" stroke="#f6f3ee" stroke-width="3"/>
+      <path fill="#f6f3ee" d="M79 111l10-7v14zM210 111l-10-7v14zM302 161h3l5-4v14l-5-4h-3z"/>
+      <path d="M313 160q4 4 0 8" fill="none" stroke="#f6f3ee" stroke-width="2"/>
+      <circle cx="144" cy="111" r="26" fill="#ffce70"/>
+      <path d="M141 103v16m6-16v16" stroke="#312116" stroke-width="4"/>
+      <path d="M309 32v104" stroke="#424957" stroke-width="5"/>
+      <path d="M309 65v71" stroke="#ffce70" stroke-width="5"/>
+      <circle cx="309" cy="65" r="8" fill="#ffce70" stroke="#30251c" stroke-width="3"/>
+      <text x="132" y="171" fill="#ffce70" text-anchor="middle" font-size="15">★</text>
+      <path d="M0 212h332" stroke="#424957" stroke-width="2"/>
+      <path d="M0 212h108" stroke="#ffce70" stroke-width="2"/>
+    </g>
+  </defs>
+  <rect width="960" height="386" fill="url(#sky)"/>
+  <circle cx="647" cy="255" r="188" fill="#ffcd73"/>
+  <path fill="#502c44" d="M0 249Q295 231 545 298T960 165V386H0Z"/>
+  <path fill="#211d30" d="M0 305Q322 255 586 336T960 250V386H0Z"/>
+  <g font-family="system-ui, sans-serif" font-size="13" fill="#e4e7ed">
+    <g transform="translate(98 20)">
+      <rect width="332" height="346" rx="11" fill="#101115"/>
+      <use href="#player"/>
+      <text x="59" y="170" text-anchor="middle">A−　Hide　A+</text>
+      <g font-size="18" fill="#b1b8c4">
+        <text x="32" y="248">You found a second sun</text>
+        <rect x="18" y="267" width="3" height="24" rx="1.5" fill="#ffcf77"/>
+        <text x="32" y="285" fill="#fffaf0" font-weight="bold">In the river by the trees</text>
+        <text x="32" y="322">We traced a line of gold</text>
+      </g>
+    </g>
+    <g transform="translate(530 87)">
+      <use href="#player"/>
+      <text x="59" y="170" text-anchor="middle" fill="#ffce70" font-weight="bold">Show Lyrics</text>
+    </g>
+  </g>
+</svg>

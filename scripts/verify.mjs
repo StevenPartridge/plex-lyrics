@@ -100,6 +100,8 @@ function assertPackage(browser, buildRoot, zipPath, sourceVersion) {
     .filter((entry) => entry && !entry.endsWith('/'))
     .sort();
   assert.deepEqual(archiveFiles, intendedFiles);
+  assert.equal(run('unzip', ['-p', zipPath, 'README.md'], { capture: true }),
+    fs.readFileSync(path.join(root, 'docs/installed.md'), 'utf8'), 'self-contained ZIP instructions');
   run('unzip', ['-t', zipPath]);
 
   const scripts = [...runtimeScripts, ...extra];

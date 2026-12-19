@@ -24,7 +24,7 @@ build_target() {
 
   mkdir -p "${out_dir}/icons"
   node "${root}/scripts/stage-runtime.mjs" "${browser}" "${out_dir}"
-  cp "${root}/README.md" "${out_dir}/"
+  cp "${root}/docs/installed.md" "${out_dir}/README.md"
   cp "${root}/LICENSE" "${out_dir}/"
   cp "${root}/icons/icon-16.png" "${out_dir}/icons/"
   cp "${root}/icons/icon-48.png" "${out_dir}/icons/"

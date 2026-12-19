@@ -87,3 +87,19 @@ test('troubleshooting leads to a privacy-conscious report with the browser, play
     for (const detail of ['tokens', 'network captures', 'listening history']) assert.ok(copy.includes(detail), detail);
   }
 });
+
+test('install help distinguishes marketplace and development builds and keeps package guidance self-contained', () => {
+  const readme = readFileSync(path.join(__dirname, '../README.md'), 'utf8');
+  assert.match(readme, /https:\/\/addons\.mozilla\.org\/en-US\/firefox\/addon\/plex-lyrics-pip\//);
+  assert.match(readme, /images\/controller-preview\.svg/);
+  assert.doesNotMatch(readme, /plex-lyrics-auto-clicker|chromewebstore\.google\.com/);
+  assert.ok(readme.indexOf('## Get started') < readme.indexOf('## Development'));
+  const installed = readFileSync(path.join(__dirname, '../docs/installed.md'), 'utf8');
+  for (const help of [readme, installed]) {
+    for (const text of ['Load unpacked', 'Load Temporary Add-on', 'https://app.plex.tv',
+      'Document Picture-in-Picture', 'website content', 'TheAudioDB', 'Video matches']) {
+      assert.ok(help.includes(text), text);
+    }
+  }
+  assert.doesNotMatch(installed, /\]\((?!https:\/\/)/, 'no checkout-only links inside a ZIP');
+});
