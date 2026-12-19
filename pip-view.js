@@ -675,7 +675,7 @@
       .plc-video-stage iframe { display: block; width: 100%; height: 100%; border: 0; }
       .plc-video-footer { display: flex; align-items: center; justify-content: space-between; padding: 3px 6px; gap: 6px; color: #cbd2dd; font-size: 11px; }
       body[data-controls-mode="hidden"] .plc-video-footer { padding-right: 34px; }
-      /* Reserve a settings row while an embed is visible, including sound setup.
+      /* Reserve a settings row while an embed is visible.
          An overlay must never cover YouTube's controls, content or attribution. */
       .plc-pip-shell:has(.plc-video-panel:not([inert])):has(.plc-layout-menu:not([hidden])) {
         grid-template-rows: clamp(60px, 100vh - 260px, 220px) minmax(0,1fr);
@@ -1112,15 +1112,6 @@
     queueStatus.className = 'plc-queue-video-status';
     queueStatus.setAttribute('role', 'status');
     queueStatus.hidden = true;
-    const setupButton = createToolButton(pipDocument, 'setupVideoSound', 'Enable YouTube sound…',
-      'Open the cued video to enable YouTube sound for this window');
-    setupButton.className = 'plc-layout-option';
-    setupButton.hidden = true;
-    setupButton.addEventListener('click', (event) => {
-      if (!event.isTrusted) return;
-      closeLayoutMenu();
-      handlers.setupVideoSound();
-    });
     queueCheckbox.addEventListener('change', (event) => {
       if (event.isTrusted) handlers.setQueuedVideos(queueCheckbox.checked);
     });
@@ -1142,7 +1133,7 @@
     menuNext.hidden = true;
     const historyView = root.PlexLyricsPipHistoryView.create(pipWindow, handlers, { createToolButton, describe });
     layoutMenu.append(menuFonts, menuLyrics, menuNext, disclosure, privacy, terms, saveLabel, queueLabel,
-      skipLabel, queueStatus, setupButton, historyView.element);
+      skipLabel, queueStatus, historyView.element);
     pipDocument.addEventListener('pointerdown', (event) => {
       if (!layoutMenu.contains(event.target) && !layoutButton.contains(event.target)) closeLayoutMenu();
     });
@@ -1737,7 +1728,7 @@
       },
       measureCompactControllerHeight,
       mount: setupPipDocument,
-      setQueuedVideoState(enabled, message, canSetUp) {
+      setQueuedVideoState(enabled, message) {
         const doc = getPipDocument();
         if (!doc) return;
         doc.querySelector('[data-action="queuedVideos"]').checked = enabled;
@@ -1748,7 +1739,6 @@
         const status = doc.querySelector('.plc-queue-video-status');
         if (status.textContent !== message) status.textContent = message;
         status.hidden = !message;
-        doc.querySelector('[data-action="setupVideoSound"]').hidden = !enabled || !canSetUp;
       },
       setNextTrack(entry, matched = false) {
         const doc = getPipDocument();

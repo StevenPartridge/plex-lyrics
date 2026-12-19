@@ -90,8 +90,8 @@ function createControllerHarness() {
         mount() {
           viewCalls.push(['mount']);
         },
-        setQueuedVideoState(enabled, status, canSetUp = false) {
-          viewCalls.push(['setQueuedVideoState', enabled, status, canSetUp]);
+        setQueuedVideoState(enabled, status) {
+          viewCalls.push(['setQueuedVideoState', enabled, status]);
         },
         render(snapshot, options) {
           viewCalls.push(['render', snapshot, options]);
@@ -504,8 +504,7 @@ test('queue matching starts on opt-in, keeps lyrics updating, and stops on toggl
       assert.equal(pip, h.pipWindow);
       assert.equal(options.findVideo, findVideo);
       return {
-        start() { calls.push('start'); options.onStatus('Ready for Mic Check', true); },
-        setup() { calls.push('setup'); },
+        start() { calls.push('start'); options.onStatus('Ready for Mic Check'); },
         setVideosOnly(enabled) { calls.push(['videosOnly', enabled]); },
         refresh() { calls.push('refresh'); },
         stop() { calls.push('stop'); options.onStop(); },
@@ -519,13 +518,11 @@ test('queue matching starts on opt-in, keeps lyrics updating, and stops on toggl
   h.view.handlers.setQueuedVideos(true);
   h.view.handlers.setQueuedVideos(true);
   assert.deepEqual(calls, ['start']);
-  assert.deepEqual(h.viewCalls.at(-1), ['setQueuedVideoState', true, 'Ready for Mic Check', true]);
+  assert.deepEqual(h.viewCalls.at(-1), ['setQueuedVideoState', true, 'Ready for Mic Check']);
   h.view.handlers.setVideosOnly(true);
   assert.deepEqual(calls.at(-1), ['videosOnly', true]);
   h.view.handlers.setVideosOnly(false);
   assert.deepEqual(calls.at(-1), ['videosOnly', false]);
-  h.view.handlers.setupVideoSound();
-  assert.equal(calls.at(-1), 'setup');
   const renders = countCalls(h.viewCalls, 'render');
   h.clock.tick(1000);
   assert.ok(calls.includes('refresh'));
@@ -534,7 +531,7 @@ test('queue matching starts on opt-in, keeps lyrics updating, and stops on toggl
   h.clock.tick(500);
   assert.equal(calls.at(-1), 'stop');
   assert.deepEqual(h.viewCalls.filter(([name]) => name === 'setQueuedVideoState').at(-1),
-    ['setQueuedVideoState', false, '', false]);
+    ['setQueuedVideoState', false, '']);
   h.view.handlers.setQueuedVideos(true);
   h.pipListeners.get('pagehide')();
   assert.deepEqual(calls.slice(-2), ['start', 'stop']);

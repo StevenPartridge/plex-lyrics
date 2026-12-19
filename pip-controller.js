@@ -342,8 +342,8 @@
                 },
                 onNext(entry, matched) { pipView?.setNextTrack(entry, matched); },
                 createPlayer: (callbacks) => window.PlexLyricsPipVideo.createQueuedPlayer(window, openedPipWindow, callbacks),
-                onStatus(message, canSetUp = false) {
-                  if (queuedVideoSession === session) pipView?.setQueuedVideoState(true, message, canSetUp);
+                onStatus(message) {
+                  if (queuedVideoSession === session) pipView?.setQueuedVideoState(true, message);
                 },
                 onStop() {
                   if (queuedVideoSession !== session) return;
@@ -355,9 +355,6 @@
               });
               queuedVideoSession = session;
               session.start();
-            },
-            setupVideoSound() {
-              queuedVideoSession?.setup();
             },
             setVideosOnly(enabled) {
               queuedVideoSession?.setVideosOnly(enabled);

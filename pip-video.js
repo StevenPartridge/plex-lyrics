@@ -103,7 +103,6 @@
       stage, show,
       get visible() { return !panel.inert; },
       message(text) { status.textContent = text || 'YouTube'; },
-      backLabel(text) { button.textContent = text; },
       fits() { return stage.clientWidth >= MIN_PLAYER_SIZE && stage.clientHeight >= MIN_PLAYER_SIZE; },
       remove() { show(false); panel.remove(); },
     };
@@ -116,8 +115,6 @@
     let cued = false;
     let muted, volume, mediaState, lastTime;
     let currentTime = 0, duration = 0;
-    let setupState = '';
-    let restoreSound = false;
     let lastCueId;
     const observer = pip.ResizeObserver && new pip.ResizeObserver(checkSize);
 
@@ -128,7 +125,6 @@
       player = panel = null;
       connected = false;
       muted = volume = undefined;
-      restoreSound = false;
       lastCueId = undefined;
     }
 
@@ -139,7 +135,6 @@
       // activation. Remove a playing or unresolved frame before releasing Plex.
       if (phase !== 'ended' && phase !== 'ready' && phase !== 'idle') discardFrame();
       panel?.show(false);
-      setupState = '';
       video = null;
       cued = false;
       mediaState = lastTime = undefined;
@@ -199,35 +194,6 @@
       notify('ready', video);
     }
 
-    function showSetup() {
-      if (setupState !== 'muting' || muted !== true) return;
-      host.clearTimeout(timer);
-      setupState = 'visible';
-      panel.backLabel('Done');
-      panel.message('Right-click the video, press Escape, then choose Done.');
-      panel.show(true);
-      checkSize();
-    }
-
-    function setup() {
-      if (phase !== 'ready') return false;
-      if (setupState) return true;
-      setupState = 'muting';
-      restoreSound = true;
-      deadline(2000, 'setup_timeout');
-      player.command('mute');
-      showSetup();
-      return phase === 'ready';
-    }
-
-    function back() {
-      if (setupState === 'visible') {
-        setupState = '';
-        panel.show(false);
-        // Keep the embed muted throughout A, including after Done.
-      } else exit('returnToPlex');
-    }
-
     function receive(event, info) {
       if (event === 'onReady') {
         connected = true;
@@ -243,7 +209,7 @@
         phase = 'blocked';
         mediaState = lastTime = undefined;
         host.clearTimeout(timer);
-        panel.message('Press Play in the video or return to Plex.');
+        panel.message('Press Play in the YouTube video.');
         if (!checkSize()) return;
         notify('blocked', video);
         return;
@@ -275,9 +241,6 @@
       if (Number.isFinite(info.volume)) volume = info.volume;
       if (Number.isFinite(info.currentTime)) currentTime = info.currentTime;
       if (Number.isFinite(info.duration)) duration = info.duration;
-      if (setupState === 'visible' && muted === false) { exit('error'); return; }
-      showSetup();
-      if (!video) return; // Showing the setup footer can leave too little room.
       if (state !== undefined) {
         if (id !== video.id) return;
         if ((state === 3 || state === 1) && state !== mediaState && !checkSize()) return;
@@ -297,7 +260,7 @@
           emitReady();
           return;
         }
-        if ((state === 1 || state === 3 || (state === -1 && setupState === 'visible')) &&
+        if ((state === 1 || state === 3) &&
             (phase === 'cueing' || phase === 'ready')) { exit('error'); return; }
         if (state === 0 && phase === 'playing') {
           host.clearTimeout(timer);
@@ -306,6 +269,9 @@
           notify('ended', video);
           return;
         }
+      }
+      if (phase === 'starting' && mediaState === 1 && muted && (state === 1 || info.muted === true)) {
+        panel.message('Unmute the YouTube video for sound.');
       }
       if (mediaState !== 1 || !Number.isFinite(info.currentTime)) return;
       const previous = lastTime;
@@ -331,7 +297,7 @@
         // the same upload. Give the new occurrence a distinct message source.
         if (lastCueId === next.id) discardFrame();
         lastCueId = next.id;
-        panel ??= createPanel(pip.document, back);
+        panel ??= createPanel(pip.document, () => exit('returnToPlex'));
         observer?.observe(panel.stage);
         panel.message('');
         if (!checkSize()) return;
@@ -349,16 +315,10 @@
 
     function play(level) {
       if (phase !== 'ready') return;
-      setupState = '';
-      panel.backLabel('Return to Plex');
       panel.show(true);
       if (!checkSize()) return;
       startAttempt();
       if (Number.isFinite(level)) player.command('setVolume', [level]);
-      if (restoreSound) {
-        restoreSound = false;
-        player.command('unMute');
-      }
       player.command('playVideo');
     }
 
@@ -403,7 +363,7 @@
       return true;
     }
 
-    return { cue, promote, setup, play, playback, control, clear, destroy };
+    return { cue, promote, play, playback, control, clear, destroy };
   }
 
   function createQueuedPlayer(host, pip, callbacks) {
@@ -455,11 +415,6 @@
 
     return {
       prepare, cue,
-      setup() {
-        const started = active.setup();
-        if (started) keepActivation = true;
-        return started;
-      },
       play: level => active.play(level),
       playback: () => active.playback(),
       control: (action, value) => active.control(action, value),

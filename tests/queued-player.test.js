@@ -500,50 +500,36 @@ test('a retry or resume cannot restart a YouTube player that left the PiP viewpo
   }
 });
 
-test('sound setup confirms mute before showing YouTube, Done leaves A audible, and the boundary restores sound', () => {
+test('only a blocked or silent start asks for a direct gesture in the selected video', () => {
   const h = fixture();
-  assert.equal(h.player.setup(), false);
-  h.player.cue(first); h.message('onReady'); h.state(first, 5);
-  assert.equal(h.player.setup(), true);
+  h.player.cue(first);
+  h.message('onReady');
+  h.state(first, 5);
   assert.equal(h.panels[0].inert, true);
-  assert.equal(h.frames[0].commands.at(-1).func, 'mute');
-  h.message('infoDelivery', { muted: true });
-  const back = h.panels[0].children[1].children[1];
-  assert.equal(back.textContent, 'Done');
-  assert.equal(h.panels[0].inert, false);
-  back.dispatchEvent(new Event('click'));
-  assert.equal(h.panels[0].inert, true);
-  assert.deepEqual(h.events.map(e => e.key), ['ready']);
-  assert.ok(!h.frames[0].commands.some(c => c.func === 'playVideo' || c.func === 'unMute'));
   h.player.play();
+  const [status, back] = h.panels[0].children[1].children;
+  assert.equal(status.textContent, 'YouTube');
+  h.message('onAutoplayBlocked');
+  assert.equal(status.textContent, 'Press Play in the YouTube video.');
   assert.equal(back.textContent, 'Return to Plex');
-  assert.deepEqual(h.frames[0].commands.slice(-2).map(c => c.func), ['unMute', 'playVideo']);
-  assert.equal(h.panels[0].inert, false);
+  h.message('infoDelivery', { playerState: 1, videoData: { video_id: first.id }, currentTime: 0.01, muted: true });
+  assert.equal(status.textContent, 'Unmute the YouTube video for sound.');
+  h.message('infoDelivery', { currentTime: 0.5, muted: false });
+  assert.equal(status.textContent, 'YouTube');
+  assert.deepEqual(h.events.map(event => event.key), ['ready', 'blocked', 'playing']);
   h.player.destroy();
 });
 
-test('setup rejects premature native playback or an unmute before the boundary', () => {
-  for (const info of [{ playerState: 3, videoData: { video_id: first.id } }, { muted: false }]) {
-    const h = fixture();
-    h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.setup();
-    h.message('infoDelivery', { muted: true });
-    h.message('infoDelivery', info);
-    assert.deepEqual(h.events.map(e => e.key), ['ready', 'error']);
-    assert.equal(h.frames[0].node.removed, true);
-    assert.ok(!h.frames[0].commands.some(c => c.func === 'playVideo' || c.func === 'unMute'));
-    h.player.destroy();
-  }
-});
-
-test('sound setup ends cleanly when the PiP viewport shrinks while awaiting mute', () => {
+test('a blocked listener can leave immediately without enabling sound', () => {
   const h = fixture();
-  h.player.cue(first); h.message('onReady'); h.state(first, 5);
-  h.player.setup();
-  h.pip.innerHeight = 140;
-  h.message('infoDelivery', { muted: true, playerState: 5, videoData: { video_id: first.id } });
-  assert.deepEqual(h.events.map(e => e.key), ['ready', 'error']);
+  h.player.cue(first);
+  h.message('onReady');
+  h.state(first, 5);
+  h.player.play();
+  h.message('onAutoplayBlocked');
+  h.panels[0].children[1].children[1].dispatchEvent(new Event('click'));
+  assert.deepEqual(h.events.map(event => event.key), ['ready', 'blocked', 'returnToPlex']);
   assert.equal(h.frames[0].node.removed, true);
-  assert.equal(h.lyrics.inert, false);
   assert.equal(h.clock.timers.size, 0);
 });
 
