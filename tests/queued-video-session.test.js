@@ -188,6 +188,47 @@ test('a known selection waits silently for a late video cue and resumes at its h
   }
 });
 
+test('a ready cue gives back its held song when the queue is no longer readable', async () => {
+  for (const loss of ['loading', 'missing queue ID']) {
+    const f = fixture();
+    f.select(B, [D]);
+    f.session.start(); await settle();
+    const cue = f.player, selection = f.queue;
+    assert.equal(f.media.paused, true);
+    f.queue = loss === 'loading' ? null : { ...selection, queueId: null };
+    cue.signal('ready');
+    assert.equal(f.media.paused, false, loss);
+    assert.equal(cue.clears, 1);
+    f.queue = selection; f.session.refresh(); f.clock.tick(60000);
+    assert.equal(f.media.resumes, 1);
+    assert.equal(cue.plays, 0);
+    assert.equal(f.cues.length, 1);
+    assert.deepEqual(f.clicks, []);
+  }
+});
+
+test('a preloaded video survives a queue reload but needs a fresh selection after pausing Plex', async () => {
+  for (const loss of ['none', 'loading', 'selection changed']) {
+    const f = fixture();
+    f.session.start(); await settle();
+    const cue = f.player;
+    f.queue = null;
+    cue.signal('ready');
+    assert.equal(cue.clears, 0);
+    assert.equal(f.media.pauses, 0);
+    const pause = f.media.pause.bind(f.media);
+    f.media.pause = () => {
+      pause();
+      if (loss === 'loading') f.queue = null;
+      if (loss === 'selection changed') f.queue.current = D;
+    };
+    f.select(B, [D], true);
+    assert.equal(cue.plays, loss === 'none' ? 1 : 0, loss);
+    assert.equal(f.media.resumes, loss === 'loading' ? 1 : 0, loss);
+    assert.deepEqual(f.clicks, []);
+  }
+});
+
 test('a paused, muted or unavailable output stays under Plex control until the listener plays it', async () => {
   for (const condition of ['paused', 'muted', 'seeking', 'unloaded', 'absent', 'ambiguous']) {
     const f = fixture(); f.select(B, [C]);

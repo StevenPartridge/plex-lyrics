@@ -107,7 +107,11 @@
     }
 
     function ownsHold(hold, q) {
-      return (!q || selected(hold.slot, q)) && stillPaused(hold);
+      // Plex can temporarily lose the queue ID while retaining the entry.
+      // A known change to either identity revokes the hold immediately.
+      if (q?.queueId && q.queueId !== hold.slot.queueId) return false;
+      if (q && !sameEntry(hold.slot.entry, q.current)) return false;
+      return stillPaused(hold);
     }
 
     function resumeHeld({ media, silentStart, position }) {
@@ -202,7 +206,13 @@
       catch { finish(t); return; }
       finally { releaseBoundary(); }
       if (turn !== t) return;
-      if (!ownsHold(t.hold, read())) { finish(t, { resume: false }); return; }
+      // A missing selection permits recovery of the unchanged recording.
+      // Only a confirmed selection can begin a handoff or a skip.
+      const q = read();
+      if (!selected(t.slot, q) || !stillPaused(t.hold)) {
+        finish(t, { resume: !q?.queueId });
+        return;
+      }
       t.removeListeners = watchPlayback(t.hold, () => finish(t, { resume: false }));
     }
 
@@ -304,6 +314,9 @@
       if (!q?.queueId) {
         onNext?.(null);
         if (turn?.hold && !stillPaused(turn.hold)) finish(turn, { resume: false });
+        // Ready cancels the cue deadline. Never wait indefinitely on a
+        // missing selection once a recording is paused for that cue.
+        else if (turn?.hold && turn.phase === 'ready') finish(turn);
         else if (turn?.phase === 'checking' && turn.slot.state !== 'searching') finish(turn);
         return;
       }
