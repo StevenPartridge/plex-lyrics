@@ -80,7 +80,9 @@
         if (!next || next.id === current.id || upcoming.some((entry) => entry.id === next.id)) break;
         upcoming.push(next);
       }
-      return { queueId: identifier(queue.playQueueID), current, upcoming };
+      // An empty lookahead can also mean an unloaded or unsupported successor.
+      const atEnd = !queue.repeat && queue.length === ids.length && index === ids.length - 1;
+      return { queueId: identifier(queue.playQueueID), current, upcoming, atEnd };
     } catch {
       // A detached React tree or a changed private store contract yields no snapshot.
       return null;

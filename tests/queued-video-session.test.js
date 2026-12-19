@@ -42,7 +42,7 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
   const pip = Object.assign(new EventTarget(), { requestAnimationFrame: task => task() });
   const host = { setTimeout: clock.setTimeout.bind(clock), clearTimeout: clock.clearTimeout.bind(clock), document: doc, PlexLyricsPipQueue: { read: () => queue } };
   const source = {
-    getPrimaryMediaElement: () => media,
+    ...require('../plex-adapter.js').create({ ...host, PlexLyricsPipCore: require('../pip-core.js') }),
     hasPlayerControl: () => true,
     clickPlayerControl(type) { clicks.push(type); return true; },
   };
@@ -68,7 +68,7 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
     onStatus: (text, setup) => status.push({ text, setup }), onStop: () => stops++,
   });
   function select(current, upcoming, reuse = false) {
-    queue = { queueId: 'q', current, upcoming };
+    queue = { queueId: 'q', current, upcoming, atEnd: upcoming.length === 0 };
     if (reuse) {
       media.currentSrc = scheme + current.id; media.paused = media.ended = false; media.currentTime = 0.7;
     } else media = audio(current, scheme);
@@ -180,7 +180,8 @@ test('a paused, muted or unavailable output stays under Plex control until the l
 });
 
 test('the Plex output is used even when an unrelated preview appears first in the document', async () => {
-  const f = fixture(); const preview = audio(A, 'https://preview.example/'); f.source.getPrimaryMediaElement = () => preview;
+  const f = fixture(); const preview = audio(A, 'https://preview.example/');
+  f.doc.querySelectorAll = () => [preview, f.media];
   await f.handoff(); assert.equal(f.media.paused, true); assert.equal(preview.pauses, 0);
 });
 
@@ -249,6 +250,78 @@ test('a failed Next does not retry, and finishing the final video does not repla
   assert.deepEqual(g.clicks, []); assert.equal(g.media.resumes, 0);
 });
 
+test('a dispatched but ignored Next returns the held recording to Plex once', async () => {
+  for (const action of ['timeout', 'stop', 'pagehide', 'skip timeout', 'skip off']) {
+    const f = fixture();
+    if (action.startsWith('skip')) {
+      f.session.start(); await settle();
+      f.session.setVideosOnly(true);
+    } else {
+      await f.handoff();
+      f.player.signal('ended');
+    }
+    await settle();
+    const held = f.media.currentTime;
+    f.clock.tick(650);
+    assert.equal(f.media.paused, true, action);
+    if (action === 'stop') f.session.stop();
+    else if (action === 'pagehide') f.pip.dispatchEvent(new Event('pagehide'));
+    else if (action === 'skip off') f.session.setVideosOnly(false);
+    else f.clock.tick(3000);
+    assert.equal(f.media.paused, false, action);
+    assert.equal(f.media.muted, false);
+    assert.equal(f.media.currentTime, held);
+    f.session.refresh(); f.session.stop(); f.clock.tick(30000);
+    assert.equal(f.media.resumes, 1);
+    assert.deepEqual(f.clicks, ['next']);
+    assert.equal(f.clock.timers.size, 0);
+  }
+});
+
+test('after Next, user takeover or a different selection cancels any pending resume', async () => {
+  for (const action of ['play', 'transport', 'seek', 'source', 'occurrence', 'queue', 'replacement']) {
+    const f = fixture();
+    await f.handoff();
+    const original = f.media;
+    f.player.signal('ended'); await settle();
+    if (action === 'play') { await original.play(); original.pause(); }
+    if (action === 'transport') { f.doc.closest = () => true; f.doc.dispatchEvent(new Event('click')); }
+    if (action === 'seek') { original.seeking = true; original.dispatchEvent(new Event('seeking')); original.seeking = false; }
+    if (action === 'source') original.currentSrc += '-new';
+    if (action === 'occurrence') f.queue.current = { ...B, id: 'another copy' };
+    if (action === 'queue') f.queue.queueId = 'replacement';
+    if (action === 'replacement') f.select(D, []);
+    f.session.refresh(); f.clock.tick(30000); f.session.stop();
+    assert.equal(original.resumes, action === 'play' ? 1 : 0, action);
+    assert.deepEqual(f.clicks, ['next']);
+  }
+});
+
+test('an ignored skip stops reporting a transition once Plex resumes', async () => {
+  const f = fixture();
+  f.select(A, [D]);
+  f.session.start(); f.session.setVideosOnly(true); await settle();
+  f.clock.tick(3000);
+  assert.equal(f.media.paused, false);
+  assert.match(f.status.text, /continuing in Plex/);
+  assert.deepEqual(f.clicks, ['next']);
+});
+
+test('an unavailable successor leaves Plex in charge after a video or a confirmed miss', async () => {
+  for (const track of [B, A]) {
+    const f = fixture({ synchronous: true });
+    f.select(track, []);
+    f.queue.atEnd = false;
+    f.session.start(); await settle();
+    if (track === B) f.player.signal('ended');
+    else f.session.setVideosOnly(true);
+    f.session.refresh();
+    assert.deepEqual(f.clicks, []);
+    assert.equal(f.media.paused, false);
+    assert.equal(f.media.muted, false);
+  }
+});
+
 test('two consecutive occurrences of the same recording receive distinct video callbacks', async () => {
   const f = fixture({ synchronous: true });
   const again = { ...B, id: 'repeat' };
@@ -313,6 +386,17 @@ test('a failed catalog request keeps Plex playing and does not repeat on each re
   assert.equal(calls, 1);
   assert.equal(f.media.pauses, 0);
   assert.match(f.status.text, /catalog unavailable/i);
+});
+
+test('an unsearchable title does not authorize skipping the current song', async () => {
+  const findVideo = require('../video-catalog.js').create({
+    fetch: async () => ({ ok: true, json: async () => ({ track: null, artists: null }) }),
+  });
+  const f = fixture({ findVideo });
+  f.select({ ...A, title: '...' }, [B]);
+  f.session.start(); f.session.setVideosOnly(true); await settle();
+  assert.deepEqual(f.clicks, []);
+  assert.equal(f.media.paused, false);
 });
 
 test('a matched successor is quiet through a late identity update and a failed video returns to its start', async () => {
@@ -495,7 +579,7 @@ test('videos only never advances paused playback or a stale selection, and stops
 });
 
 test('videos only skips an embedding denial, but honors a manual return and ordinary playback failures', async () => {
-  for (const reason of ['unplayable', 'returnToPlex', 'size', 'timeout']) {
+  for (const reason of ['unplayable', 'returnToPlex', 'size', 'timeout', 'recording_mismatch']) {
     const f = fixture();
     await f.handoff(); f.session.setVideosOnly(true);
     const first = f.player;
@@ -552,19 +636,56 @@ test('videos only handles synchronous Next, selector churn and a failed Next wit
 });
 
 test('turning off skipping or reordering the queue cancels deeper searches and restores the immediate successor', async () => {
-  for (const action of ['off', 'reorder']) {
+  for (const action of ['off', 'off during loading', 'reorder']) {
     let lookup;
     const f = fixture({ synchronous: true, findVideo: (entry, signal) => entry === C
       ? new Promise(resolve => { lookup = { signal, resolve }; }) : videos.get(entry.title) });
     f.select(B, [D, C, A]);
     f.session.start(); f.session.setVideosOnly(true); await settle();
     assert.equal(lookup.signal.aborted, false);
-    if (action === 'off') f.session.setVideosOnly(false);
+    const queue = f.queue;
+    if (action === 'off during loading') f.queue = null;
+    if (action.startsWith('off')) f.session.setVideosOnly(false);
     else { f.queue.upcoming = [A]; f.session.refresh(); }
-    assert.equal(lookup.signal.aborted, true);
+    assert.equal(lookup.signal.aborted, true, action);
     lookup.resolve(videos.get(C.title)); await settle();
-    assert.equal(f.nextTracks.at(-1).entry, action === 'off' ? D : undefined);
+    f.queue = queue; f.session.refresh();
+    assert.equal(f.nextTracks.at(-1).entry, action.startsWith('off') ? D : undefined);
+    assert.deepEqual(f.preparations, []);
     assert.equal(f.player.video.title, B.title);
+    assert.deepEqual(f.clicks, []);
+  }
+});
+
+test('turning off skipping clears a deeper prepared video even while Plex is loading', async () => {
+  const f = fixture({ synchronous: true });
+  f.select(B, [A, D, C]);
+  f.session.start(); f.session.setVideosOnly(true); await settle();
+  assert.equal(f.preparations[0].title, C.title);
+  f.queue = null;
+  f.session.setVideosOnly(false);
+  assert.equal(f.preparations.at(-1), null);
+  assert.equal(f.player.video.title, B.title);
+});
+
+test('reordering a search behind an earlier match or unresolved entry cancels it inside the lookahead', async () => {
+  for (const matched of [true, false]) {
+    const first = { ...B, id: 'another' };
+    let pending;
+    const f = fixture({ synchronous: true, findVideo(entry, signal) {
+      if (entry === C) return new Promise(resolve => { pending = { signal, resolve }; });
+      if (entry === first && !matched) throw Error('unavailable');
+      return videos.get(entry.title);
+    } });
+    f.select(B, [D, C]);
+    f.session.start(); f.session.setVideosOnly(true); await settle();
+    assert.equal(pending.signal.aborted, false);
+    f.queue.upcoming = [first, D, C];
+    f.session.refresh();
+    assert.equal(pending.signal.aborted, true);
+    pending.resolve(videos.get(C.title)); await settle();
+    assert.deepEqual(f.nextTracks.at(-1), { entry: first, matched });
+    assert.deepEqual(f.preparations.map(video => video.title), matched ? [B.title] : []);
     assert.deepEqual(f.clicks, []);
   }
 });

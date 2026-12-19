@@ -54,6 +54,7 @@ test('returns the current occurrence and at most three contiguous loaded occurre
   const snapshot = queueReader.read(f.host);
   assert.deepEqual(snapshot, {
     queueId: '11',
+    atEnd: false,
     current: { id: key(7), artist: 'Band', title: 'Song 7' },
     upcoming: [
       { id: key(3), artist: 'Guest', title: 'Song 3' },
@@ -63,6 +64,25 @@ test('returns the current occurrence and at most three contiguous loaded occurre
   });
   f.entities.metadataItems['metadata--3'].title = 'Retitled';
   assert.equal(snapshot.upcoming[0].title, 'Song 3', 'results must be copies');
+});
+
+test('an empty lookahead confirms the end only at the final occurrence of a complete queue', () => {
+  const f = fixture();
+  delete f.entities.playQueueItems[key(3)];
+  forbidRead(f.ids, 3);
+  const end = () => {
+    const snapshot = queueReader.read(f.host);
+    assert.deepEqual(snapshot.upcoming, []);
+    return snapshot.atEnd;
+  };
+  assert.equal(end(), false, 'unavailable successor');
+  f.queue.playQueueItems = [key(9), key(7)];
+  assert.equal(end(), false, 'incomplete queue');
+  f.queue.length = 2;
+  assert.equal(end(), true);
+  f.queue.repeat = true;
+  delete f.entities.playQueueItems[key(9)];
+  assert.equal(end(), false, 'unavailable repeat-all successor');
 });
 
 test('resamples reordered entries, the selected occurrence, and the active queue', () => {
