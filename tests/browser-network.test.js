@@ -73,6 +73,9 @@ test('ordinary playback and Up next load only the artwork already supplied by Pl
 async function enable(pip, action, enabled = true) {
   const menu = pip.getByRole('button', { name: 'Display settings' });
   if (await menu.getAttribute('aria-expanded') === 'false') await menu.click();
+  if (!await pip.locator('[data-action="queuedVideos"]').isVisible()) {
+    await pip.getByText('Music videos', { exact: true }).click();
+  }
   await pip.locator('[data-action="' + action + '"]').setChecked(enabled);
 }
 

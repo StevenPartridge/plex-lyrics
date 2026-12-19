@@ -581,6 +581,18 @@
       .plc-queue-video-status { margin: 0 6px 4px; color: #cbd2dd; font-size: 11px; }
       .plc-disclosure { display: block; margin: 4px 6px; font-size: 12px; line-height: 1.4; color: #cbd2dd; }
       .plc-layout-menu { overflow-wrap: anywhere; }
+      .plc-layout-heading {
+        margin: 0; padding: 6px; font-size: 12px; color: #f4f6fa; line-height: 1.3;
+      }
+      .plc-video-options, .plc-video-options + .plc-layout-heading {
+        border-top: 1px solid #ffffff18; margin-top: 4px;
+      }
+      .plc-video-options > summary {
+        cursor: pointer; color: var(--gold-bright); font-size: 12px; padding: 7px 6px;
+      }
+      .plc-video-options:has([data-action="queuedVideos"]:checked) > summary::after {
+        content: " · On"; color: #f4f6fa;
+      }
       .plc-layout-menu a, .plc-disclosure summary { color: var(--gold-bright); cursor: pointer; }
       .plc-layout-menu a:focus-visible, .plc-layout-menu summary:focus-visible {
         outline: 2px solid var(--gold-bright); outline-offset: 1px;
@@ -1021,14 +1033,29 @@
     layoutMenu.id = 'plc-layout-menu';
     layoutMenu.setAttribute('aria-label', 'Display settings');
     layoutMenu.hidden = true;
+    function heading(label) {
+      const title = pipDocument.createElement('h2');
+      title.className = 'plc-layout-heading';
+      title.textContent = label;
+      return title;
+    }
+    layoutMenu.appendChild(heading('Display'));
+    const videoOptions = pipDocument.createElement('details');
+    videoOptions.className = 'plc-video-options';
+    const videoTitle = pipDocument.createElement('summary');
+    videoTitle.textContent = 'Music videos';
     const closeLayoutMenu = () => {
       layoutMenu.hidden = true;
+      videoOptions.open = privacy.open = false;
       historyView.close();
       layoutButton.setAttribute('aria-expanded', 'false');
     };
     layoutButton.addEventListener('click', () => {
       if (!layoutMenu.hidden) closeLayoutMenu();
-      else layoutMenu.hidden = false;
+      else {
+        layoutMenu.hidden = false;
+        layoutMenu.scrollTop = 0;
+      }
       layoutButton.setAttribute('aria-expanded', String(!layoutMenu.hidden));
       setRatingPickerOpen(pipDocument, false);
     });
@@ -1132,8 +1159,9 @@
     menuNext.className = 'plc-menu-next';
     menuNext.hidden = true;
     const historyView = root.PlexLyricsPipHistoryView.create(pipWindow, handlers, { createToolButton, describe });
-    layoutMenu.append(menuFonts, menuLyrics, menuNext, disclosure, privacy, terms, saveLabel, queueLabel,
-      skipLabel, queueStatus, historyView.element);
+    videoOptions.append(videoTitle, disclosure, privacy, terms, saveLabel, queueLabel, skipLabel, queueStatus);
+    layoutMenu.append(menuFonts, menuLyrics, menuNext, videoOptions,
+      heading('History and troubleshooting'), historyView.element);
     pipDocument.addEventListener('pointerdown', (event) => {
       if (!layoutMenu.contains(event.target) && !layoutButton.contains(event.target)) closeLayoutMenu();
     });

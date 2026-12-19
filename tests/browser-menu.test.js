@@ -9,6 +9,11 @@ test('the video privacy notice and policy links work with matching off and load 
   const { pip, requests } = await openHarness(browser);
   await pip.getByRole('button', { name: 'Display settings' }).click();
   const privacy = pip.getByText('Video privacy policy', { exact: true });
+  assert.equal(await pip.getByText('Display', { exact: true }).isVisible(), true);
+  assert.equal(await pip.getByText('History and troubleshooting').isVisible(), true);
+  assert.equal(await privacy.isVisible(), false);
+  const videos = pip.getByText('Music videos', { exact: true });
+  await videos.click();
   assert.equal(await privacy.isVisible(), true);
   await privacy.click();
   for (const [name, url] of [

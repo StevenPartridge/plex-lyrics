@@ -15,7 +15,7 @@ test('the loopback queue shows Up next, hands playback to a video and returns to
   const menu = pip.getByRole('button', { name: 'Display settings' });
   await menu.click();
   const videos = pip.locator('[data-action="queuedVideos"]');
-  if (!await videos.isVisible()) await pip.getByText('Music videos', { exact: true }).click();
+  await pip.getByText('Music videos', { exact: true }).click();
   await videos.check();
   await pip.locator('[data-action="videosOnly"]').check();
   await menu.click();
