@@ -520,6 +520,29 @@ test('only a blocked or silent start asks for a direct gesture in the selected v
   h.player.destroy();
 });
 
+test('unmuting a silent start without an autoplay block keeps the same iframe for the next upload', () => {
+  const h = fixture();
+  h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.play();
+  h.message('infoDelivery', { playerState: 1, videoData: { video_id: first.id }, currentTime: 0.1, muted: true });
+  const status = h.panels[0].children[1].children[0];
+  assert.equal(status.textContent, 'Unmute the YouTube video for sound.');
+  h.message('infoDelivery', { currentTime: 0.4, muted: false });
+  assert.deepEqual(h.events.map(event => event.key), ['ready', 'playing']);
+  assert.equal(status.textContent, 'YouTube');
+  h.player.prepare(second);
+  assert.equal(h.frames.length, 1);
+  h.state(first, 0);
+  h.player.clear();
+  h.player.cue(second);
+  assert.equal(h.frames.length, 1);
+  assert.equal(h.frames[0].commands.at(-1).func, 'cueVideoById');
+  assert.deepEqual(h.frames[0].commands.at(-1).args, [{ videoId: second.id, startSeconds: 0 }]);
+  h.state(second, 5); h.player.play(); h.state(second, 1, 0.1); h.state(second, 1, 0.4);
+  assert.deepEqual(h.events.map(event => event.key), ['ready', 'playing', 'ended', 'ready', 'playing']);
+  h.player.destroy();
+  assert.equal(h.clock.timers.size, 0);
+});
+
 test('a blocked listener can leave immediately without enabling sound', () => {
   const h = fixture();
   h.player.cue(first);

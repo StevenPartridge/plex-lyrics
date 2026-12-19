@@ -113,6 +113,7 @@
     let phase = 'idle';
     let connected = false;
     let cued = false;
+    let keepActivation = false;
     let muted, volume, mediaState, lastTime;
     let currentTime = 0, duration = 0;
     let lastCueId;
@@ -194,6 +195,13 @@
       notify('ready', video);
     }
 
+    function promptForGesture(text) {
+      // A browser may grant sound only to the frame the listener interacted
+      // with. Keep it across natural ends, including a muted autoplay start.
+      keepActivation = true;
+      panel.message(text);
+    }
+
     function receive(event, info) {
       if (event === 'onReady') {
         connected = true;
@@ -209,7 +217,7 @@
         phase = 'blocked';
         mediaState = lastTime = undefined;
         host.clearTimeout(timer);
-        panel.message('Press Play in the YouTube video.');
+        promptForGesture('Press Play in the YouTube video.');
         if (!checkSize()) return;
         notify('blocked', video);
         return;
@@ -271,7 +279,7 @@
         }
       }
       if (phase === 'starting' && mediaState === 1 && muted && (state === 1 || info.muted === true)) {
-        panel.message('Unmute the YouTube video for sound.');
+        promptForGesture('Unmute the YouTube video for sound.');
       }
       if (mediaState !== 1 || !Number.isFinite(info.currentTime)) return;
       const previous = lastTime;
@@ -363,18 +371,19 @@
       return true;
     }
 
-    return { cue, promote, play, playback, control, clear, destroy };
+    return {
+      cue, promote, play, playback, control, clear, destroy,
+      canPrepare: () => phase === 'playing' && !keepActivation,
+    };
   }
 
   function createQueuedPlayer(host, pip, callbacks) {
     let active = makePlayer();
     let standby;
-    let keepActivation = false;
 
     function makePlayer() {
       const frame = createFramePlayer(host, pip, (event, video, reason) => {
         if (frame === active) {
-          if (event === 'blocked') keepActivation = true;
           callbacks[event]?.(video, reason);
         } else if (standby?.frame === frame && event !== 'ready') {
           // Preparation is speculative. A failed cue can retry normally at
@@ -393,9 +402,7 @@
     function prepare(video) {
       if (standby?.video === video) return;
       discardStandby();
-      // A browser may grant playback permission only to the specific iframe
-      // the listener interacted with. Keep reusing it in that case.
-      if (!video || keepActivation || !active.playback()) return;
+      if (!video || !active.canPrepare()) return;
       standby = { video, frame: makePlayer() };
       standby.frame.cue(video);
     }
