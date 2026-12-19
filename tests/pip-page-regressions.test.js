@@ -516,10 +516,10 @@ test('responsive view fits a stable lyric width and reflows the active line on r
   viewport.scrollTop = 0;
   view.resize();
   assert.equal(pipDocument.body.dataset.layout, 'tiny');
-  assert.equal(font(), 7);
+  assert.equal(font(), 12);
   assert.ok(viewport.scrollTop > 0, 'resize must follow the active lyric in the new viewport');
   view.applyPreferences({ fontSize: 24 });
-  assert.equal(font(), 8.4, 'text controls still work at the smallest size');
+  assert.equal(font(), 14.4, 'text controls still work at the smallest size');
   pipWindow.innerWidth = 320;
   pipWindow.innerHeight = 320;
   view.resize();

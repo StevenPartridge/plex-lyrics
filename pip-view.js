@@ -1332,7 +1332,8 @@
     const inset = layout === 'full' ? 36 : (layout === 'slim' ? 16 : 6);
     const available = Math.max(1, (viewport?.clientWidth || width) - inset - 24);
     const scale = typicalLyricWidth ? Math.min(1, available / typicalLyricWidth) : Math.min(1, width / 320);
-    const fontSize = Math.max(6, Math.max(7, 20 * scale) * preferences.fontSize / 20);
+    // Let long lines wrap. The narrowest layouts still respond to A+.
+    const fontSize = Math.max(12, Math.max(.6, scale) * preferences.fontSize);
     pipDocument.documentElement.style.setProperty('--lyrics-font-size', `${fontSize.toFixed(2)}px`);
   }
 
@@ -1631,10 +1632,8 @@
     const activeLineRect = activeLine.getBoundingClientRect();
     const activeLineTop = viewport.scrollTop + (activeLineRect.top - viewportRect.top);
     const maxScrollTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
-    const targetTop = Math.min(
-      maxScrollTop,
-      Math.max(0, activeLineTop - (viewport.clientHeight * 0.5) + (activeLineRect.height * 0.55)),
-    );
+    const inset = Math.max(6, viewport.clientHeight * 0.5 - activeLineRect.height * 0.55);
+    const targetTop = clamp(activeLineTop - inset, 0, maxScrollTop);
     animateViewportScroll(viewport, targetTop);
   }
 

@@ -66,3 +66,24 @@ test('touch rating uses ten adjacent targets at least 24 pixels wide in expanded
     await pip.locator('.plc-rating-trigger[aria-expanded="false"]').waitFor();
   }
 });
+
+test('tiny windows wrap long lyrics and reveal the beginning of the active line', async t => {
+  const { pip, context } = await openHarness(browser, {
+    params: { width: 96, height: 96, line2: 'A very long line of music '.repeat(5) }, reducedMotion: 'reduce',
+  });
+  t.after(() => context.close());
+  const active = pip.locator('.plc-line.is-active');
+  const { font, top, viewport, overflow } = await active.evaluate(async line => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const lyrics = line.closest('.plc-lyrics-viewport');
+    return {
+      font: parseFloat(getComputedStyle(line).fontSize),
+      top: line.getBoundingClientRect().top,
+      viewport: lyrics.getBoundingClientRect().top,
+      overflow: lyrics.scrollWidth - lyrics.clientWidth,
+    };
+  });
+  assert.ok(font >= 12);
+  assert.ok(top >= viewport - 1 && top <= viewport + 8, 'show the first words instead of the middle of a long line');
+  assert.equal(overflow, 0);
+});
