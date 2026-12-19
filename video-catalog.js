@@ -1,6 +1,8 @@
 ((root) => {
-  // TheAudioDB documents 123 as its shared public v1 key.
-  const endpoint = 'https://www.theaudiodb.com/api/v1/json/123/searchtrack.php';
+  // TheAudioDB's v1 test key permits 30 requests per minute.
+  const audioDbOrigin = 'https://www.theaudiodb.com';
+  const endpoint = audioDbOrigin + '/api/v1/json/123/searchtrack.php';
+  const pageLimits = new WeakMap();
   const remaster = /\s*(?:[-–—]\s*|[([])(?:\d{4}\s+)?remaster(?:ed)?(?:\s+(?:in\s+)?\d{4})?[)\]]?$/i;
   const featured = /^(.+?)\s+(?:feat(?:uring)?|ft)\.?\s+(.+)$/i;
   // Lowercase "with" can introduce a guest. Preserve band names such as
@@ -198,21 +200,33 @@
     const cache = new Map();
     const artistIds = new Map();
     const artistVideos = new Map();
-    const retryAfter = new Map();
+    // Toggling videos starts a fresh catalog. Keep only rate limits across sessions.
+    if (!pageLimits.has(host)) pageLimits.set(host, { audioDbRequests: [], retryAfter: new Map() });
+    const { audioDbRequests, retryAfter } = pageLimits.get(host);
 
     async function request(url, signal) {
       signal.throwIfAborted();
-      if (Date.now() < retryAfter.get(url.origin)) throw new Error('Catalog rate limit');
+      const now = Date.now();
+      if (now < retryAfter.get(url.origin)) throw new Error('Catalog rate limit');
+      if (url.origin === audioDbOrigin) {
+        while (audioDbRequests.length && audioDbRequests[0] <= now - 60_000) audioDbRequests.shift();
+        if (audioDbRequests.length >= 30) throw new Error('Catalog rate limit');
+        audioDbRequests.push(now);
+      }
       const options = { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store', signal };
       if (url.origin === 'https://query.wikidata.org') {
         options.headers = { 'Api-User-Agent': 'PlexLyricsPiP (https://github.com/StevenPartridge/plex-lyrics)' };
       }
       const response = await host.fetch(url, options);
-      signal.throwIfAborted();
+      // Even if this lookup was just cancelled, an observed cooldown still applies.
       if (response.status === 429) {
-        const delay = Number(response.headers?.get('Retry-After'));
-        retryAfter.set(url.origin, Date.now() + Math.max(60, delay || 0) * 1000);
+        const received = Date.now();
+        const header = response.headers?.get('Retry-After') || '';
+        const until = /^\d+$/.test(header) ? received + Number(header) * 1000 : Date.parse(header);
+        const earliest = Math.max(received + 60_000, retryAfter.get(url.origin) || 0);
+        retryAfter.set(url.origin, Number.isFinite(until) ? Math.max(earliest, until) : earliest);
       }
+      signal.throwIfAborted();
       if (url.origin === 'https://www.youtube.com' && [404, 410].includes(response.status)) return null;
       if (!response.ok) throw new Error('Catalog unavailable');
       const data = await response.json();

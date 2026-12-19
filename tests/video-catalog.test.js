@@ -84,6 +84,87 @@ test('HTTP errors, malformed responses and rate limits are distinct from a catal
   assert.equal(calls, 3);
 });
 
+test('TheAudioDB allows 30 track and artist requests per rolling minute across video sessions', async t => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const calls = [], checks = [];
+  const host = { fetch(url) {
+    calls.push(url.pathname);
+    if (url.pathname.endsWith('/search.php')) return json({ artists: null });
+    const title = url.searchParams.get('t');
+    return json({ track: title === 'Missing' ? null : [{ ...row, strTrack: title }] });
+  } };
+  const find = create(host, song => checks.push(song.title));
+  await find(entry, signal);
+  now = 59_999;
+  for (let i = 0; i < 28; i++) await find({ ...entry, title: 'Song ' + i }, signal);
+  // The 30th request finds no track. Its artist fallback must wait.
+  const missing = { artist: 'Band', title: 'Missing' };
+  await assert.rejects(find(missing, signal), /rate limit/);
+  assert.equal(checks.length, 29);
+  assert.equal((await find(entry, signal)).id, id, 'cached results need no request');
+  const nextSession = create(host);
+  await assert.rejects(nextSession(entry, signal), /rate limit/);
+  assert.equal(calls.length, 30);
+
+  // Only the first request has expired. Concurrent lookups share this one slot.
+  now = 60_000;
+  const first = nextSession(entry, signal);
+  await assert.rejects(find(missing, signal), /rate limit/);
+  assert.equal((await first).id, id);
+  assert.equal(calls.length, 31);
+  now = 119_999;
+  assert.equal(await find(missing, signal), null);
+  assert.equal(checks.length, 30, 'only a completed lookup records the miss');
+  assert.equal(calls.at(-1), '/api/v1/json/123/search.php');
+});
+
+test('a 429 pauses the provider for at least a minute and honors Retry-After across video toggles', async t => {
+  const start = Date.UTC(2026, 0, 1);
+  let now;
+  t.mock.method(Date, 'now', () => now);
+  for (const [header, delay] of [[null, 60], ['2', 60], ['90', 90], [new Date(start + 120_000).toUTCString(), 120]]) {
+    now = start;
+    let calls = 0;
+    const host = { fetch() {
+      if (++calls === 1) return { ok: false, status: 429, headers: new Headers(header ? { 'Retry-After': header } : {}) };
+      return json({ track: [row] });
+    } };
+    await assert.rejects(create(host)(entry, signal), /unavailable/);
+    const find = create(host);
+    now += delay * 1000 - 1;
+    await assert.rejects(find(entry, signal), /rate limit/);
+    assert.equal(calls, 1);
+    now++;
+    assert.equal((await find(entry, signal)).id, id);
+  }
+});
+
+test('a late rate limit cannot shorten a longer provider cooldown', async t => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const responses = ['120', '60'];
+  const find = create({ fetch() {
+    if (!responses.length) return json({ track: [row] });
+    return { ok: false, status: 429, headers: new Headers({ 'Retry-After': responses.shift() }) };
+  } });
+  await Promise.all([assert.rejects(find(entry, signal)), assert.rejects(find(entry, signal))]);
+  now = 60_000;
+  await assert.rejects(find(entry, signal), /rate limit/);
+  now = 120_000;
+  assert.equal((await find(entry, signal)).id, id);
+});
+
+test('a cancelled lookup still respects a 429 already received from the provider', async () => {
+  const session = new AbortController();
+  const host = { fetch() {
+    session.abort();
+    return { ok: false, status: 429 };
+  } };
+  await assert.rejects(create(host)(entry, session.signal), { name: 'AbortError' });
+  await assert.rejects(create(host)(entry, signal), /rate limit/);
+});
+
 test('unsearchable track metadata remains unresolved without any requests or history', async () => {
   const f = secondary();
   for (const song of [
