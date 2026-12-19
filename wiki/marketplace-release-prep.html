@@ -3,11 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Marketplace Release Prep - Wiki</title>
+  <title>Archived Marketplace Release Prep - Wiki</title>
   <link rel="stylesheet" href="/shared/wiki.css" />
   <link rel="stylesheet" media="print" href="/shared/print.css" />
 </head>
 <body>
+<aside class="danger" role="note">
+  <strong>Historical packet from June 2026. Do not reuse this listing or its privacy claims.</strong>
+  The current extension supports optional video searches, YouTube playback and saved match history.
+  Use the <a href="../docs/marketplace.md">current marketplace and privacy material</a> in the repository
+  or <a href="https://github.com/StevenPartridge/plex-lyrics/blob/main/docs/marketplace.md">open it on GitHub</a>.
+</aside>
 <div id="wiki-nav"></div>
 <div class="layout">
 
@@ -41,8 +47,8 @@
       data-fs-path="/Users/steven/dev/plex-lyrics/wiki/marketplace-release-prep.html"
       data-tags="plex,lyrics,extension,chrome,firefox,marketplace,release,privacy"
       data-created="2026-06-13"
-      data-updated="2026-06-13"
-      data-state="ongoing">
+      data-updated="2026-12-19"
+      data-state="archived">
     </div>
 
     <details class="changelog">
@@ -57,7 +63,7 @@
     </details>
 
     <div class="h1-row">
-      <h1>Marketplace Release Prep</h1>
+      <h1>Archived Marketplace Release Prep</h1>
       <span class="pill pill-teal">Release Packet</span>
       <span class="pill pill-gold">Chrome + Firefox</span>
     </div>
@@ -193,7 +199,7 @@
     <hr />
 
     <h2 id="privacy">Privacy</h2>
-    <p>Use this as the base privacy-policy text for both marketplaces and the README.</p>
+    <p class="danger">Obsolete privacy claims. Use the <a href="../docs/marketplace.md#privacy-policy">current privacy policy</a>.</p>
 
     <div class="note">
       <strong>Privacy policy draft:</strong> Plex Lyrics PiP does not collect, sell, share, or transmit personal data. The extension does not fetch lyrics from external services and does not send lyric text, track titles, artist names, Plex server information, browsing history, or account information anywhere. Lyrics and playback metadata are read only from the current Plex Web page and displayed locally in the Picture-in-Picture window. The extension stores only the last Picture-in-Picture viewport size as a local UI preference on the device.
@@ -217,6 +223,7 @@
     <hr />
 
     <h2 id="listing">Store Listing</h2>
+    <p class="danger">Archived listing. See the <a href="../docs/marketplace.md">current store descriptions</a>.</p>
     <h3>Recommended Name</h3>
     <p><strong>Plex Lyrics PiP</strong></p>
 
@@ -250,7 +257,7 @@
     <hr />
 
     <h2 id="reviewers">Reviewer Notes</h2>
-    <p>Use this in the Chrome "review notes" and AMO reviewer notes fields.</p>
+    <p class="danger">Archived review notes. See the <a href="../docs/marketplace.md#reviewer-instructions">current reviewer instructions</a>.</p>
 
     <div class="note">
       <strong>Reviewer instructions draft:</strong> This extension works on <code>https://app.plex.tv/*</code>. Sign in to Plex Web, start music playback, open the Plex lyrics panel for a track with lyrics, then click the injected <code>Lyrics PiP</code> button near the bottom-right of the page. The extension opens a Document Picture-in-Picture window from that user click and mirrors only the lyrics Plex already displays in the page. It does not make network requests, fetch lyrics, use analytics, or transmit data. If the test account or track has no lyrics, the PiP window shows a local "No lyrics for this song" state.
