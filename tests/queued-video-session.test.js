@@ -26,7 +26,7 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
   const clicks = [];
   const cues = [];
   const preparations = [];
-  let active, callbacks, stops = 0, destroys = 0, setups = 0;
+  let active, callbacks, stops = 0, destroys = 0;
   const container = { querySelectorAll: () => outputs };
   const controls = {
     closest: () => container, querySelector: () => null,
@@ -61,14 +61,13 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
           if (synchronous) active.signal('ready');
         },
         play() { active.plays++; if (synchronous) active.signal('playing'); },
-        setup() { setups++; },
         clear() { active.clears++; active = null; },
         destroy() { destroys++; },
       };
     },
     onNext: (entry, matched) => nextTracks.push({ entry, matched }),
     onPlayback: (match, status, reason) => playback.push({ match, status, reason }),
-    onStatus: (text, setup) => status.push({ text, setup }), onStop: () => stops++,
+    onStatus: (text, ...prompts) => status.push({ text, prompts }), onStop: () => stops++,
   });
   function select(current, upcoming, reuse = false) {
     queue = { queueId: 'q', current, upcoming, atEnd: upcoming.length === 0 };
@@ -89,7 +88,7 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
       doc.closest = selector => selector.includes('[data-testid="' + name + '"]') ? button : null;
       doc.dispatchEvent(new Event('click'));
     },
-    get status() { return status.at(-1); }, get stops() { return stops; }, get setups() { return setups; },
+    get status() { return status.at(-1); }, get stops() { return stops; },
     get destroys() { return destroys; }, get player() { return active; }, get media() { return media; },
     get queue() { return queue; }, set queue(value) { queue = value; }, set outputs(value) { outputs = value; },
   };
@@ -131,7 +130,7 @@ test('local blob and direct recordings yield to a cued video on Plex selection w
       const opening = f.media, cue = f.player;
       assert.equal(cue.video.title, B.title); cue.signal('ready');
       assert.equal(opening.paused, false); assert.equal(opening.muted, false);
-      assert.equal(cue.plays, 0); assert.equal(f.status.setup, true);
+      assert.equal(cue.plays, 0); assert.deepEqual(f.status, { text: 'Ready for ' + B.title, prompts: [] });
       f.select(B, [C, D], reuse);
       assert.equal(f.media.pauses, 1); assert.equal(f.media.muted, false);
       assert.ok(f.media.currentTime > 0, 'preserve the song position without rewinding');
@@ -255,8 +254,7 @@ test('an unfinished load can be reordered or skipped without pausing the wrong s
 test('an unconfirmed selection cannot advance, and disabling during preload leaves Plex playing', async () => {
   const f = fixture(); await f.handoff(); const p = f.player;
   f.queue = null; p.signal('ended'); assert.deepEqual(f.clicks, []); assert.equal(f.media.resumes, 1);
-  const g = fixture(); g.session.start(); await settle(); g.player.signal('ready'); g.session.setup();
-  assert.equal(g.setups, 1); g.session.stop();
+  const g = fixture(); g.session.start(); await settle(); g.player.signal('ready'); g.session.stop();
   assert.equal(g.media.pauses, 0); assert.equal(g.media.resumes, 0);
 });
 

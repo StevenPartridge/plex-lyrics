@@ -19,13 +19,11 @@
     let videosOnly = false;
     const skipped = new Set();
     let status = '';
-    let canSetUp = false;
 
-    function message(text, setup = false) {
-      if (text === status && setup === canSetUp) return;
+    function message(text) {
+      if (text === status) return;
       status = text;
-      canSetUp = setup;
-      onStatus?.(text, setup);
+      onStatus?.(text);
     }
 
     function selected(t, q) {
@@ -346,7 +344,7 @@
       }
       if (event === 'ready' && t.phase === 'loading') {
         t.phase = 'ready';
-        message('Ready for ' + video.title, true);
+        message('Ready for ' + video.title);
         refresh();
         return;
       }
@@ -394,11 +392,6 @@
       refresh();
     }
 
-    function setup() {
-      refresh();
-      if (turn?.phase === 'ready' && canSetUp) player.setup?.();
-    }
-
     function setVideosOnly(enabled) {
       if (closed || videosOnly === enabled) return;
       videosOnly = enabled;
@@ -434,7 +427,7 @@
       onStop?.();
     }
 
-    return { start, refresh, setup, setVideosOnly, stop, playback: () => player?.playback(), control: (action, value) => player?.control(action, value) };
+    return { start, refresh, setVideosOnly, stop, playback: () => player?.playback(), control: (action, value) => player?.control(action, value) };
   }
 
   const api = Object.freeze({ create });
