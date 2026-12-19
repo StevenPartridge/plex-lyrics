@@ -592,6 +592,10 @@
       .plc-queue-video-status { margin: 0 6px 4px; color: #cbd2dd; font-size: 11px; }
       .plc-disclosure { display: block; margin: 4px 6px; font-size: 12px; line-height: 1.4; color: #cbd2dd; }
       .plc-layout-menu { overflow-wrap: anywhere; }
+      .plc-layout-menu a, .plc-disclosure summary { color: var(--gold-bright); cursor: pointer; }
+      .plc-layout-menu a:focus-visible, .plc-layout-menu summary:focus-visible {
+        outline: 2px solid var(--gold-bright); outline-offset: 1px;
+      }
       .plc-layout-font { display: flex; border-top: 1px solid #ffffff18; margin-top: 4px; }
       .plc-layout-font button { text-align: center; }
       body[data-layout="full"] .plc-volume-value { transform: translateX(-8px); }
@@ -682,6 +686,20 @@
       .plc-video-stage iframe { display: block; width: 100%; height: 100%; border: 0; }
       .plc-video-footer { display: flex; align-items: center; justify-content: space-between; padding: 3px 6px; gap: 6px; color: #cbd2dd; font-size: 11px; }
       body[data-controls-mode="hidden"] .plc-video-footer { padding-right: 34px; }
+      /* Reserve a settings row while an embed is visible, including sound setup.
+         An overlay must never cover YouTube's controls, content or attribution. */
+      .plc-pip-shell:has(.plc-video-panel:not([inert])):has(.plc-layout-menu:not([hidden])) {
+        grid-template-rows: clamp(60px, 100vh - 260px, 220px) minmax(0,1fr);
+      }
+      .plc-pip-shell:has(.plc-video-panel:not([inert])):has(.plc-layout-menu:not([hidden])) .plc-controller {
+        display: none;
+      }
+      .plc-pip-shell:has(.plc-video-panel:not([inert])):has(.plc-layout-menu:not([hidden])) :is(.plc-video-panel, .plc-lyrics-viewport) {
+        grid-row: 2;
+      }
+      .plc-pip-shell:has(.plc-video-panel:not([inert])) .plc-layout-menu {
+        grid-area: 1 / 1; position: static; max-height: none; width: auto; margin: 2px 30px 2px 4px;
+      }
       .plc-video-footer button { flex: none; padding: 4px 7px; color: inherit; background: #222935; border: 0; border-radius: 4px; cursor: pointer; }
       .plc-menu-next, .plc-video-history p, .plc-video-history ul { margin: 4px 6px; font-size: 11px; color: #cbd2dd; }
       .plc-video-history summary { padding: 6px; font-size: 12px; color: var(--gold-bright); cursor: pointer; }
@@ -1066,6 +1084,27 @@
     queueLabel.append(queueCheckbox, ' Play music videos when available');
     const disclosure = describe(queueCheckbox, 'plc-queue-video-disclosure',
       'This session shares the current and next artist and title with TheAudioDB. Matches may use Wikidata and YouTube. YouTube videos play automatically. Local match history is optional.');
+    const privacy = pipDocument.createElement('details');
+    privacy.className = 'plc-disclosure';
+    const policy = pipDocument.createElement('summary');
+    policy.textContent = 'Video privacy policy';
+    const explanation = pipDocument.createElement('p');
+    explanation.textContent = 'Matching uses YouTube API Services. TheAudioDB may receive artist-only searches. Wikidata receives an artist ID. YouTube receives candidate video URLs and can load a player for upcoming songs with the Plex Web origin. Providers see browser and IP information. The player may use cookies and report playback.';
+    const choices = pipDocument.createElement('p');
+    choices.textContent = 'Turn off videos or close PiP to stop. Optional history on app.plex.tv is shared across accounts in this profile. Video matches lets you export and delete it. We keep up to 500 checks and remove checks aged 30 days when PiP opens or history is used.';
+    function policyLink(label, url) {
+      const link = pipDocument.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = label;
+      return link;
+    }
+    privacy.append(policy, explanation, choices, policyLink('Google Privacy Policy', 'https://policies.google.com/privacy'));
+    const terms = pipDocument.createElement('p');
+    terms.className = 'plc-disclosure';
+    terms.append('Enabling videos means you agree to this policy and the ',
+      policyLink('YouTube Terms of Service', 'https://www.youtube.com/t/terms'), '.');
     const saveLabel = pipDocument.createElement('label');
     saveLabel.className = 'plc-layout-option';
     const save = pipDocument.createElement('input');
@@ -1210,7 +1249,8 @@
     });
     history.append(summary, counts, recent, retention, clear, cancel, confirm, warning, filter, download,
       copyPrompt, copyStatus, manualCopy);
-    layoutMenu.append(menuFonts, menuLyrics, menuNext, disclosure, saveLabel, queueLabel, skipLabel, queueStatus, setupButton, history);
+    layoutMenu.append(menuFonts, menuLyrics, menuNext, disclosure, privacy, terms, saveLabel, queueLabel,
+      skipLabel, queueStatus, setupButton, history);
     pipDocument.addEventListener('pointerdown', (event) => {
       if (!layoutMenu.contains(event.target) && !layoutButton.contains(event.target)) closeLayoutMenu();
     });
