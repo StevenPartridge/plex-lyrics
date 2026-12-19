@@ -36,6 +36,16 @@
     let typicalLyricWidth = 0;
     let measureContext = null;
     let lastLayout = '';
+    // Remember only primitives which affect a section's DOM. Keep reading
+    // Plex on every refresh so replaced controls and late metadata still win.
+    const rendered = new Map();
+
+  function changed(section, ...values) {
+    const previous = rendered.get(section);
+    if (previous && values.every((value, i) => previous[i] === value)) return false;
+    rendered.set(section, values);
+    return true;
+  }
 
   function getPipDocument() {
     try {
@@ -836,7 +846,7 @@
     }
     ratingPicker.addEventListener('pointerleave', () => {
       clearPipRatingPreview(pipDocument);
-      updatePipRating(pipDocument);
+      updatePipRatingVisualsFromPlex(pipDocument);
     });
     ratingPicker.append(ratingVisuals, ratingHits);
     ratingTrigger.addEventListener('click', () => {
@@ -967,6 +977,7 @@
     volumeRange.value = '0';
     volumeRange.setAttribute('aria-label', 'Playback volume');
     volumeRange.addEventListener('input', () => {
+      rendered.delete('volume');
       if (!handlers.videoControl?.('volume', volumeRange.value)) source.setVolume(volumeRange.value);
     });
     const volumeTrack = pipDocument.createElement('div');
@@ -1464,6 +1475,7 @@
 
   function updatePipRating(pipDocument) {
     const snapshot = source.getRatingSnapshot();
+    if (!changed('rating', snapshot.available, snapshot.value)) return;
     const panel = pipDocument.querySelector('.plc-rating-panel');
     const trigger = pipDocument.querySelector('.plc-rating-trigger');
     const compactStar = pipDocument.querySelector('.plc-rating-compact-star');
@@ -1505,14 +1517,11 @@
     }
   }
 
-  function updateNowPlaying(pipDocument, snapshot = source.getNowPlayingSnapshot()) {
+  function updateIdentity(pipDocument, snapshot) {
+    if (!changed('identity', snapshot.title, snapshot.artist, snapshot.album, snapshot.artworkUrl)) return;
     const artwork = pipDocument.querySelector('.plc-artwork-image');
     const title = pipDocument.querySelector('.plc-track-title');
     const meta = pipDocument.querySelector('.plc-track-meta');
-    const progress = pipDocument.querySelector('.plc-progress');
-    const progressFill = pipDocument.querySelector('.plc-progress-fill');
-    const elapsed = pipDocument.querySelector('.plc-time-elapsed');
-    const duration = pipDocument.querySelector('.plc-time-duration');
     if (artwork) {
       if (snapshot.artworkUrl && artwork.dataset.failedSrc !== snapshot.artworkUrl) {
         if (artwork.dataset.src !== snapshot.artworkUrl) {
@@ -1541,6 +1550,17 @@
       meta.title = metadataParts.join(' — ');
       meta.hidden = metadataParts.length === 0;
     }
+  }
+
+  function updateNowPlaying(pipDocument, snapshot) {
+    updateIdentity(pipDocument, snapshot);
+    const elapsedText = formatTime(snapshot.currentTime);
+    const percent = (snapshot.progress * 100).toFixed(2);
+    if (!changed('clock', elapsedText, snapshot.duration, percent)) return;
+    const progress = pipDocument.querySelector('.plc-progress');
+    const progressFill = pipDocument.querySelector('.plc-progress-fill');
+    const elapsed = pipDocument.querySelector('.plc-time-elapsed');
+    const duration = pipDocument.querySelector('.plc-time-duration');
     const progressPercent = snapshot.progress * 100;
     const roundedProgressPercent = Math.round(progressPercent);
     if (progress) {
@@ -1551,18 +1571,19 @@
       progress.disabled = snapshot.duration <= 0;
     }
     if (progressFill) {
-      progressFill.style.width = `${progressPercent.toFixed(2)}%`;
+      progressFill.style.width = `${percent}%`;
     }
-    if (elapsed) {
-      elapsed.textContent = formatTime(snapshot.currentTime);
+    if (elapsed && elapsed.textContent !== elapsedText) {
+      elapsed.textContent = elapsedText;
     }
-    if (duration) {
+    if (duration && duration.textContent !== formatTime(snapshot.duration)) {
       duration.textContent = formatTime(snapshot.duration);
     }
   }
 
   function updatePipVolume(pipDocument, video) {
     const snapshot = video ? { available: true, muted: video.muted, value: video.volume } : source.getVolumeSnapshot();
+    if (!changed('volume', snapshot.available, snapshot.muted, snapshot.value)) return;
     const button = pipDocument.querySelector('.plc-volume-button');
     const range = pipDocument.querySelector('.plc-volume-range');
     const value = pipDocument.querySelector('.plc-volume-value');
@@ -1585,20 +1606,24 @@
 
   function updatePipControls(pipDocument, video) {
     const playing = video ? video.playing : source.isPlaybackPlaying();
+    const canToggle = !!video || source.hasPlayerControl(playing ? 'pause' : 'play');
+    const previous = source.hasPlayerControl('previous');
+    const next = source.hasPlayerControl('next');
+    if (!changed('transport', playing, canToggle, previous, next)) return;
     const playPauseButton = pipDocument.querySelector('.plc-transport-button[data-action="playPause"]');
     if (playPauseButton) {
       playPauseButton.dataset.state = playing ? 'playing' : 'paused';
       playPauseButton.setAttribute('aria-label', playing ? 'Pause' : 'Play');
       playPauseButton.title = playing ? 'Pause' : 'Play';
-      playPauseButton.disabled = !video && !source.hasPlayerControl(playing ? 'pause' : 'play');
+      playPauseButton.disabled = !canToggle;
     }
     const previousButton = pipDocument.querySelector('.plc-transport-button[data-action="previous"]');
     if (previousButton) {
-      previousButton.disabled = !source.hasPlayerControl('previous');
+      previousButton.disabled = !previous;
     }
     const nextButton = pipDocument.querySelector('.plc-transport-button[data-action="next"]');
     if (nextButton) {
-      nextButton.disabled = !source.hasPlayerControl('next');
+      nextButton.disabled = !next;
     }
   }
 
@@ -1791,7 +1816,7 @@
       resetLyricsViewportToTop(viewport);
       setRatingPickerOpen(pipDocument, false);
     }
-    applyPresentationState(pipDocument);
+    if (lastPresentationHidden === null) applyPresentationState(pipDocument);
     const video = handlers.videoPlayback?.();
     updatePipControls(pipDocument, video);
     updateNowPlaying(pipDocument, video ? { ...nowPlaying, ...video } : nowPlaying);
@@ -1899,6 +1924,8 @@
       teardown() {
         pendingRating?.abort();
         cancelLyricsScrollAnimation();
+        rendered.clear();
+        lastPresentationHidden = null;
         lastRenderedPlaybackSnapshot = null;
         lastSignature = '';
       },
