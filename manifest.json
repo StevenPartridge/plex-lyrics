@@ -13,6 +13,7 @@
         "lyrics-status.js",
         "pip-core.js",
         "plex-adapter.js",
+        "pip-history-view.js",
         "pip-view.js",
         "pip-video.js",
         "plex-queue.js",

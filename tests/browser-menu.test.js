@@ -74,3 +74,23 @@ test('the settings menu and its trigger leave the YouTube player unobstructed', 
   }
   assert.deepEqual(requests, []);
 });
+
+test('history exports remain accessible while advanced curation starts collapsed and resets on close', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const { pip, requests } = await openHarness(browser);
+  const menu = pip.getByRole('button', { name: 'Display settings' });
+  await menu.click();
+  const history = pip.getByText('Video matches', { exact: true });
+  await history.click();
+  const prompt = pip.locator('[data-action="copyCurationPrompt"]');
+  assert.equal(await pip.locator('[data-action="exportChecks"]').isVisible(), true);
+  assert.equal(await prompt.isVisible(), false);
+  await pip.getByText('Advanced curation', { exact: true }).click();
+  assert.equal(await prompt.isVisible(), true);
+  await menu.click();
+  await menu.click();
+  await history.click();
+  assert.equal(await prompt.isVisible(), false);
+  assert.deepEqual(requests, []);
+});

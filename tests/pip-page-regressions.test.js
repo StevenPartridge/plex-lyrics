@@ -4,6 +4,7 @@ const test = require('node:test');
 const pipCore = require('../pip-core.js');
 const plexAdapterModule = require('../plex-adapter.js');
 globalThis.PlexLyricsPipCore = pipCore;
+require('../pip-history-view.js');
 const pipViewModule = require('../pip-view.js');
 
 class FakeClock {
