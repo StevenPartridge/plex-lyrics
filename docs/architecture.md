@@ -24,6 +24,10 @@ The globals are deliberately small and explicit. There is no generated runtime a
 
 The queue session gives each prepared occurrence its own cue object. The player can promote a pending or ready cue only when it receives that same object. A changed prediction discards the standby player. A failed preparation leaves the regular cue path available. Only the visible player receives a play command after Plex selects the song and the session holds its recording.
 
+After a Next click, the session waits up to two seconds for Plex to take over. If Plex ignores the click, the session releases the unchanged recording it still holds. A user transport action, a changed selection or a different output cancels that recovery. A completed video leaves its recording paused at the confirmed end of a fully loaded, non-repeating queue. An unreadable successor alone cannot establish the end.
+
+An autoplay block waits for the listener. A retry through PiP or an identified buffering or playing message from the embed starts a new startup deadline. Once playback starts, the video clock must advance within 12 seconds even if buffering and playback states alternate. Deliberate pauses suspend this deadline.
+
 ## Modules and Interfaces
 
 ### Pure core Module
@@ -41,7 +45,9 @@ The queue session gives each prepared occurrence its own cue object. The player 
 - `createLyricsSnapshot({ browsing })` reports browsing when the Lyrics Surface is closed, without reading hidden stale rows;
 - relevant mutation observation.
 
-Production uses the Plex DOM Adapter; tests use deterministic fake host windows. That makes the Seam real without inventing a generic media-provider abstraction. Rating geometry always comes from the Visible Rating Surface, while pointer events are dispatched to Plex's gesture element and stale controls are reacquired during the gesture.
+The adapter scopes controls to the Plex player. Progress, seeking and video handoff share the same media selection and require a single audio or video element inside the identified player. Rating geometry comes from the Visible Rating Surface. The adapter can reacquire a replaced slider during a gesture while the same track, output and PiP session are current.
+
+Timed lyrics require React line text that agrees with the visible rows. A local revision binds lyric clicks and keyboard actions to the recording, text and timestamps that were rendered. A track change invalidates the previous sheet until Plex supplies new text or distinct timing. Missing Media Session metadata disables seeking while preserving active-line display.
 
 ### PiP View Module
 
@@ -65,9 +71,11 @@ The known-good CSS remains inside this Implementation so visual behavior and DOM
 - Concurrent open calls request one PiP window. Close and stop invalidate pending opens; a late window is closed before mounting a View. Session listeners are removed on teardown.
 - The initial Launcher action requests the browser window before changing Plex's panel. A rejected request leaves the panel alone.
 - The View updates controller state before returning early for an unchanged lyric signature.
-- A changed now-playing identity cancels lyric scroll animation, closes the rating picker, and resets lyrics to the top before any new active line can scroll.
+- A changed now-playing identity cancels pending and animated lyric scrolling, cancels any unfinished rating gesture, closes the picker and resets lyrics to the top. Missing metadata does not replace the last confirmed identity.
 
 ## Data and permission scope
+
+Disabling skipping immediately cancels searches and preparation beyond the immediate successor, even while Plex reloads its queue. Reordering cancels lookups beyond the first match or unresolved candidate. Unsearchable metadata, ambiguous recordings and unverified guest credits cannot authorize a skip. The player checks the current upload's own title and live flag for conflicting performance details using existing iframe messages. A mismatch returns control to Plex and records a playback failure separately from the catalog result.
 
 The video catalog uses one request helper with fixed endpoints. TheAudioDB receives artist and title for track searches or artist alone to recover an absent artist ID. Wikidata receives only the validated MusicBrainz artist ID in a fixed query for the performer’s English song labels and YouTube IDs. The catalog caches the artist results for the session and compares titles locally. It checks up to three distinct candidates through YouTube oEmbed, requiring a matching title and uploader name. A matching music video takes priority over a lyric video. Each service backs off independently after rate limiting. Aborts and service errors leave the lookup unresolved so the queue cannot skip the song on that basis.
 
@@ -83,7 +91,7 @@ Visual verification uses `tests/pip-harness.html`. Compare the same expanded, co
 
 ## Visual development
 
-With lyrics open, Auto controls use the full controller at 320 × 560 and above. Narrower or shorter windows use a slim transport bar. Below 220 pixels wide or 180 pixels high, only play/pause and next remain. The smallest supported content viewport is 96 × 96; browsers may impose a larger native window minimum. Controller-only mode retains full controls at widths of at least 240 pixels.
+With lyrics open, Auto controls use the full controller at 320 × 560 and above. Narrower or shorter windows use a slim transport bar. Below 220 pixels wide or 180 pixels high, only play/pause and next remain. The smallest supported content viewport is 96 × 96. Browsers may impose a larger native window minimum. Controller-only mode retains full controls at 240 × 212 and above. At shorter heights the existing slim transport keeps its targets clear of the dock. Show lyrics remains available in Display settings.
 
 The display menu also offers Minimal and Hide controls. It remains reachable in every mode. Hiding controls restores lyrics if necessary, so preferences cannot hide both surfaces. Switching control modes does not resize a lyric-visible window.
 
