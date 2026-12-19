@@ -558,6 +558,25 @@
         :root { --controller-inset: 6px; }
         .plc-lyrics-viewport { padding-inline: 16px; }
       }
+      /* A coarse pointer needs the dock's width for ten distinct half stars.
+         Only the open picker borrows space from adjacent controls. */
+      @media (any-pointer: coarse) {
+        .plc-bottom-dock[data-rating-open="true"] {
+          grid-template-columns: minmax(0, 282px);
+        }
+        .plc-bottom-dock[data-rating-open="true"] .plc-lyrics-control { display: none; }
+        .plc-rating-panel[data-open="true"] { max-width: none; }
+        .plc-rating-visuals { padding: 0; }
+        .plc-rating-hit { touch-action: manipulation; }
+        .plc-layout-menu :is(.plc-layout-option, summary) { min-height: 34px; }
+      }
+      @media (any-pointer: coarse) and (max-width: 309px) {
+        .plc-bottom-dock[data-rating-open="true"] {
+          grid-column: 1 / -1; margin-inline: calc(-1 * var(--controller-inset));
+        }
+        .plc-rating-panel[data-open="true"] { border-inline: none; }
+        .plc-controller:has(.plc-bottom-dock[data-rating-open="true"]) .plc-volume { visibility: hidden; }
+      }
 
       .plc-layout-button {
         position: fixed; top: 2px; right: 2px; z-index: 10;
@@ -643,12 +662,12 @@
       body[data-layout="tiny"] .plc-transport { grid-template-columns: repeat(2, minmax(0,72px)); gap: 1px; }
       body[data-layout="tiny"] .plc-transport-button,
       body[data-layout="tiny"] .plc-transport-button[data-action="playPause"] {
-        width: 100%; height: clamp(22px, 24vh, 30px); margin: 0; border: 0; border-radius: 0;
+        width: 100%; height: clamp(24px, 24vh, 30px); margin: 0; border: 0; border-radius: 0;
         box-shadow: none;
       }
       body[data-layout="tiny"] .plc-transport-button:hover { transform: none; }
       body[data-layout="tiny"] .plc-icon { transform: scale(.7); }
-      body[data-layout="tiny"] .plc-layout-button { height: clamp(22px, 24vh, 28px); top: 0; }
+      body[data-layout="tiny"] .plc-layout-button { height: clamp(24px, 24vh, 28px); top: 0; }
       body[data-layout="tiny"] .plc-lyrics-viewport { padding: 6px 3px 14px; scrollbar-width: none; }
       body[data-layout="tiny"] .plc-lines { gap: .55em; }
       body[data-layout="tiny"] .plc-line { border-left-width: 1px; padding-left: .4em; }

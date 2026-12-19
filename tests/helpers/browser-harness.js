@@ -7,8 +7,8 @@ const scripts = manifest.content_scripts.find(script => script.world === 'MAIN')
 // Use Plex's origin by default so the real queue reader and cross-origin requests run.
 // Everything, including the initial navigation, is fulfilled locally. No
 // server, user browser profile, external network or injected runtime hooks.
-async function openHarness(browser, { artwork, onRequest, params = {}, reducedMotion, origin = 'https://app.plex.tv' } = {}) {
-  const context = await browser.newContext({ offline: true, serviceWorkers: 'block', reducedMotion });
+async function openHarness(browser, { artwork, onRequest, hasTouch, params = {}, reducedMotion, origin = 'https://app.plex.tv' } = {}) {
+  const context = await browser.newContext({ offline: true, hasTouch, serviceWorkers: 'block', reducedMotion });
   context.setDefaultTimeout(5000);
   const url = new URL('/tests/pip-harness.html?title=First&artist=Fixture&album=Private', origin);
   for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);

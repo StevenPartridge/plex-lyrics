@@ -40,3 +40,29 @@ test('one Tab stop per timed song and open picker, with arrow navigation and dir
   await page.keyboard.press('Escape');
   assert.equal(await menu.getAttribute('aria-expanded'), 'false');
 });
+
+test('touch rating uses ten adjacent targets at least 24 pixels wide in expanded and compact windows', async t => {
+  const { page, pip, context } = await openHarness(browser, { hasTouch: true, reducedMotion: 'reduce' });
+  t.after(() => context.close());
+  for (const width of [320, 240]) {
+    if (width === 240) {
+      await pip.locator('.plc-lyrics-toggle').tap();
+      await page.locator('#pip-frame').evaluate(frame => {
+        frame.style.width = '240px';
+        frame.style.height = '220px';
+      });
+    }
+    await pip.locator('.plc-rating-trigger').tap();
+    const hits = pip.locator('.plc-rating-hit');
+    const usable = await hits.evaluateAll(items => items.map(item => {
+      const rect = item.getBoundingClientRect();
+      return rect.width >= 24 && rect.height >= 24 && rect.left >= 0 && rect.right <= innerWidth &&
+        document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === item;
+    }));
+    assert.deepEqual(usable, Array(10).fill(true), 'touch at width ' + width);
+    await hits.nth(6).tap();
+    const raw = width === 320 ? '7' : '0';
+    await page.locator('[role="slider"][aria-valuenow="' + raw + '"]').waitFor({ state: 'attached' });
+    await pip.locator('.plc-rating-trigger[aria-expanded="false"]').waitFor();
+  }
+});
