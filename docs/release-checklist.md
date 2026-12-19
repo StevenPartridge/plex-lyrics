@@ -31,7 +31,7 @@
 - [ ] Record the reported timestamped build directory.
 - [ ] Confirm both ZIP filenames use the manifest version.
 - [ ] Confirm `unzip -p <firefox-zip> manifest.json` contains the new version. Hand off the Firefox ZIP for Mozilla, its version, and the successful build directory. Only archives from the successful release run are publishable.
-- [ ] Confirm the reproducibility assertion passes.
+- [ ] Confirm the two builds match under file creation masks 022 and 077. Check the two ZIPs against `SHA256SUMS` in the reported build directory with `shasum -a 256 -c SHA256SUMS`.
 
 ## Visual harness
 
@@ -62,3 +62,4 @@
 - [ ] Commit only source, tests, tooling, and documentation.
 - [ ] Leave a clean working tree; do not commit `build/`.
 - [ ] Push or open a PR only when explicitly requested.
+- [ ] Only after an authorized upload, update the [submission record](submissions.md) with the exact source commit and ZIP digest. Tag that source commit on confirmed publication when authorized.

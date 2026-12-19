@@ -4,6 +4,21 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
+test('marketplace records identify the exact browser package and source of each submission', () => {
+  const ledger = fs.readFileSync(path.join(__dirname, '../docs/submissions.md'), 'utf8');
+  const rows = ledger.split('\n').filter(line => line.startsWith('|'));
+  assert.equal(rows[0], '| Submitted (UTC) | Browser | Version | Source commit | ZIP SHA-256 | Status |');
+  for (const row of rows.slice(2)) {
+    const [, date, browser, version, commit, sha256, status] = row.split('|').map(cell => cell.trim());
+    assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(browser, /^(Chrome|Firefox)$/);
+    assert.match(version, /^\d+(?:\.\d+){0,3}$/);
+    assert.match(commit, /^[a-f0-9]{40}$/);
+    assert.match(sha256, /^[a-f0-9]{64}$/);
+    assert.match(status, /^(Submitted|Published|Rejected|Withdrawn)$/);
+  }
+});
+
 async function fixture(t, version = '2.15', nextVersion = '2.16') {
   const { release } = await import('../scripts/release.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plex-lyrics-release-test-'));

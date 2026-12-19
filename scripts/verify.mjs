@@ -181,4 +181,7 @@ try {
   fs.rmSync(reproducibleRootParent, { force: true, recursive: true });
 }
 
+const checksums = zipPaths.map(file => `${sha256(file)}  ${path.basename(file)}\n`).join('');
+fs.writeFileSync(path.join(buildRoot, 'SHA256SUMS'), checksums, { flag: 'wx' });
+process.stdout.write(checksums);
 console.log(`Verified ${sourceVersion} packages in ${buildRoot}`);
