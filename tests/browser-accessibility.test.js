@@ -1,0 +1,42 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { chromium } = require('playwright-core');
+const { openHarness } = require('./helpers/browser-harness.js');
+
+let browser;
+test.before(async () => { browser = await chromium.launch(); });
+test.after(async () => browser?.close());
+
+test('one Tab stop per timed song and open picker, with arrow navigation and direct settings access', async t => {
+  const { page, pip, context } = await openHarness(browser);
+  t.after(() => context.close());
+  const focus = locator => locator.evaluate(node => node === document.activeElement);
+  const rating = pip.getByRole('button', { name: /^Rate this track/ });
+  await rating.press('Enter');
+  const hit = pip.locator('.plc-rating-hit[tabindex="0"]');
+  assert.equal(await hit.count(), 1);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await hit.getAttribute('data-rating'), '3.5');
+  assert.equal(await focus(hit), true);
+  assert.notEqual(await hit.evaluate(node => getComputedStyle(node).outlineStyle), 'none');
+  await page.keyboard.press('Enter');
+  await pip.getByRole('button', { name: /currently 3.5 of 5 stars/ }).waitFor();
+  const line = pip.locator('.plc-line[tabindex="0"]');
+  assert.equal(await line.count(), 1);
+  assert.equal(await line.getAttribute('aria-current'), 'true');
+  await line.press('Home');
+  assert.equal(await line.getAttribute('data-index'), '0');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await line.getAttribute('data-index'), '1');
+  assert.equal(await page.locator('audio').evaluate(audio => audio.currentTime), 76);
+  await page.keyboard.press('Space');
+  assert.equal(await page.locator('audio').evaluate(audio => audio.currentTime), 33.5);
+  await page.keyboard.press('Tab');
+  const menu = pip.getByRole('button', { name: 'Display settings' });
+  assert.equal(await focus(menu), true);
+  await rating.press('Alt+Comma');
+  assert.equal(await menu.getAttribute('aria-expanded'), 'true');
+  assert.equal(await focus(menu), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+});

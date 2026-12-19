@@ -312,7 +312,9 @@
         min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; cursor: pointer;
       }
       .plc-rating-hit:hover, .plc-rating-hit:focus-visible { background: rgba(255,255,255,.055); }
-      .plc-rating-hit:focus-visible { outline: 0; }
+      .plc-rating-hit:focus-visible {
+        outline: 2px solid var(--gold-bright); outline-offset: -2px; border-radius: 3px;
+      }
 
       .plc-identity { min-width: 0; padding: 5px 8px 0 12px; text-align: left; }
       .plc-kicker {
@@ -811,7 +813,13 @@
       hitButton.dataset.rating = String(rating);
       hitButton.setAttribute('aria-label', `Rate ${rating} ${rating === 1 ? 'star' : 'stars'}`);
       hitButton.addEventListener('pointerenter', () => previewPipRating(pipDocument, rating));
-      hitButton.addEventListener('focus', () => previewPipRating(pipDocument, rating));
+      hitButton.addEventListener('focus', () => {
+        setTabStop(ratingHits.children, hitButton);
+        previewPipRating(pipDocument, rating);
+      });
+      hitButton.addEventListener('keydown', event => {
+        moveFocus(event, Array.from(ratingHits.children));
+      });
       hitButton.addEventListener('click', async () => {
         if (ratingPanel.dataset.pending === 'true') {
           return;
@@ -1016,6 +1024,15 @@
     viewport.setAttribute('aria-label', 'Lyrics from Plex');
     const lines = pipDocument.createElement('div');
     lines.className = 'plc-lines';
+    lines.addEventListener('focusin', event => {
+      if (event.target.matches('.is-seekable:focus-visible')) cancelLyricsScrollAnimation();
+    });
+    lines.addEventListener('focusout', event => {
+      if (lines.contains(event.relatedTarget)) return;
+      const current = lines.querySelector('.is-seekable.is-active');
+      if (current) setTabStop(lines.querySelectorAll('.is-seekable'), current);
+      scheduleActiveLineScroll();
+    });
     viewport.appendChild(lines);
 
     controller.append(artwork, closeButton, primary, bottomDock, volume, timeline, status);
@@ -1024,7 +1041,8 @@
     layoutButton.className = 'plc-layout-button';
     layoutButton.type = 'button';
     layoutButton.textContent = '⋯';
-    layoutButton.title = 'Display settings';
+    layoutButton.title = 'Display settings (Alt+,)';
+    layoutButton.setAttribute('aria-keyshortcuts', 'Alt+,');
     layoutButton.setAttribute('aria-label', 'Display settings');
     layoutButton.setAttribute('aria-expanded', 'false');
     layoutButton.setAttribute('aria-controls', 'plc-layout-menu');
@@ -1166,7 +1184,11 @@
       if (!layoutMenu.contains(event.target) && !layoutButton.contains(event.target)) closeLayoutMenu();
     });
     pipDocument.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !layoutMenu.hidden) {
+      if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'Comma') {
+        event.preventDefault();
+        layoutButton.focus();
+        layoutButton.click();
+      } else if (event.key === 'Escape' && !layoutMenu.hidden) {
         event.preventDefault();
         closeLayoutMenu();
         layoutButton.focus();
@@ -1347,16 +1369,13 @@
     trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
     trigger.tabIndex = willOpen ? -1 : 0;
     picker.setAttribute('aria-hidden', willOpen ? 'false' : 'true');
-    hits.forEach((hit) => {
-      hit.tabIndex = willOpen ? 0 : -1;
-    });
     if (willOpen) {
       updatePipRating(pipDocument);
-      if (options.focusPicker) {
-        const selected = hits.find((hit) => hit.getAttribute('aria-pressed') === 'true');
-        (selected || hits[0])?.focus();
-      }
+      const selected = hits.find(hit => hit.getAttribute('aria-pressed') === 'true') || hits[0];
+      setTabStop(hits, selected);
+      if (options.focusPicker) selected?.focus();
     } else {
+      setTabStop(hits, null);
       updatePipRatingVisualsFromPlex(pipDocument);
       if (options.focusTrigger) {
         trigger.focus();
@@ -1587,6 +1606,8 @@
     if (!viewport || !activeLine || viewport.hidden) {
       return;
     }
+    // Keep arrow-key exploration in view while playback advances.
+    if (pipDocument.activeElement?.matches?.('.is-seekable:focus-visible')) return;
     const viewportRect = viewport.getBoundingClientRect();
     const activeLineRect = activeLine.getBoundingClientRect();
     const activeLineTop = viewport.scrollTop + (activeLineRect.top - viewportRect.top);
@@ -1596,6 +1617,30 @@
       Math.max(0, activeLineTop - (viewport.clientHeight * 0.5) + (activeLineRect.height * 0.55)),
     );
     animateViewportScroll(viewport, targetTop);
+  }
+
+  function setTabStop(items, selected) {
+    for (const item of items) {
+      const index = item === selected ? 0 : -1;
+      if (item.tabIndex !== index) item.tabIndex = index;
+    }
+  }
+
+  function moveFocus(event, items) {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    const index = items.indexOf(event.currentTarget);
+    if (index < 0) return;
+    let next;
+    switch (event.key) {
+      case 'Home': next = 0; break;
+      case 'End': next = items.length - 1; break;
+      case 'ArrowUp': case 'ArrowLeft': next = Math.max(0, index - 1); break;
+      case 'ArrowDown': case 'ArrowRight': next = Math.min(items.length - 1, index + 1); break;
+      default: return;
+    }
+    event.preventDefault();
+    setTabStop(items, items[next]);
+    items[next].focus();
   }
 
   function createLineElement(pipDocument, line, index, revision) {
@@ -1611,7 +1656,9 @@
         }
       });
       element.addEventListener('keydown', (event) => {
-        if (element.dataset.seekable !== 'true' || (event.key !== 'Enter' && event.key !== ' ')) {
+        if (element.dataset.seekable !== 'true') return;
+        if (event.key !== 'Enter' && event.key !== ' ') {
+          moveFocus(event, Array.from(element.parentElement.querySelectorAll('.is-seekable')));
           return;
         }
         event.preventDefault();
@@ -1637,7 +1684,6 @@
     }
     if (line.seekable) {
       element.setAttribute('role', 'button');
-      element.setAttribute('tabindex', '0');
       element.setAttribute('aria-label', `Jump to: ${line.text}`);
       element.title = 'Jump to this lyric';
     } else {
@@ -1681,12 +1727,16 @@
     }
     if (linesRoot.dataset.revision === String(snapshot.revision) && canPatchLines(linesRoot, snapshot)) {
       snapshot.lines.forEach((line, index) => updateLineElement(linesRoot.children[index], line));
-      return;
+    } else {
+      linesRoot.dataset.kind = 'lyrics';
+      linesRoot.dataset.revision = String(snapshot.revision);
+      delete linesRoot.dataset.emptyState;
+      linesRoot.replaceChildren(...snapshot.lines.map((line, index) => createLineElement(pipDocument, line, index, snapshot.revision)));
     }
-    linesRoot.dataset.kind = 'lyrics';
-    linesRoot.dataset.revision = String(snapshot.revision);
-    delete linesRoot.dataset.emptyState;
-    linesRoot.replaceChildren(...snapshot.lines.map((line, index) => createLineElement(pipDocument, line, index, snapshot.revision)));
+    const seekable = Array.from(linesRoot.children).filter(line => line.dataset.seekable === 'true');
+    const focused = seekable.find(line => line === pipDocument.activeElement);
+    const current = seekable.find(line => line.getAttribute('aria-current') === 'true');
+    setTabStop(seekable, focused || current || seekable[0]);
   }
 
   function renderPip(snapshot = null, options = {}) {
