@@ -153,6 +153,12 @@
       schedule(ms, () => exit('error', reason));
     }
 
+    function startAttempt() {
+      phase = 'starting';
+      panel.message('');
+      schedule(4000, checkStart);
+    }
+
     function checkStart() {
       // Zen can spend 11+ seconds buffering a valid upload. Check once so
       // repeated state messages cannot keep the recording paused forever.
@@ -219,6 +225,7 @@
       }
       if (event === 'onAutoplayBlocked' && phase === 'starting') {
         phase = 'blocked';
+        mediaState = lastTime = undefined;
         host.clearTimeout(timer);
         panel.message('Press Play in the video or return to Plex.');
         checkSize();
@@ -234,11 +241,18 @@
         if (state === 1) discardFrame();
         return;
       }
-      const id = info.videoData?.video_id;
+      const { video_id: id, title, isLive } = info.videoData || {};
       if (id && id !== video.id) {
         // A delayed end from a previous cue has no authority over this turn.
         // Actual playback of another upload must release the held recording.
         if (state === 1) exit('error');
+        return;
+      }
+      // The linked upload can contradict the catalog record. Check only
+      // metadata already delivered for this cue, without a separate lookup.
+      if (id === video.id && (isLive === true ||
+          (title && host.PlexLyricsPipVideoCatalog.conflictsWithRecording(video, title)))) {
+        exit('error', 'recording_mismatch');
         return;
       }
       if (typeof info.muted === 'boolean') muted = info.muted;
@@ -249,15 +263,16 @@
       showSetup();
       if (state !== undefined) {
         if (id !== video.id) return;
-        const changed = state !== mediaState;
-        mediaState = state;
-        if (changed) lastTime = undefined;
-        if (changed && phase === 'playing') {
-          // A deliberate pause can last indefinitely. Running or buffering
-          // playback must keep making progress or give the recording back.
+        // A click inside the cross-origin player is observable only when
+        // this upload begins buffering or playing again.
+        if (phase === 'blocked' && (state === 3 || state === 1)) startAttempt();
+        if (phase === 'playing') {
+          // A deliberate pause can last indefinitely. After resume only
+          // clock progress can renew the deadline, even across buffering.
           if (state === 2) host.clearTimeout(timer);
-          else deadline(12000);
-        }
+          else if (mediaState === 2) deadline(12000);
+        } else if (state !== mediaState) lastTime = undefined;
+        mediaState = state;
         if (state === 5) {
           if (phase === 'playing') { exit('error'); return; }
           cued = true;
@@ -277,8 +292,8 @@
       if (mediaState !== 1 || !Number.isFinite(info.currentTime)) return;
       const previous = lastTime;
       lastTime = info.currentTime;
-      if (previous === undefined || lastTime === previous) return;
-      if ((phase === 'starting' || phase === 'blocked') && lastTime > previous && muted === false && volume > 0) {
+      if (previous === undefined || lastTime <= previous) return;
+      if (phase === 'starting' && muted === false && volume > 0) {
         phase = 'playing';
         deadline(12000);
         panel.message('');
@@ -319,12 +334,10 @@
       if (phase !== 'ready') return;
       setupState = '';
       panel.backLabel('Return to Plex');
-      panel.message('');
       panel.show(true);
       checkSize();
       if (!video) return;
-      phase = 'starting';
-      schedule(4000, checkStart);
+      startAttempt();
       if (Number.isFinite(level)) player.command('setVolume', [level]);
       if (restoreSound) {
         restoreSound = false;
@@ -353,8 +366,10 @@
     function control(action, value) {
       const state = playback();
       if (!state) return false;
-      if (action === 'playPause') player.command(state.playing ? 'pauseVideo' : 'playVideo');
-      else if (action === 'mute') player.command(muted ? 'unMute' : 'mute');
+      if (action === 'playPause') {
+        if (phase === 'blocked') startAttempt();
+        player.command(state.playing ? 'pauseVideo' : 'playVideo');
+      } else if (action === 'mute') player.command(muted ? 'unMute' : 'mute');
       else if (action === 'volume') {
         const level = Math.max(0, Math.min(100, Number(value)));
         if (Number.isFinite(level)) {

@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const FakeClock = require('./helpers/fake-clock.js');
+const videoCatalog = require('../video-catalog.js');
 require('../pip-video.js');
 
 const origin = 'https://www.youtube-nocookie.com';
@@ -38,6 +39,7 @@ function fixture(width = 320) {
   doc.querySelector = sel => sel === '.plc-pip-shell' ? doc.body : lyrics;
   const pip = Object.assign(new EventTarget(), { document: doc });
   const host = Object.assign(new EventTarget(), {
+    PlexLyricsPipVideoCatalog: videoCatalog,
     location: { origin: 'https://app.plex.tv' },
     setInterval: clock.setInterval.bind(clock), clearInterval: clock.clearTimeout.bind(clock),
     setTimeout: clock.setTimeout.bind(clock), clearTimeout: clock.clearTimeout.bind(clock),
@@ -163,6 +165,51 @@ test('preparation needs CUED for the exact upload and never starts playback or t
   assert.equal(h.clock.timers.size, 0);
 });
 
+test('a direct catalog link cannot cue an upload identified as a conflicting recording or livestream', async () => {
+  const entry = { artist: 'Example Artist', title: first.title };
+  const requests = [];
+  const findVideo = videoCatalog.create({ async fetch(url) {
+    requests.push(url.hostname);
+    const row = { strArtist: entry.artist, strTrack: entry.title, strMusicVid: 'https://youtu.be/' + first.id };
+    return { ok: true, json: async () => ({ track: [row] }) };
+  } });
+  const match = await findVideo(entry, new AbortController().signal);
+  assert.equal(match.id, first.id);
+  for (const metadata of [{ title: 'Example Artist - First (Live at Wembley)' }, { isLive: true }]) {
+    const h = fixture();
+    const failures = [];
+    h.callbacks.error = (video, reason) => failures.push([video, reason]);
+    h.player.cue(match); h.message('onReady');
+    h.message('initialDelivery', { playerState: 5, videoData: { video_id: match.id, ...metadata } });
+    h.player.play();
+    assert.deepEqual(failures, [[match, 'recording_mismatch']]);
+    assert.deepEqual(h.events, []);
+    assert.ok(!h.frames[0].commands.some(c => c.func === 'playVideo'));
+    assert.equal(h.frames[0].node.removed, true);
+    assert.equal(h.clock.timers.size, 0);
+  }
+  assert.deepEqual(requests, ['www.theaudiodb.com']);
+});
+
+test('music and lyric videos accept matching metadata and reject only conflicts tied to the current upload', () => {
+  for (const label of ['Official Music Video', 'Official Lyric Video']) {
+    const h = fixture();
+    const match = { ...first, artist: 'Example Artist' };
+    h.player.cue(match); h.message('onReady');
+    const title = 'Example Artist - First (' + label + ')';
+    h.message('infoDelivery', { playerState: 5, videoData: { video_id: match.id, title } });
+    h.player.play(); h.state(match, 1, 0.01); h.state(match, 1, 0.3);
+    const conflict = 'Example Artist - First (Remix)';
+    h.message('infoDelivery', { videoData: { video_id: second.id, title: conflict } });
+    h.message('infoDelivery', { videoData: { title: conflict } });
+    assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing']);
+    h.message('infoDelivery', { videoData: { video_id: match.id, title: conflict } });
+    assert.equal(h.events.at(-1).key, 'error');
+    assert.equal(h.player.playback(), null);
+    assert.equal(h.lyrics.inert, false);
+  }
+});
+
 test('a native click after a block arms the visible player, and a natural end retains it for a new cue', () => {
   const h = fixture();
   h.player.cue(first);
@@ -203,6 +250,35 @@ test('a native click after a block arms the visible player, and a natural end re
   assert.deepEqual(h.events.slice(4).map(e => e.key), ['ready', 'playing', 'ended']);
   assert.ok(h.events.slice(4).every(e => e.video === second));
   h.player.destroy();
+});
+
+test('a blocked upload can wait for a gesture but a native or PiP retry has a fresh startup deadline', () => {
+  for (const [gesture, state, limit, reason] of [
+    ['native', 3, 15000, 'buffering_timeout'],
+    ['native', 1, 5000, 'startup_timeout'],
+    ['PiP', 3, 15000, 'buffering_timeout'],
+    ['PiP', undefined, 4000, 'startup_timeout'],
+  ]) {
+    const h = fixture();
+    const failures = [];
+    h.callbacks.error = (video, reason) => failures.push([video, reason]);
+    h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.play();
+    h.message('onAutoplayBlocked');
+    h.clock.tick(120000);
+    assert.deepEqual(failures, []);
+    if (gesture === 'PiP') {
+      h.player.control('playPause');
+      assert.equal(h.frames[0].commands.at(-1).func, 'playVideo');
+    }
+    if (state) h.state(first, state, 0.2);
+    h.clock.tick(limit - 1);
+    if (state) h.state(first, state, 0.2);
+    assert.deepEqual(failures, []);
+    h.clock.tick(1);
+    assert.deepEqual(failures, [[first, reason]], gesture);
+    assert.equal(h.player.playback(), null);
+    assert.equal(h.frames[0].node.removed, true);
+  }
 });
 
 test('returning or cancelling active playback discards its frame and late messages', () => {
@@ -412,6 +488,22 @@ test('full timestamp packets confirm playback and repeated stationary packets do
   assert.equal(h.events.at(-1).key, 'error');
   h.state(first, 0);
   assert.ok(!h.events.some(e => e.key === 'ended'));
+});
+
+test('alternating PLAYING and BUFFERING cannot extend a frozen playback clock', () => {
+  const h = playingFirst();
+  const failures = [];
+  h.callbacks.error = (video, reason) => failures.push([video, reason]);
+  h.state(first, 3, 0.3);
+  h.clock.tick(11000); h.state(first, 1, 0.6); // Actual progress on recovery.
+  h.clock.tick(4000); h.state(first, 3, 0.6);
+  h.clock.tick(4000); h.state(first, 1, 0.6);
+  h.clock.tick(3999); h.state(first, 3, 0.6);
+  assert.deepEqual(failures, []);
+  h.clock.tick(1);
+  assert.deepEqual(failures, [[first, 'playback_timeout']]);
+  assert.equal(h.player.playback(), null);
+  assert.equal(h.clock.timers.size, 0);
 });
 
 test('listener pause survives a long wait, resumed progress refreshes the deadline, and buffering is bounded', () => {
