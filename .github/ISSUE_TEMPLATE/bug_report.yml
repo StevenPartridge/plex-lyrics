@@ -1,0 +1,49 @@
+name: Report a problem
+description: Describe a problem with Plex Lyrics PiP.
+labels: ["needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the [troubleshooting guide](https://github.com/StevenPartridge/plex-lyrics/blob/main/docs/troubleshooting.md) first.
+
+        **This report is public.** Omit tokens, account details, server addresses, network captures, listening history and video match exports. Use generic song names.
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      description: Include the operating system if known.
+    validations:
+      required: true
+  - type: input
+    id: extension
+    attributes:
+      label: Extension version
+      description: Include the build timestamp if you installed a development ZIP.
+    validations:
+      required: true
+  - type: input
+    id: plex
+    attributes:
+      label: Plex Web version
+      description: Include the interface language if controls or lyrics are affected. Enter “unknown” if you can’t find the version.
+    validations:
+      required: true
+  - type: dropdown
+    id: playback
+    attributes:
+      label: Playback type
+      options:
+        - Locally in the Plex Web tab
+        - Casting or controlling a remote player
+        - Both local and remote
+        - Unsure or no playback
+    validations:
+      required: true
+  - type: textarea
+    id: symptoms
+    attributes:
+      label: Symptoms and steps to reproduce
+      description: What did you do, what did you expect and what happened? Does the same action work in Plex Web?
+    validations:
+      required: true

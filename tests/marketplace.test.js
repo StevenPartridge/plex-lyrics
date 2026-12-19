@@ -67,3 +67,23 @@ test('permissions, reviewer instructions and open provider checks accompany the 
   assert.match(checks, /youtube\/terms\/developer-policies/);
   assert.match(checks, /Made for Kids/);
 });
+
+test('troubleshooting leads to a privacy-conscious report with the browser, player and Plex versions', () => {
+  const guide = readFileSync(path.join(__dirname, '../docs/troubleshooting.md'), 'utf8');
+  for (const symptom of [
+    'https://app.plex.tv', 'self-hosted', 'Access your data', 'Document Picture-in-Picture',
+    'No lyrics for this song', 'Auto controls', 'remote', 'Plex Web update',
+    'Music videos', 'website content', 'Local history unavailable',
+  ]) assert.ok(guide.includes(symptom), symptom);
+
+  const formLink = /https:\/\/github\.com\/StevenPartridge\/plex-lyrics\/issues\/new\?template=([\w-]+\.yml)/.exec(guide);
+  assert.ok(formLink, 'link to the report template');
+  const form = readFileSync(path.join(__dirname, '../.github/ISSUE_TEMPLATE', formLink[1]), 'utf8');
+  for (const field of ['Browser', 'Extension version', 'Plex Web version', 'Playback type', 'Symptoms']) {
+    assert.ok(form.includes('label: ' + field), field);
+  }
+  for (const copy of [guide, form]) {
+    assert.match(copy, /public/i);
+    for (const detail of ['tokens', 'network captures', 'listening history']) assert.ok(copy.includes(detail), detail);
+  }
+});
