@@ -120,6 +120,7 @@ function assertPackage(browser, buildRoot, zipPath, sourceVersion) {
 run('npm', ['run', 'lint']);
 run('npm', ['test']);
 run('npm', ['run', 'harness']);
+run('npm', ['run', 'test:browser']);
 
 const buildOutput = run('bash', ['scripts/package-extension.sh', 'all'], { capture: true });
 const zipPaths = buildOutput.split('\n').filter((line) => line.endsWith('.zip'));

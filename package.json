@@ -10,6 +10,7 @@
     "release": "node scripts/release.mjs",
     "preview": "python3 scripts/serve-harness.py",
     "harness": "node --test tests/pip-page-regressions.test.js tests/pip-update-scheduler.test.js tests/pip-harness-contract.test.js",
+    "test:browser": "node --test tests/browser-*.test.js",
     "lint": "node scripts/check-source.mjs",
     "test": "node --test tests/lyrics-status.test.js tests/pip-core.test.js tests/pip-controller.test.js tests/plex-queue.test.js tests/video-catalog.test.js tests/queued-player.test.js tests/queued-video-session.test.js tests/video-match.test.js tests/release.test.js",
     "verify": "node scripts/verify.mjs"
