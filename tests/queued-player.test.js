@@ -664,3 +664,64 @@ test('the shared controller reads the video clock and targets the active embed f
   assert.equal(h.player.playback(), null);
   h.player.destroy();
 });
+
+test('production catalog and embed discriminate recording matches from playback outcomes', async t => {
+  // Fictional, independently labelled examples. This is a regression score,
+  // not a prediction of accuracy on any particular library.
+  const examples = [
+    // Requested artist, title, catalog artist and title, upload title, ground truth.
+    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion (Official Music Video)', 'correct'],
+    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion (Lyric Video)', 'correct'],
+    ['Vale', 'Motion (2009 Remaster)', 'Vale', 'Motion', 'Vale - Motion', 'correct'],
+    ['North & Sun', 'Été', 'North and Sun', 'Ete', 'North & Sun - Été', 'correct'],
+    ['유리', '밤', '유리', '밤', '유리 - 밤', 'correct'],
+    ['Vale feat. Rui', 'Motion', 'Vale', 'Motion (feat. Rui)', 'Vale feat. Rui - Motion', 'correct'],
+    ['Vale', 'Motion (Acoustic)', 'Vale', 'Motion (Acoustic)', 'Vale - Motion (Acoustic)', 'correct'],
+    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion', 'unavailable'],
+    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion (Live)', 'wrong'],
+    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion (En concert)', 'wrong'],
+    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion (Acústico)', 'wrong'],
+    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion (Remix)', 'wrong'],
+    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motions', 'wrong'],
+    ['Vale', 'Motion', 'Vale', 'Motion', 'Kite - Motion', 'wrong'],
+    ['Vale', 'Motion', 'Vale', 'Motion (Live)', 'Vale - Motion (Live)', 'wrong'],
+    ['Vale feat. Rui', 'Motion', 'Vale', 'Motion', 'Vale - Motion', 'wrong'],
+    ['Vale', 'Motion', 'Kite', 'Motion', 'Kite - Motion', 'wrong'],
+    ['Vale', 'Motion', null, null, null, 'missing'],
+  ];
+  const score = { correct: 0, wrongAccepted: 0, rejected: 0, unavailable: 0, falseMiss: 0, started: 0, missing: 0 };
+  for (const [artist, title, strArtist, strTrack, upload, label] of examples) {
+    const find = videoCatalog.create({ async fetch(url) {
+      const track = strArtist ? [{ strArtist, strTrack, strMusicVid: 'https://youtu.be/' + first.id }] : null;
+      return { ok: true, json: async () => url.pathname.endsWith('/search.php') ? { artists: null } : { track } };
+    } });
+    const match = await find({ artist, title }, new AbortController().signal).catch(error => {
+      assert.match(error.message, /Unverified recording credit/);
+      return null;
+    });
+    const h = fixture();
+    let failure;
+    h.callbacks.error = (_, reason) => { failure = reason; };
+    if (match) {
+      h.player.cue(match);
+      h.message('onReady');
+      if (label === 'unavailable') h.message('onError', 150);
+      else h.message('initialDelivery', { playerState: 5, videoData: { video_id: match.id, title: upload } });
+    }
+    const ready = h.events.some(event => event.key === 'ready');
+    if (ready) {
+      h.player.play();
+      h.state(match, 1, 0.01);
+      h.message('infoDelivery', { currentTime: 0.4 });
+      if (h.events.some(event => event.key === 'playing')) score.started++;
+    }
+    h.player.destroy();
+    if (label === 'correct') score[ready ? 'correct' : 'falseMiss']++;
+    else if (label === 'unavailable' && failure === 'unplayable') score.unavailable++;
+    else if (ready) { score.wrongAccepted++; t.diagnostic('Unexpected cue for ' + upload); }
+    else if (label === 'wrong') score.rejected++;
+    else if (label === 'missing') score.missing++;
+  }
+  t.diagnostic('Offline production fixtures ' + JSON.stringify(score));
+  assert.deepEqual(score, { correct: 7, wrongAccepted: 0, rejected: 9, unavailable: 1, falseMiss: 0, started: 7, missing: 1 });
+});

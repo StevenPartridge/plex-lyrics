@@ -164,7 +164,7 @@
     if (artist && !lead && heading.includes(' - ') && !labelOnly) return true;
     if (/\b(?:feat(?:uring)?|ft|with(?! lyrics?\b))\b/.test(qualifiers) && !hasGuest) return true;
     const performance = /\b(?:live|concert|festival|on stage|en vivo|ao vivo|en directo|unplugged|sessions?|(?:recorded|performed) at)\b/;
-    const variant = /\b(?:acoustic|(?:re)?mix|edit|version|solo|demo|alternate|sped up|slowed|cover|karaoke|instrumental|official audio)\b/;
+    const variant = /\b(?:acoustic|acustic[ao]|acoustique|akustik|(?:re)?mix|edit|version|solo|demo|alternate|sped up|slowed|cover|karaoke|instrumental|official audio)\b/;
     return performance.test(qualifiers) || variant.test(qualifiers);
   }
 
