@@ -15,6 +15,7 @@
     "verify": "node scripts/verify.mjs"
   },
   "devDependencies": {
+    "playwright-core": "1.61.1",
     "web-ext": "10.4.0"
   },
   "engines": {
