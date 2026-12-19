@@ -760,12 +760,16 @@
       (document.body || document.documentElement).appendChild(button);
     }
     const supported = supportsDocumentPip();
-    button.textContent = supported ? 'Lyrics PiP' : 'PiP unavailable';
+    const label = supported ? 'Lyrics PiP' : 'PiP unavailable';
+    // Assigning even the same text replaces the text node, triggering our
+    // document-wide childList observer and another debounced refresh.
+    if (button.dataset.supported === String(supported) && button.textContent === label) return;
+    button.textContent = label;
     button.title = supported
       ? 'Open the lyrics media controller'
       : 'This browser does not expose Document Picture-in-Picture here';
     button.setAttribute('aria-label', supported ? 'Open lyrics Picture-in-Picture' : 'Lyrics Picture-in-Picture unavailable');
-    button.dataset.supported = supported ? 'true' : 'false';
+    button.dataset.supported = String(supported);
     button.style.cssText = `
       position:fixed;right:18px;bottom:92px;z-index:2147483647;min-width:110px;height:44px;
       padding:0 16px;border:1px solid ${supported ? 'rgba(255,226,150,.72)' : 'rgba(128,139,154,.38)'};
