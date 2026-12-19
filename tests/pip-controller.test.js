@@ -393,6 +393,30 @@ test('old PiP pagehide callbacks cannot clear a replacement session', async () =
   assert.equal(replacement.closed, true);
 });
 
+test('reviewing, filtering and clearing local history never starts video matching', async () => {
+  const h = createControllerHarness();
+  const calls = [];
+  h.hostWindow.PlexLyricsPipVideoHistory.create = () => ({
+    async prune() { calls.push('prune'); },
+    async summary() { calls.push('summary'); return {}; },
+    async clear() { calls.push('clear'); },
+    async all(missingOnly) { calls.push(missingOnly); return []; },
+  });
+  h.controller.start();
+  await h.controller.open();
+  const actions = h.view.handlers;
+  assert.deepEqual(calls, ['prune']);
+  await actions.reviewHistory();
+  await actions.exportChecks(true);
+  await actions.clearHistory();
+  assert.deepEqual(calls, ['prune', 'summary', true, 'clear', 'summary']);
+  h.controller.close();
+  await actions.reviewHistory();
+  await actions.clearHistory();
+  assert.equal(await actions.exportChecks(false), undefined);
+  assert.equal(calls.length, 5, 'a closed PiP loses access');
+});
+
 test('recording match history requires separate consent and stops on opt-out or session close', async () => {
   const h = createControllerHarness();
   const writes = [];

@@ -1110,19 +1110,31 @@
     menuNext.hidden = true;
     const history = pipDocument.createElement('details');
     history.className = 'plc-video-history';
-    history.hidden = true;
     const summary = pipDocument.createElement('summary');
     summary.textContent = 'Video matches';
     const counts = pipDocument.createElement('p');
     const recent = pipDocument.createElement('ul');
     recent.setAttribute('aria-label', 'Recent catalog checks');
-    const download = createToolButton(pipDocument, 'exportChecks', 'Export history (JSON)', 'Export all video catalog checks as JSON');
+    const filter = pipDocument.createElement('label');
+    filter.className = 'plc-layout-option';
+    const missing = pipDocument.createElement('input');
+    missing.type = 'checkbox';
+    missing.dataset.action = 'missingOnly';
+    filter.append(missing, ' Export missing videos only');
+    const download = createToolButton(pipDocument, 'exportChecks', 'Export history (JSON)', 'Export video catalog checks as JSON');
     download.className = 'plc-layout-option';
+    download.disabled = true;
+    const warning = describe(download, 'plc-export-warning',
+      'Exports include artists, titles, dates and match details, even for upcoming songs. Review before sharing.');
     download.addEventListener('click', async (event) => {
       if (!event.isTrusted) return;
       try {
-        const checks = await handlers.exportChecks();
-        if (!checks || history.hidden || pipWindow.closed) return;
+        const checks = await handlers.exportChecks(Boolean(missing.checked));
+        if (!checks || pipWindow.closed) return;
+        if (!checks.length) {
+          counts.textContent = 'No matching checks to export.';
+          return;
+        }
         const data = { version: 1, catalog: 'TheAudioDB', fallbackCatalog: 'Wikidata', exportedAt: new Date().toISOString(),
           curationPrompt: root.PlexLyricsPipVideoHistory.curationPrompt, checks };
         const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
@@ -1157,17 +1169,47 @@
       try {
         await pipWindow.navigator.clipboard.writeText(prompt);
         manualCopy.hidden = true;
-        copyStatus.textContent = 'Prompt copied. Attach the JSON export in your chat.';
+        copyStatus.textContent = 'Prompt copied. Review your export before sharing.';
       } catch {
         manualCopy.value = prompt;
         manualCopy.hidden = false;
         manualCopy.focus();
         manualCopy.select();
-        copyStatus.textContent = 'Copy the selected prompt and attach the JSON export in your chat.';
+        copyStatus.textContent = 'Copy the selected prompt. Review your export before sharing.';
       }
       copyStatus.hidden = false;
     });
-    history.append(summary, counts, recent, download, copyPrompt, copyStatus, manualCopy);
+    const retention = pipDocument.createElement('p');
+    retention.textContent = 'Keeps the latest 500 checks for up to 30 days. Clearing removes local checks for all Plex accounts in this profile. It leaves downloads and provider records unchanged.';
+    const clear = createToolButton(pipDocument, 'clearHistory', 'Clear history', 'Clear local video match history');
+    const confirm = createToolButton(pipDocument, 'confirmClear', 'Delete all local checks', 'Delete all local checks');
+    const cancel = createToolButton(pipDocument, 'cancelClear', 'Cancel', 'Cancel clearing history');
+    for (const button of [clear, confirm, cancel]) button.className = 'plc-layout-option';
+    function confirmDeletion(open) {
+      clear.hidden = open;
+      confirm.hidden = cancel.hidden = !open;
+    }
+    confirmDeletion(false);
+    clear.addEventListener('click', event => {
+      if (!event.isTrusted) return;
+      confirmDeletion(true);
+      cancel.focus();
+    });
+    cancel.addEventListener('click', () => { confirmDeletion(false); clear.focus(); });
+    confirm.addEventListener('click', async event => {
+      if (!event.isTrusted || confirm.hidden) return;
+      confirmDeletion(false);
+      clear.disabled = true;
+      try { await handlers.clearHistory(); }
+      catch { counts.textContent = 'Could not clear video history.'; }
+      finally { clear.disabled = false; clear.focus(); }
+    });
+    history.addEventListener('toggle', () => {
+      confirmDeletion(false);
+      if (history.open) handlers.reviewHistory();
+    });
+    history.append(summary, counts, recent, retention, clear, cancel, confirm, warning, filter, download,
+      copyPrompt, copyStatus, manualCopy);
     layoutMenu.append(menuFonts, menuLyrics, menuNext, disclosure, saveLabel, queueLabel, skipLabel, queueStatus, setupButton, history);
     pipDocument.addEventListener('pointerdown', (event) => {
       if (!layoutMenu.contains(event.target) && !layoutButton.contains(event.target)) closeLayoutMenu();
@@ -1760,9 +1802,6 @@
         const status = doc.querySelector('.plc-queue-video-status');
         if (status.textContent !== message) status.textContent = message;
         status.hidden = !enabled || !message;
-        const history = doc.querySelector('.plc-video-history');
-        history.hidden = !enabled;
-        if (!enabled) history.open = false;
         doc.querySelector('[data-action="setupVideoSound"]').hidden = !enabled || !canSetUp;
       },
       setNextTrack(entry, matched = false) {
@@ -1785,7 +1824,8 @@
         const history = getPipDocument()?.querySelector('.plc-video-history');
         if (!history || history.hidden) return;
         const total = stats?.total || 0;
-        history.querySelector('summary').textContent = total ? Math.round(stats.found / total * 100) + '% videos found' : 'Video matches';
+        history.querySelector('summary').textContent = total
+          ? 'Video matches · ' + Math.round(stats.found / total * 100) + '% found' : 'Video matches';
         history.querySelector('p').textContent = !stats ? 'Local history unavailable.'
           : total ? stats.found + ' found · ' + (total - stats.found) + ' missing' : 'No catalog checks yet.';
         history.querySelector('[data-action="exportChecks"]').disabled = !total;

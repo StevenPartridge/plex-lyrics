@@ -655,13 +655,42 @@ test('video and skip decisions have visible, linked disclosures before consent',
   assert.equal(skip.checked, false);
 });
 
+test('history has its own visible review, export warning, and cancellable clear action without videos', async t => {
+  let reviews = 0, clears = 0;
+  const { view, elements } = mountVideoMenu(t, {
+    reviewHistory() { reviews++; }, async clearHistory() { clears++; },
+  });
+  const control = action => elements.find(e => e.dataset.action === action);
+  view.setQueuedVideoState(false, '');
+  const history = elements.find(e => e.className === 'plc-video-history');
+  assert.equal(history.hidden, false);
+  history.open = true;
+  history.dispatchEvent({ type: 'toggle' });
+  assert.equal(reviews, 1);
+  assert.match(elements.find(e => e.id === control('exportChecks').getAttribute('aria-describedby')).textContent,
+    /artists.*titles.*upcoming.*sharing/i);
+  const click = action => control(action).dispatchEvent({ type: 'click', isTrusted: true });
+  click('clearHistory');
+  assert.equal(clears, 0);
+  assert.equal(control('confirmClear').hidden, false);
+  click('cancelClear');
+  assert.equal(control('confirmClear').hidden, true);
+  click('clearHistory');
+  click('confirmClear');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(clears, 1);
+  assert.equal(control('confirmClear').hidden, true);
+});
+
 test('a history download never navigates the PiP window and includes every check and the prompt', async t => {
   require('../video-history.js');
   const downloads = [];
   const timers = [];
   const checks = [{ title: 'First', result: 'missing' }, { title: 'Second', result: 'found', source: 'Wikidata' }];
   t.mock.method(globalThis, 'setTimeout', callback => timers.push(callback));
-  const { elements } = mountVideoMenu(t, { exportChecks: async () => checks }, name => {
+  const { elements } = mountVideoMenu(t, {
+    exportChecks: async missingOnly => missingOnly ? [checks[0]] : checks,
+  }, name => {
     const element = createElement();
     if (name === 'a') element.click = () => downloads.push({ topLevel: true });
     if (name === 'iframe') {
@@ -685,6 +714,11 @@ test('a history download never navigates the PiP window and includes every check
   assert.equal(data.fallbackCatalog, 'Wikidata');
   assert.match(data.curationPrompt, /Wikidata/);
   assert.equal(data.curationPrompt, globalThis.PlexLyricsPipVideoHistory.curationPrompt);
+  elements.find(e => e.dataset.action === 'missingOnly').checked = true;
+  button.dispatchEvent({ type: 'click', isTrusted: true });
+  await new Promise(resolve => setImmediate(resolve));
+  const missing = await (await fetch(downloads[1].url)).json();
+  assert.deepEqual(missing.checks, [checks[0]]);
   timers.forEach(callback => callback());
   assert.equal(elements.find(e => e.contentDocument).isConnected, false);
 });

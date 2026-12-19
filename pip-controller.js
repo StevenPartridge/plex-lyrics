@@ -17,7 +17,6 @@
     const viewModule = window.PlexLyricsPipView;
     let pipWindow = null;
     let pipView = null;
-    let history;
     let queuedVideoSession = null;
     let pipWindowChromeSize = null;
     let updateTimer = null;
@@ -206,13 +205,6 @@
       pipView.render(source.createLyricsSnapshot({ browsing: browsingPlex }), options);
     }
 
-    async function refreshHistory(session) {
-      if (queuedVideoSession !== session) return;
-      let stats;
-      try { stats = await history.summary(); } catch { stats = null; }
-      if (queuedVideoSession === session) pipView?.setVideoHistory(stats);
-    }
-
     function refresh() {
       window.clearTimeout(updateTimer);
       updateTimer = null;
@@ -291,6 +283,18 @@
             height: Math.max(0, Number(openedPipWindow.outerHeight) - Number(openedPipWindow.innerHeight)) || 0,
           };
           let saveHistory = false;
+          const history = window.PlexLyricsPipVideoHistory.create(window);
+          const current = () => pipWindow === openedPipWindow && !openedPipWindow.closed;
+          let review = 0;
+          async function reviewHistory() {
+            if (!current()) return;
+            const request = ++review;
+            let stats;
+            try { stats = await history.summary(); } catch { stats = null; }
+            if (current() && review === request) pipView?.setVideoHistory(stats);
+          }
+          // Expire previously saved records even when video matching remains off.
+          history.prune?.().catch(() => {});
           pipView = viewModule.create(openedPipWindow, source, {
             changeFontSize,
             changeControlsMode,
@@ -304,9 +308,8 @@
                 return;
               }
               if (queuedVideoSession) return;
-              history ??= window.PlexLyricsPipVideoHistory.create(window);
               function updateHistory(write) {
-                write.then(() => refreshHistory(session), () => {
+                write.then(reviewHistory, () => {
                   if (queuedVideoSession === session) pipView?.setVideoHistory(null);
                 });
               }
@@ -341,7 +344,13 @@
             },
             videoPlayback: () => queuedVideoSession?.playback(),
             videoControl: (action, value) => queuedVideoSession?.control(action, value),
-            exportChecks: () => queuedVideoSession && history.all(),
+            reviewHistory,
+            exportChecks: missingOnly => current() ? history.all(missingOnly) : undefined,
+            async clearHistory() {
+              if (!current()) return;
+              await history.clear();
+              await reviewHistory();
+            },
           }, preferences);
           pipView.mount();
           const handleResize = () => {
