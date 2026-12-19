@@ -7,7 +7,6 @@ Plex Lyrics PiP is intentionally small and store-reviewable. Preserve the curren
 - Node.js 22.18 or later in the 22 series, or Node.js 24+
 - npm 10+
 - `zip` and `unzip`
-- Python 3 for the local visual preview
 - Chrome 116+ and Firefox/Zen 151+ for manual extension smoke tests.
 
 Install the pinned development tools and headless browser.
@@ -29,7 +28,7 @@ npm run build           # Firefox and Chrome packages
 npm run verify          # every release-grade automated check
 ```
 
-To render the visual harness:
+The loopback preview serves only the visual harness, its offline queue fixture and the shared runtime scripts. To start it, run the following command.
 
 ```sh
 npm run preview
