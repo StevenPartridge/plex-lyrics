@@ -27,7 +27,7 @@ Use **Pass**, **Fail**, **Blocked** or **Unrun** for each row. Record reproducib
 
 | Check | Expected behavior | Result and notes |
 | --- | --- | --- |
-| PiP lifecycle | A user click opens one window. Reopening focuses it. Close and reopen from both the page and native window. Preferences persist. | Unrun |
+| PiP lifecycle | A user click opens one window. A second click focuses it. Try the extension's close control and the native window close button separately. Reopen and check saved preferences. | Unrun |
 | Layout and input | Resize to the native minimum. Try Auto, Minimal, Hide controls and controller-only mode. Restore lyrics and expanded size. Check pointer, keyboard and touch if available. | Unrun |
 | Playback | Pause, resume, seek, change volume, mute, unmute and change tracks from PiP. Confirm each on Plex. | Unrun |
 | Lyrics | Check late arrival, timed sync, plain text and missing lyrics. Seek from a timed line and confirm the half-second lead. Change songs while scrolling and check the new song starts at the top. | Unrun |
