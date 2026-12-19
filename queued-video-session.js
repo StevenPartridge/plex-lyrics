@@ -1,6 +1,8 @@
 ((root) => {
   const mediaEvents = ['ended', 'loadstart', 'loadeddata', 'play', 'playing', 'seeking', 'volumechange'];
   const advanceFailed = 'Could not advance · continuing in Plex';
+  const boundaryMs = 650;
+  const nextDeadlineMs = 2000;
 
   // An error or explicit return ends any cue. Other player notifications
   // have authority only after the matching command for this occurrence.
@@ -19,13 +21,23 @@
   // embedding denial may authorize a skip. A completed turn stays retired
   // until Plex gives the occurrence a fresh turn in the loaded queue.
   /** @typedef {'new'|'searching'|'unavailable'|'missing'|'found'|'unplayable'|'needsRoom'|'done'} SlotState */
+  /** @typedef {{ queueId: string, entry: {id: string, artist: string, title: string}, state: SlotState, lookup: AbortController, match?: object }} QueueSlot */
+  /** @typedef {{ slot: QueueSlot, media: HTMLMediaElement, src: string, position: number, silentStart: boolean }} Hold */
+
   function confirmedMiss(slot) {
     return slot.state === 'missing' || slot.state === 'unplayable';
+  }
+
+  function checkForSkip(slot) {
+    return slot.state === 'searching' || confirmedMiss(slot);
   }
 
   function create(host, pip, source, { findVideo, createPlayer, onStatus, onNext, onStop, onPlayback }) {
     const read = () => host.PlexLyricsPipQueue.read(host);
     let player;
+    // Plex owns playback unless a selected turn has a hold. Only a valid
+    // Next transfers that hold to pending recovery. The next cue may load
+    // while we wait, but cannot acquire the output until Plex takes over.
     let turn;
     let advancing;
     let prepared;
@@ -42,14 +54,15 @@
       onStatus?.(text);
     }
 
-    function selected(t, q) {
-      return q?.queueId === t.queueId && sameEntry(t.entry, q.current);
+    function selected(slot, q) {
+      return q?.queueId === slot.queueId && sameEntry(slot.entry, q.current);
     }
 
-    function stillPaused(t) {
-      const media = t.media;
-      return media && source.getPrimaryMediaElement() === media && media.currentSrc === t.src && media.paused
-        && !media.ended && !media.seeking && Math.abs(media.currentTime - t.position) < 0.1;
+    /** @param {Hold} hold */
+    function stillPaused(hold) {
+      const { media, src, position } = hold;
+      return source.getPrimaryMediaElement() === media && media.currentSrc === src && media.paused
+        && !media.ended && !media.seeking && Math.abs(media.currentTime - position) < 0.1;
     }
 
     // Limit silence to a known transition. Only the adapter identifies and
@@ -64,7 +77,7 @@
 
     function armBoundary(q, media) {
       const [outgoing, next] = entries;
-      if (!next || (next.state !== 'found' && !(videosOnly && (next.state === 'searching' || confirmedMiss(next))))
+      if (!next || (next.state !== 'found' && !(videosOnly && checkForSkip(next)))
         || !selected(outgoing, q) || !sameEntry(q.upcoming[0], next.entry)) return;
       const mute = source.mutePlayerOutput(media);
       if (!mute) return;
@@ -75,7 +88,7 @@
         // Media Session changes need not fire another DOM event.
         refresh();
         if (boundary === transition) releaseBoundary();
-      }, 650);
+      }, boundaryMs);
     }
 
     function mediaEvent(event) {
@@ -93,28 +106,48 @@
       }
     }
 
-    function ownsHold(t, q) {
-      return (!q || selected(t, q)) && stillPaused(t);
+    function ownsHold(hold, q) {
+      return (!q || selected(hold.slot, q)) && stillPaused(hold);
     }
 
-    function resumeHeld(t) {
-      if (t.silentStart && t.position > 0) {
-        try { t.media.currentTime = 0; } catch { /* The stream may no longer be seekable. */ }
+    function resumeHeld({ media, silentStart, position }) {
+      if (silentStart && position > 0) {
+        try { media.currentTime = 0; } catch { /* The stream may no longer be seekable. */ }
       }
-      t.media.play().catch(() => source.showToast('Playback paused', 'Press Play in Plex to continue.'));
+      media.play().catch(() => source.showToast('Playback paused', 'Press Play in Plex to continue.'));
     }
 
     // Dispatching Next does not confirm selection. Keep the outgoing hold
     // separate from the next cue until Plex takes over or the wait expires.
-    function settleAdvance(t, resume = false) {
-      if (!t || t !== advancing) return;
+    function requestAdvance(hold, q, skipping) {
+      if (!q.upcoming.length) return false;
+      let clicked = false;
+      try {
+        if (!source.hasPlayerControl('next')) return false;
+        armBoundary(q, hold.media);
+        clicked = source.clickPlayerControl('next');
+      } catch { /* Plex may replace the control during dispatch. */ }
+      if (!clicked || closed || (skipping && !videosOnly)) {
+        releaseBoundary();
+        return false;
+      }
+      const pending = { hold, skipping };
+      advancing = pending;
+      pending.removeListeners = watchPlayback(hold, () => settleAdvance(pending));
+      pending.timer = host.setTimeout(() => settleAdvance(pending, true), nextDeadlineMs);
+      queueMicrotask(refresh);
+      return true;
+    }
+
+    function settleAdvance(pending, resume = false) {
+      if (!pending || pending !== advancing) return;
       advancing = null;
-      host.clearTimeout(t.timer);
-      t.removeListeners();
+      host.clearTimeout(pending.timer);
+      pending.removeListeners();
       if (resume) {
         releaseBoundary();
-        if (ownsHold(t, read())) {
-          resumeHeld(t);
+        if (ownsHold(pending.hold, read())) {
+          resumeHeld(pending.hold);
           if (!closed && !turn) message(advanceFailed);
         }
       }
@@ -123,6 +156,8 @@
     function finish(t, { advance = false, resume = true, reason = '', outcome = 'done' } = {}) {
       if (!t || turn !== t || t.phase === 'finishing') return;
       // Reject re-entry before the iframe teardown or a Plex click can call back.
+      const { hold } = t;
+      t.hold = null;
       const skipping = t.phase === 'checking';
       t.phase = 'finishing';
       if (t.slot.state === 'searching' && outcome === 'done') t.slot.lookup.abort();
@@ -130,26 +165,15 @@
       try {
         t.removeListeners?.();
         if (t.video) player.clear();
-        if (!t.media || !resume) return;
+        if (!hold || !resume) return;
         let q = read();
-        if (advance && selected(t, q) && stillPaused(t)) {
+        if (advance && selected(hold.slot, q) && stillPaused(hold)) {
           if (q.atEnd) return; // The last video finished. Leave the recording paused.
-          if (q.upcoming.length && source.hasPlayerControl('next')) {
-            armBoundary(q, t.media);
-            if (source.clickPlayerControl('next') && !closed) {
-              advancing = t;
-              advancing.skipping = skipping;
-              watchPlayback(t, () => settleAdvance(t));
-              t.timer = host.setTimeout(() => settleAdvance(t, true), 2000);
-              queueMicrotask(refresh);
-              return;
-            }
-            releaseBoundary();
-            q = read(); // Even an unsuccessful click can change Plex's selection.
-          }
+          if (requestAdvance(hold, q, skipping)) return;
+          q = read(); // Even an unsuccessful click can change Plex's selection.
           reason = advanceFailed;
         }
-        if (ownsHold(t, q)) resumeHeld(t);
+        if (ownsHold(hold, q)) resumeHeld(hold);
       } finally {
         turn = null;
         if (!closed) message(reason || 'Watching the Plex queue');
@@ -157,8 +181,9 @@
     }
 
     function holdSelected(t) {
+      if (advancing) return;
       const media = source.getPrimaryMediaElement();
-      const waiting = t.video ? 'Ready for ' + t.entry.title : 'Checking ' + t.entry.title;
+      const waiting = (t.video ? 'Ready for ' : 'Checking ') + t.slot.entry.title;
       if (!media || !media.currentSrc || media.ended || media.seeking || media.paused || media.readyState < 2) {
         message(waiting + ' · waiting for local playback');
         return;
@@ -167,25 +192,29 @@
         message(waiting + ' · Plex is muted');
         return;
       }
-      t.media = media;
-      t.src = media.currentSrc;
-      t.silentStart = boundary?.next === t.slot && boundary.mute.ownsMute(media) && media.currentTime < 0.75;
-      media.pause();
-      releaseBoundary();
-      if (!media.paused) { finish(t); return; }
-      t.position = media.currentTime;
-      watchPlayback(t, () => finish(t, { resume: false }));
+      // Capture ownership before calling Plex. Even pause can synchronously
+      // close the session, replace the output or trigger a selection change.
+      t.hold = {
+        slot: t.slot, media, src: media.currentSrc, position: media.currentTime,
+        silentStart: boundary?.next === t.slot && boundary.mute.ownsMute(media) && media.currentTime < 0.75,
+      };
+      try { media.pause(); }
+      catch { finish(t); return; }
+      finally { releaseBoundary(); }
+      if (turn !== t) return;
+      if (!ownsHold(t.hold, read())) { finish(t, { resume: false }); return; }
+      t.removeListeners = watchPlayback(t.hold, () => finish(t, { resume: false }));
     }
 
-    function watchPlayback(t, cancel) {
-      const media = t.media;
+    function watchPlayback(hold, cancel) {
+      const { media } = hold;
       const userTookOver = () => {
-        if (!stillPaused(t)) cancel();
+        if (!stillPaused(hold)) cancel();
       };
       const stopObservingTransport = source.observeTransportClicks(cancel);
       media.addEventListener('play', userTookOver);
       media.addEventListener('seeking', userTookOver);
-      t.removeListeners = () => {
+      return () => {
         media.removeEventListener('play', userTookOver);
         media.removeEventListener('seeking', userTookOver);
         stopObservingTransport();
@@ -193,12 +222,12 @@
     }
 
     function followSelected(t) {
-      if (t.media && !stillPaused(t)) { finish(t, { resume: false }); return; }
-      if (!t.media) holdSelected(t);
-      if (turn !== t || !t.media || t.phase !== 'ready') return;
+      if (t.hold && !stillPaused(t.hold)) { finish(t, { resume: false }); return; }
+      if (!t.hold) holdSelected(t);
+      if (turn !== t || !t.hold || t.phase !== 'ready') return;
       t.phase = 'starting';
       message('Starting ' + t.video.title);
-      try { player.play(Math.round(t.media.volume * 100)); }
+      try { player.play(Math.round(t.hold.media.volume * 100)); }
       catch { playerEvent('error', t.video); }
     }
 
@@ -238,11 +267,11 @@
         if (turn === t) followSelected(t);
         return;
       }
-      if (!t.media) holdSelected(t);
-      if (turn !== t || !t.media) return;
-      if (!stillPaused(t)) { finish(t, { resume: false }); return; }
+      if (!t.hold) holdSelected(t);
+      if (turn !== t || !t.hold) return;
+      if (!stillPaused(t.hold)) { finish(t, { resume: false }); return; }
       if (t.slot.state === 'searching') {
-        message('Searching for ' + t.entry.title);
+        message('Searching for ' + t.slot.entry.title);
         return;
       }
       if (!confirmedMiss(t.slot)) { finish(t); return; }
@@ -255,8 +284,8 @@
         message('No more videos · turn off skipping to resume Plex');
         return;
       }
-      skipped.add(t.entry.id);
-      finish(t, { advance: true, reason: 'Skipping ' + t.entry.title });
+      skipped.add(t.slot.entry.id);
+      finish(t, { advance: true, reason: 'Skipping ' + t.slot.entry.title });
     }
 
     function retainEntries(fresh) {
@@ -271,10 +300,10 @@
     function refresh() {
       if (!player || closed || turn?.phase === 'finishing') return;
       const q = read();
-      if (advancing && !ownsHold(advancing, q)) settleAdvance(advancing);
+      if (advancing && !ownsHold(advancing.hold, q)) settleAdvance(advancing);
       if (!q?.queueId) {
         onNext?.(null);
-        if (turn?.media && !stillPaused(turn)) finish(turn, { resume: false });
+        if (turn?.hold && !stillPaused(turn.hold)) finish(turn, { resume: false });
         else if (turn?.phase === 'checking' && turn.slot.state !== 'searching') finish(turn);
         return;
       }
@@ -303,13 +332,14 @@
       if (upcoming?.state === 'new' && current.state !== 'searching') search(upcoming);
       onNext?.(upcoming?.entry, upcoming?.state === 'found');
 
-      const check = videosOnly && (current.state === 'searching' || confirmedMiss(current));
+      const check = videosOnly && checkForSkip(current);
       const playCurrent = current.state === 'found';
-      if (turn && turn.slot !== current && (turn.media || turn.phase === 'checking' || turn.slot !== next || check || playCurrent)) {
-        finish(turn, { resume: false, outcome: turn.media ? 'done' : turn.slot.state });
+      if (turn && turn.slot !== current) {
+        const keepPreload = !turn.hold && turn.phase !== 'checking' && turn.slot === next && !check && !playCurrent;
+        if (!keepPreload) finish(turn, { resume: false, outcome: turn.hold ? 'done' : turn.slot.state });
       }
       if (check && !turn) {
-        turn = { slot: current, entry: current.entry, queueId: q.queueId, phase: 'checking' };
+        turn = { slot: current, phase: 'checking' };
       }
       if (turn) {
         if (turn.phase === 'checking') checkSelection(turn, q);
@@ -325,7 +355,7 @@
       }
       const slot = playCurrent ? current : next;
       if (slot?.state === 'found' && current.state !== 'searching') {
-        const t = { slot, entry: slot.entry, queueId: q.queueId };
+        const t = { slot };
         turn = t;
         cue(t);
         if (turn === t && slot === current) followSelected(t);
@@ -342,7 +372,7 @@
           onPlayback?.(t.slot.match, 'failed', reason || 'player_error');
         }
         if (reason === 'unplayable') {
-          if (videosOnly && t.media) {
+          if (videosOnly && t.hold) {
             t.slot.state = 'unplayable';
             t.video = null;
             t.phase = 'checking';
@@ -354,7 +384,7 @@
         }
         releaseBoundary();
         const status = reason === 'size' ? 'More room needed for video · continuing in Plex' : 'Video unavailable · continuing in Plex';
-        const outcome = reason === 'size' && !t.media ? 'needsRoom' : 'done';
+        const outcome = reason === 'size' && !t.hold ? 'needsRoom' : 'done';
         finish(t, { reason: event === 'error' ? status : '', outcome });
         return;
       }
@@ -366,7 +396,7 @@
         return;
       }
       const q = read();
-      if (!t.media || !stillPaused(t) || (q && !selected(t, q))) { finish(t); return; }
+      if (!t.hold || !ownsHold(t.hold, q)) { finish(t); return; }
       if (event === 'blocked') {
         t.phase = 'blocked';
         onPlayback?.(t.slot.match, 'blocked', 'autoplay');

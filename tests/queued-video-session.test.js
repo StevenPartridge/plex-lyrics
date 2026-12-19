@@ -230,6 +230,22 @@ test('an error, cancellation or PiP close resumes only the held recording at its
   }
 });
 
+test('closing PiP as Plex yields the recording cannot strand a paused output or start the video', async () => {
+  const f = fixture({ synchronous: true });
+  f.select(B, []);
+  const pause = f.media.pause.bind(f.media);
+  f.media.pause = () => {
+    pause();
+    f.pip.dispatchEvent(new Event('pagehide'));
+  };
+  f.session.start(); await settle();
+  f.session.stop();
+  assert.equal(f.media.resumes, 1);
+  assert.equal(f.media.paused, false);
+  assert.equal(f.cues[0].plays, 0);
+  assert.equal(f.clock.timers.size, 0);
+});
+
 test('user transport, seeks, selection changes and replaced sources cancel stale video completion', async () => {
   for (const action of ['resume', 'seek', 'next', 'source', 'occurrence', 'queue']) {
     const f = fixture(); await f.handoff(); const p = f.player;
@@ -373,6 +389,25 @@ test('a rejected Next cannot restart the previous recording after the host chang
   f.source.clickPlayerControl = () => { f.queue.current = D; return false; };
   f.player.signal('ended');
   assert.equal(f.media.resumes, 0);
+});
+
+test('a disappearing Next button releases the outgoing hold exactly once without restarting a replacement', async () => {
+  for (const changed of [false, true]) {
+    const f = fixture();
+    await f.handoff(); await settle();
+    const cue = f.player;
+    f.source.clickPlayerControl = type => {
+      f.clicks.push(type);
+      if (changed) f.queue.current = D;
+      throw Error('detached control');
+    };
+    cue.signal('ended'); cue.signal('ended');
+    assert.equal(f.media.muted, false);
+    f.session.stop(); f.clock.tick(3000);
+    assert.deepEqual(f.clicks, ['next']);
+    assert.equal(f.media.resumes, changed ? 0 : 1);
+    assert.equal(f.clock.timers.size, 0);
+  }
 });
 
 test('late lookup results cannot cue a skipped occurrence, a reordered successor or a closed PiP', async () => {
