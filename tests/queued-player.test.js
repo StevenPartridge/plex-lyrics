@@ -22,6 +22,10 @@ function fixture(width = 320) {
     });
     if (tag === 'iframe') {
       const frame = { node, commands: [] };
+      node.getBoundingClientRect = () => ({
+        left: 0, top: 0, right: node.clientWidth, bottom: node.clientHeight,
+        width: node.clientWidth, height: node.clientHeight,
+      });
       node.contentWindow = {
         location: { replace(url) { frame.url = new URL(url); } },
         postMessage(payload, target) {
@@ -37,7 +41,7 @@ function fixture(width = 320) {
   doc.body = doc.createElement('body');
   const lyrics = doc.createElement('section'); panels.pop();
   doc.querySelector = sel => sel === '.plc-pip-shell' ? doc.body : lyrics;
-  const pip = Object.assign(new EventTarget(), { document: doc });
+  const pip = Object.assign(new EventTarget(), { document: doc, innerWidth: width, innerHeight: 600 });
   const host = Object.assign(new EventTarget(), {
     PlexLyricsPipVideoCatalog: videoCatalog,
     location: { origin: 'https://app.plex.tv' },
@@ -64,6 +68,19 @@ function playingFirst() {
   h.state(first, 1, 0.01); h.message('infoDelivery', { currentTime: 0.3 });
   return h;
 }
+
+test('the active YouTube embed identifies its source and keeps native controls enabled', () => {
+  const h = playingFirst();
+  const { node, url } = h.frames[0];
+  assert.equal(url.origin, origin);
+  assert.equal(url.searchParams.get('origin'), 'https://app.plex.tv');
+  assert.equal(node.referrerPolicy, 'strict-origin-when-cross-origin');
+  assert.equal(url.searchParams.get('controls'), '1');
+  assert.equal(url.searchParams.get('autoplay'), '0');
+  assert.match(node.title, /YouTube/);
+  assert.equal(h.panels[0].children[1].children[0].textContent, 'YouTube');
+  h.player.destroy();
+});
 
 test('a second silent cue leaves controls, visibility and playback events with the current upload', () => {
   const h = playingFirst();
@@ -118,6 +135,20 @@ test('a speculative error, cancellation or unsolicited start cannot disrupt the 
     assert.equal(h.frames[0].commands.at(-1).func, 'cueVideoById');
     h.message('onReady', undefined, pending);
     assert.equal(h.events.at(-1).key, 'ended');
+    h.player.destroy();
+    assert.equal(h.clock.timers.size, 0);
+  }
+});
+
+test('a hidden player reporting playback is removed even before an upload ID arrives', () => {
+  for (const [event, data] of [['onStateChange', 1], ['infoDelivery', { playerState: 1 }]]) {
+    const h = playingFirst();
+    h.player.prepare(second);
+    h.message(event, data);
+    assert.equal(h.frames[1].node.removed, true, event);
+    assert.equal(h.player.playback().playing, true);
+    assert.equal(h.panels[0].inert, false);
+    assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing']);
     h.player.destroy();
     assert.equal(h.clock.timers.size, 0);
   }
@@ -331,7 +362,7 @@ test('a buffering upload can start after four seconds and still needs a moving c
   assert.equal(h.events.length, 1);
   h.clock.tick(280);
   h.message('infoDelivery', { currentTime: 0.297 });
-  assert.equal(status.textContent, '');
+  assert.equal(status.textContent, 'YouTube');
   h.clock.tick(6000);
   assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing']);
   h.player.destroy();
@@ -425,6 +456,50 @@ test('small, hidden, or prematurely playing embeds fail before a handoff can com
   }
 });
 
+test('scripted playback requires a visible 200 × 200 iframe with more than half its area on screen', () => {
+  for (const condition of ['cropped', 'hidden', 'small', 'visible']) {
+    const h = fixture();
+    h.player.cue(first); h.message('onReady'); h.state(first, 5);
+    const { node, commands } = h.frames[0];
+    node.clientWidth = 200;
+    node.clientHeight = condition === 'small' ? 199 : 200;
+    node.checkVisibility = () => condition !== 'hidden';
+    // Half of the player is below the viewport boundary at top = 500.
+    const top = condition === 'cropped' ? 500 : 499;
+    const rect = node.getBoundingClientRect();
+    node.getBoundingClientRect = () => ({ ...rect, top, bottom: top + rect.height });
+    h.player.play();
+    assert.equal(commands.some(c => c.func === 'playVideo'), condition === 'visible', condition);
+    if (condition !== 'visible') {
+      assert.equal(h.events.at(-1).key, 'error');
+      assert.equal(node.removed, true);
+      assert.equal(h.lyrics.inert, false);
+    }
+    h.player.destroy();
+  }
+});
+
+test('a retry or resume cannot restart a YouTube player that left the PiP viewport', () => {
+  for (const action of ['PiP retry', 'native retry', 'paused resume', 'resize']) {
+    const h = fixture();
+    h.player.cue(first); h.message('onReady'); h.state(first, 5); h.player.play();
+    if (action.includes('retry')) h.message('onAutoplayBlocked');
+    else {
+      h.state(first, 1, 0.2); h.state(first, 1, 0.5); h.state(first, 2, 0.5);
+    }
+    const { node, commands } = h.frames[0];
+    h.pip.innerWidth = 140;
+    if (action === 'native retry') h.state(first, 3);
+    else if (action === 'resize') h.pip.dispatchEvent(new Event('resize'));
+    else assert.equal(h.player.control('playPause'), true, 'consume the gesture without toggling Plex');
+    assert.equal(commands.filter(c => c.func === 'playVideo').length, 1, action);
+    assert.equal(h.events.at(-1).key, 'error', action);
+    assert.equal(node.removed, true, action);
+    assert.equal(h.clock.timers.size, 0);
+    h.player.destroy();
+  }
+});
+
 test('sound setup confirms mute before showing YouTube, Done leaves A audible, and the boundary restores sound', () => {
   const h = fixture();
   assert.equal(h.player.setup(), false);
@@ -458,6 +533,18 @@ test('setup rejects premature native playback or an unmute before the boundary',
     assert.ok(!h.frames[0].commands.some(c => c.func === 'playVideo' || c.func === 'unMute'));
     h.player.destroy();
   }
+});
+
+test('sound setup ends cleanly when the PiP viewport shrinks while awaiting mute', () => {
+  const h = fixture();
+  h.player.cue(first); h.message('onReady'); h.state(first, 5);
+  h.player.setup();
+  h.pip.innerHeight = 140;
+  h.message('infoDelivery', { muted: true, playerState: 5, videoData: { video_id: first.id } });
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'error']);
+  assert.equal(h.frames[0].node.removed, true);
+  assert.equal(h.lyrics.inert, false);
+  assert.equal(h.clock.timers.size, 0);
 });
 
 test('recueing the same upload for another occurrence isolates messages sent by the previous iframe', () => {

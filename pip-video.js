@@ -43,20 +43,31 @@
     // A Document PiP window has an about:blank URL. Starting the navigation
     // from the Plex document lets the browser supply its real origin referrer.
     const url = new URL('/embed/' + queuedVideoId, PLAYER_ORIGIN);
-    url.search = new URLSearchParams({ enablejsapi: '1', playsinline: '1', origin: host.location.origin });
-    url.searchParams.set('autoplay', '0');
+    url.search = new URLSearchParams({
+      enablejsapi: '1', playsinline: '1', origin: host.location.origin, autoplay: '0', controls: '1',
+    });
     try {
       target.location.replace(url.href);
     } catch (error) {
       destroy();
       throw error;
     }
+    function isVisible(pip) {
+      // A cue may be hidden. Before scripted playback, check the real
+      // iframe against the PiP viewport, including clipping on both axes.
+      if (frame.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) return false;
+      const rect = frame.getBoundingClientRect();
+      if (rect.width < MIN_PLAYER_SIZE || rect.height < MIN_PLAYER_SIZE) return false;
+      const width = Math.max(0, Math.min(rect.right, pip.innerWidth) - Math.max(rect.left, 0));
+      const height = Math.max(0, Math.min(rect.bottom, pip.innerHeight) - Math.max(rect.top, 0));
+      return width * height > rect.width * rect.height / 2;
+    }
     function destroy() {
       host.clearInterval(handshake);
       host.removeEventListener('message', receive);
       frame.remove();
     }
-    return { command, destroy };
+    return { command, destroy, isVisible };
   }
 
   function createPanel(doc, back) {
@@ -64,7 +75,7 @@
     const lyrics = doc.querySelector('.plc-lyrics-viewport');
     const panel = doc.createElement('section');
     panel.className = 'plc-video-panel';
-    panel.setAttribute('aria-label', 'Music video');
+    panel.setAttribute('aria-label', 'YouTube music video');
     const stage = doc.createElement('div');
     stage.className = 'plc-video-stage';
     const footer = doc.createElement('div');
@@ -90,7 +101,8 @@
     show(false);
     return {
       stage, show,
-      message(text) { status.textContent = text; },
+      get visible() { return !panel.inert; },
+      message(text) { status.textContent = text || 'YouTube'; },
       backLabel(text) { button.textContent = text; },
       fits() { return stage.clientWidth >= MIN_PLAYER_SIZE && stage.clientHeight >= MIN_PLAYER_SIZE; },
       remove() { show(false); panel.remove(); },
@@ -172,8 +184,12 @@
     }
 
     function checkSize() {
-      if (video && pip.document.hidden) exit('error', 'hidden');
-      else if (video && !panel?.fits()) exit('error', 'size');
+      if (!video) return false;
+      if (pip.document.hidden) exit('error', 'hidden');
+      else if (!panel?.fits()) exit('error', 'size');
+      else if (panel.visible && !player?.isVisible(pip)) exit('error', 'hidden');
+      else return true;
+      return false;
     }
 
     function emitReady() {
@@ -228,19 +244,19 @@
         mediaState = lastTime = undefined;
         host.clearTimeout(timer);
         panel.message('Press Play in the video or return to Plex.');
-        checkSize();
-        if (!video) return;
+        if (!checkSize()) return;
         notify('blocked', video);
         return;
       }
-      // Numeric state events do not identify an upload. YouTube sends its
-      // state and videoData together in the corresponding delivery message.
-      if (!['initialDelivery', 'infoDelivery'].includes(event) || !info) return;
-      const state = info.playerState;
-      if (!video) {
-        if (state === 1) discardFrame();
+      // An anonymous PLAYING event cannot confirm a handoff, but a hidden
+      // iframe must never play, even before the upload ID is available.
+      const state = event === 'onStateChange' ? info : info?.playerState;
+      if (state === 1 && !panel?.visible) {
+        if (video) exit('error', 'hidden');
+        else discardFrame();
         return;
       }
+      if (!video || !['initialDelivery', 'infoDelivery'].includes(event) || !info) return;
       const { video_id: id, title, isLive } = info.videoData || {};
       if (id && id !== video.id) {
         // A delayed end from a previous cue has no authority over this turn.
@@ -261,8 +277,10 @@
       if (Number.isFinite(info.duration)) duration = info.duration;
       if (setupState === 'visible' && muted === false) { exit('error'); return; }
       showSetup();
+      if (!video) return; // Showing the setup footer can leave too little room.
       if (state !== undefined) {
         if (id !== video.id) return;
+        if ((state === 3 || state === 1) && state !== mediaState && !checkSize()) return;
         // A click inside the cross-origin player is observable only when
         // this upload begins buffering or playing again.
         if (phase === 'blocked' && (state === 3 || state === 1)) startAttempt();
@@ -316,8 +334,7 @@
         panel ??= createPanel(pip.document, back);
         observer?.observe(panel.stage);
         panel.message('');
-        checkSize();
-        if (!video) return;
+        if (!checkSize()) return;
         deadline(CUE_TIMEOUT_MS, 'cue_timeout');
         if (player) player.command('cueVideoById', [{ videoId: next.id, startSeconds: 0 }]);
         else player = connectPlayer(host, panel.stage, receive, next.id);
@@ -335,8 +352,7 @@
       setupState = '';
       panel.backLabel('Return to Plex');
       panel.show(true);
-      checkSize();
-      if (!video) return;
+      if (!checkSize()) return;
       startAttempt();
       if (Number.isFinite(level)) player.command('setVolume', [level]);
       if (restoreSound) {
@@ -367,6 +383,7 @@
       const state = playback();
       if (!state) return false;
       if (action === 'playPause') {
+        if (!state.playing && !checkSize()) return true;
         if (phase === 'blocked') startAttempt();
         player.command(state.playing ? 'pauseVideo' : 'playVideo');
       } else if (action === 'mute') player.command(muted ? 'unMute' : 'mute');
