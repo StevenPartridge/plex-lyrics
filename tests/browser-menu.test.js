@@ -50,7 +50,7 @@ test('dismissing the menu cancels deletion and reopens history with fresh local 
 test('the settings menu and its trigger leave the YouTube player unobstructed', async t => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  const { page, pip, requests } = await openHarness(browser);
+  const { pip, requests } = await openHarness(browser);
   // Use a local stand-in with the same grid cell, native player and footer.
   await pip.locator('main').evaluate(shell => {
     const panel = shell.ownerDocument.createElement('section');

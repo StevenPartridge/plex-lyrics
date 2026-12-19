@@ -11,11 +11,14 @@
     "preview": "python3 scripts/serve-harness.py",
     "harness": "node --test tests/pip-page-regressions.test.js tests/pip-update-scheduler.test.js tests/pip-harness-contract.test.js",
     "test:browser": "node --test tests/browser-*.test.js",
-    "lint": "node scripts/check-source.mjs",
-    "test": "node --test tests/lyrics-status.test.js tests/pip-core.test.js tests/pip-controller.test.js tests/plex-queue.test.js tests/video-catalog.test.js tests/queued-player.test.js tests/queued-video-session.test.js tests/video-match.test.js tests/release.test.js tests/firefox-permission.test.js tests/marketplace.test.js",
+    "lint": "node scripts/check-source.mjs && eslint '*.js' eslint.config.mjs scripts tests",
+    "test": "node --test tests/lyrics-status.test.js tests/pip-core.test.js tests/pip-controller.test.js tests/plex-queue.test.js tests/video-catalog.test.js tests/queued-player.test.js tests/queued-video-session.test.js tests/video-match.test.js tests/release.test.js tests/firefox-permission.test.js tests/marketplace.test.js tests/lint.test.js",
     "verify": "node scripts/verify.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
     "playwright-core": "1.61.1",
     "web-ext": "10.4.0"
   },
