@@ -1033,6 +1033,8 @@
     layoutMenu.hidden = true;
     const closeLayoutMenu = () => {
       layoutMenu.hidden = true;
+      history.open = false;
+      confirmDeletion(false);
       layoutButton.setAttribute('aria-expanded', 'false');
     };
     layoutButton.addEventListener('click', () => {
@@ -1083,7 +1085,7 @@
     queueCheckbox.dataset.action = 'queuedVideos';
     queueLabel.append(queueCheckbox, ' Play music videos when available');
     const disclosure = describe(queueCheckbox, 'plc-queue-video-disclosure',
-      'This session shares the current and next artist and title with TheAudioDB. Matches may use Wikidata and YouTube. YouTube videos play automatically. Local match history is optional.');
+      'Enabling videos for this session sends the current and next artist and title to TheAudioDB. Matches may use Wikidata and YouTube. Videos play automatically. Local history is optional.');
     const privacy = pipDocument.createElement('details');
     privacy.className = 'plc-disclosure';
     const policy = pipDocument.createElement('summary');
@@ -1110,6 +1112,7 @@
     const save = pipDocument.createElement('input');
     save.type = 'checkbox';
     save.dataset.action = 'saveHistory';
+    save.setAttribute('aria-label', 'Save match history locally');
     saveLabel.append(save, ' Save match history locally');
     saveLabel.appendChild(describe(save, 'plc-save-disclosure',
       'Includes upcoming songs. Shared by Plex accounts in this browser profile.'));
@@ -1138,6 +1141,7 @@
     const skipCheckbox = pipDocument.createElement('input');
     skipCheckbox.type = 'checkbox';
     skipCheckbox.dataset.action = 'videosOnly';
+    skipCheckbox.setAttribute('aria-label', 'Skip songs without videos');
     skipLabel.append(skipCheckbox, ' Skip songs without videos');
     skipLabel.appendChild(describe(skipCheckbox, 'plc-skip-disclosure',
       'May skip the current song immediately. Checks up to three songs ahead.'));
@@ -1219,8 +1223,9 @@
       copyStatus.hidden = false;
     });
     const retention = pipDocument.createElement('p');
-    retention.textContent = 'Keeps the latest 500 checks for up to 30 days. Clearing removes local checks for all Plex accounts in this profile. It leaves downloads and provider records unchanged.';
+    retention.textContent = 'Keeps the latest 500 checks. Checks aged 30 days expire when you open PiP or use history. Clearing affects all Plex accounts in this profile. Downloads and provider records stay unchanged.';
     const clear = createToolButton(pipDocument, 'clearHistory', 'Clear history', 'Clear local video match history');
+    clear.disabled = true;
     const confirm = createToolButton(pipDocument, 'confirmClear', 'Delete all local checks', 'Delete all local checks');
     const cancel = createToolButton(pipDocument, 'cancelClear', 'Cancel', 'Cancel clearing history');
     for (const button of [clear, confirm, cancel]) button.className = 'plc-layout-option';
@@ -1240,8 +1245,8 @@
       confirmDeletion(false);
       clear.disabled = true;
       try { await handlers.clearHistory(); }
-      catch { counts.textContent = 'Could not clear video history.'; }
-      finally { clear.disabled = false; clear.focus(); }
+      catch { counts.textContent = 'Could not clear video history.'; clear.disabled = false; }
+      if (history.open) summary.focus();
     });
     history.addEventListener('toggle', () => {
       confirmDeletion(false);
@@ -1869,6 +1874,7 @@
         history.querySelector('p').textContent = !stats ? 'Local history unavailable.'
           : total ? stats.found + ' found · ' + (total - stats.found) + ' missing' : 'No catalog checks yet.';
         history.querySelector('[data-action="exportChecks"]').disabled = !total;
+        history.querySelector('[data-action="clearHistory"]').disabled = !total;
         const rows = (stats?.recent || []).map(row => {
           const item = history.ownerDocument.createElement('li');
           item.textContent = row.artist + ' — ' + row.title + ' · ' + historyLabel(row);
