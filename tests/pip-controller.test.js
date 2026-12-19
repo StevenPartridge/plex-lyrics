@@ -393,6 +393,43 @@ test('old PiP pagehide callbacks cannot clear a replacement session', async () =
   assert.equal(replacement.closed, true);
 });
 
+test('Firefox needs both a live permission and session consent, including after revocation', async () => {
+  const h = createControllerHarness();
+  let decide, starts = 0, stops = 0;
+  h.hostWindow.PlexLyricsPipVideoPermission = () => new Promise(resolve => { decide = resolve; });
+  h.hostWindow.PlexLyricsPipVideoCatalog = { create: () => null };
+  h.hostWindow.PlexLyricsPipQueuedVideo = {
+    create(_host, _pip, _source, options) {
+      return { start() { starts++; }, stop() { stops++; options.onStop(); }, refresh() {} };
+    },
+  };
+  h.controller.start();
+  await h.controller.open();
+  const actions = h.view.handlers;
+  const denied = actions.setQueuedVideos(true);
+  assert.equal(starts, 0);
+  decide(false);
+  await denied;
+  assert.match(h.viewCalls.at(-1)[2], /Firefox.*toolbar/);
+  const revoked = actions.setQueuedVideos(true);
+  h.hostListeners.get('plex-lyrics-video-permission-removed')();
+  decide(true);
+  await revoked;
+  assert.equal(starts, 0);
+  const granted = actions.setQueuedVideos(true);
+  decide(true);
+  await granted;
+  assert.equal(starts, 1);
+  h.hostListeners.get('plex-lyrics-video-permission-removed')();
+  assert.equal(stops, 1);
+  const pending = actions.setQueuedVideos(true);
+  h.controller.close();
+  decide(true);
+  await pending;
+  assert.equal(starts, 1);
+  assert.equal(h.hostListeners.has('plex-lyrics-video-permission-removed'), false);
+});
+
 test('reviewing, filtering and clearing local history never starts video matching', async () => {
   const h = createControllerHarness();
   const calls = [];

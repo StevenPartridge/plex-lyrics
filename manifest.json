@@ -23,8 +23,23 @@
         "pip-page.js"
       ],
       "world": "MAIN"
+    },
+    {
+      "matches": ["https://app.plex.tv/*"],
+      "js": ["firefox-permission.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://app.plex.tv/*"],
+      "js": ["firefox-bridge.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED"
     }
   ],
+  "background": {
+    "scripts": ["firefox-background.js"]
+  },
   "action": {
     "default_title": "Plex Lyrics PiP",
     "default_icon": {
@@ -43,7 +58,8 @@
       "id": "{bb57550a-75f8-4fed-8d36-568f2c74d4d9}",
       "strict_min_version": "151.0",
       "data_collection_permissions": {
-        "required": ["websiteContent"]
+        "required": ["none"],
+        "optional": ["websiteContent"]
       }
     }
   }

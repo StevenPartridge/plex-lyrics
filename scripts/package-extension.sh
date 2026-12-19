@@ -34,6 +34,9 @@ build_target() {
   cp "${root}/queued-video-session.js" "${out_dir}/"
   cp "${root}/pip-controller.js" "${out_dir}/"
   cp "${root}/pip-page.js" "${out_dir}/"
+  if [[ "${browser}" == "firefox" ]]; then
+    cp "${root}/firefox-background.js" "${root}/firefox-permission.js" "${root}/firefox-bridge.js" "${out_dir}/"
+  fi
   cp "${root}/README.md" "${out_dir}/"
   cp "${root}/LICENSE" "${out_dir}/"
   cp "${root}/icons/icon-16.png" "${out_dir}/icons/"
@@ -48,6 +51,8 @@ const manifest = JSON.parse(fs.readFileSync(inputPath, 'utf8'));
 
 if (browser === 'chrome') {
   delete manifest.browser_specific_settings;
+  delete manifest.background;
+  manifest.content_scripts = [manifest.content_scripts[0]];
   manifest.minimum_chrome_version = manifest.minimum_chrome_version || '116';
 } else if (browser === 'firefox') {
   delete manifest.minimum_chrome_version;

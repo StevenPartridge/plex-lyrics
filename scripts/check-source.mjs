@@ -17,6 +17,7 @@ const runtimeFiles = [
   'pip-controller.js',
   'pip-page.js',
 ];
+const firefoxFiles = ['firefox-background.js', 'firefox-permission.js', 'firefox-bridge.js'];
 const testFiles = fs.readdirSync(path.join(root, 'tests'))
   .filter((file) => /\.(?:js|mjs)$/.test(file))
   .map((file) => path.join('tests', file));
@@ -24,7 +25,7 @@ const scriptFiles = fs.readdirSync(path.join(root, 'scripts'))
   .filter((file) => file.endsWith('.mjs'))
   .map((file) => path.join('scripts', file));
 
-for (const file of [...runtimeFiles, ...testFiles, ...scriptFiles]) {
+for (const file of [...runtimeFiles, ...firefoxFiles, ...testFiles, ...scriptFiles]) {
   const result = spawnSync(process.execPath, ['--check', file], {
     cwd: root,
     encoding: 'utf8',
@@ -50,7 +51,7 @@ if (JSON.stringify(manifestScripts) !== JSON.stringify(runtimeFiles)) {
   throw new Error(`Manifest runtime order differs from the checked runtime list: ${manifestScripts.join(', ')}`);
 }
 
-const runtimeSource = runtimeFiles
+const runtimeSource = [...runtimeFiles, ...firefoxFiles]
   .map((file) => fs.readFileSync(path.join(root, file), 'utf8'))
   .join('\n');
 const forbiddenDebugPatterns = [
@@ -64,4 +65,4 @@ for (const [pattern, label] of forbiddenDebugPatterns) {
   }
 }
 
-console.log(`Checked ${runtimeFiles.length} runtime, ${testFiles.length} test, and ${scriptFiles.length} tooling files.`);
+console.log(`Checked ${runtimeFiles.length + firefoxFiles.length} runtime, ${testFiles.length} test, and ${scriptFiles.length} tooling files.`);

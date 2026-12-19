@@ -285,6 +285,16 @@
           let saveHistory = false;
           const history = window.PlexLyricsPipVideoHistory.create(window);
           const current = () => pipWindow === openedPipWindow && !openedPipWindow.closed;
+          const permission = window.PlexLyricsPipVideoPermission;
+          let permissionRequest = 0;
+          const permissionHint = 'Firefox or Zen needs permission to share website content. Click the Plex Lyrics PiP toolbar button on Plex Web, allow sharing, then enable videos here.';
+          function revokeVideos() {
+            permissionRequest++;
+            if (!current()) return;
+            queuedVideoSession?.stop();
+            saveHistory = false;
+            pipView?.setQueuedVideoState(false, permissionHint);
+          }
           let review = 0;
           async function reviewHistory() {
             if (!current()) return;
@@ -302,12 +312,22 @@
             scheduleUpdate,
             toggleLyrics,
             setSaveHistory(enabled) { saveHistory = enabled; },
-            setQueuedVideos(enabled) {
+            async setQueuedVideos(enabled) {
+              if (!current()) return;
+              const request = ++permissionRequest;
               if (!enabled) {
                 queuedVideoSession?.stop();
+                pipView?.setQueuedVideoState(false, '');
+                saveHistory = false;
                 return;
               }
               if (queuedVideoSession) return;
+              if (permission) {
+                let allowed = false;
+                try { allowed = await permission(); } catch { /* Missing bridge or unavailable permissions. */ }
+                if (!current() || request !== permissionRequest) return;
+                if (allowed !== true) { revokeVideos(); return; }
+              }
               function updateHistory(write) {
                 write.then(reviewHistory, () => {
                   if (queuedVideoSession === session) pipView?.setVideoHistory(null);
@@ -370,7 +390,10 @@
           openedPipWindow.addEventListener('focus', resumeLyrics);
           openedPipWindow.addEventListener('resize', handleResize);
           openedPipWindow.addEventListener('pagehide', handlePageHide, { once: true });
+          if (permission) window.addEventListener('plex-lyrics-video-permission-removed', revokeVideos);
           removePipListeners = () => {
+            permissionRequest++;
+            if (permission) window.removeEventListener('plex-lyrics-video-permission-removed', revokeVideos);
             openedPipWindow.removeEventListener?.('focus', resumeLyrics);
             openedPipWindow.removeEventListener?.('resize', handleResize);
             openedPipWindow.removeEventListener?.('pagehide', handlePageHide);

@@ -1801,7 +1801,7 @@
         if (!enabled) doc.querySelector('[data-action="saveHistory"]').checked = false;
         const status = doc.querySelector('.plc-queue-video-status');
         if (status.textContent !== message) status.textContent = message;
-        status.hidden = !enabled || !message;
+        status.hidden = !message;
         doc.querySelector('[data-action="setupVideoSound"]').hidden = !enabled || !canSetUp;
       },
       setNextTrack(entry, matched = false) {

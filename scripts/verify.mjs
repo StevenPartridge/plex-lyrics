@@ -20,7 +20,8 @@ const runtimeScripts = [
   'pip-controller.js',
   'pip-page.js',
 ];
-const intendedFiles = [
+const firefoxScripts = ['firefox-background.js', 'firefox-permission.js', 'firefox-bridge.js'];
+const sharedFiles = [
   'LICENSE',
   'README.md',
   'icons/icon-128.png',
@@ -65,7 +66,7 @@ function sha256(file) {
 
 function assertManifest(browser, manifest, sourceVersion) {
   assert.equal(manifest.version, sourceVersion);
-  assert.equal(manifest.content_scripts.length, 1);
+  assert.equal(manifest.content_scripts.length, browser === 'chrome' ? 1 : 3);
   assert.equal(manifest.web_accessible_resources, undefined);
   assert.equal(manifest.content_security_policy, undefined);
   assert.deepEqual(manifest.content_scripts[0].matches, ['https://app.plex.tv/*']);
@@ -75,21 +76,29 @@ function assertManifest(browser, manifest, sourceVersion) {
   assert.equal(manifest.host_permissions, undefined);
 
   if (browser === 'chrome') {
+    assert.equal(manifest.background, undefined);
     assert.equal(manifest.minimum_chrome_version, '116');
     assert.equal(manifest.browser_specific_settings, undefined);
   } else {
+    assert.deepEqual(manifest.background, { scripts: ['firefox-background.js'] });
+    assert.deepEqual(manifest.content_scripts.slice(1), [
+      { matches: ['https://app.plex.tv/*'], js: ['firefox-permission.js'], run_at: 'document_start', world: 'MAIN' },
+      { matches: ['https://app.plex.tv/*'], js: ['firefox-bridge.js'], run_at: 'document_start', world: 'ISOLATED' },
+    ]);
     assert.equal(manifest.minimum_chrome_version, undefined);
     assert.deepEqual(manifest.browser_specific_settings, {
       gecko: {
         id: '{bb57550a-75f8-4fed-8d36-568f2c74d4d9}',
         strict_min_version: '151.0',
-        data_collection_permissions: { required: ['websiteContent'] },
+        data_collection_permissions: { required: ['none'], optional: ['websiteContent'] },
       },
     });
   }
 }
 
 function assertPackage(browser, buildRoot, zipPath, sourceVersion) {
+  const extra = browser === 'firefox' ? firefoxScripts : [];
+  const intendedFiles = [...sharedFiles, ...extra].sort();
   const sourceDir = path.join(buildRoot, browser);
   assert.deepEqual(walkFiles(sourceDir).sort(), intendedFiles);
   const manifest = JSON.parse(fs.readFileSync(path.join(sourceDir, 'manifest.json'), 'utf8'));
@@ -103,14 +112,15 @@ function assertPackage(browser, buildRoot, zipPath, sourceVersion) {
   assert.deepEqual(archiveFiles, intendedFiles);
   run('unzip', ['-t', zipPath]);
 
-  const packagedRuntime = runtimeScripts
+  const scripts = [...runtimeScripts, ...extra];
+  const packagedRuntime = scripts
     .map((file) => fs.readFileSync(path.join(sourceDir, file), 'utf8'))
     .join('\n');
   assert.doesNotMatch(packagedRuntime, /\bdebugger\b/);
   assert.doesNotMatch(packagedRuntime, /console\.(?:debug|info|log|warn|error)\s*\(/);
   assert.doesNotMatch(packagedRuntime, /__plexLyricsPipTestHooks/);
   assert.doesNotMatch(packagedRuntime, /\bsendBeacon\s*\(|\b(?:WebSocket|XMLHttpRequest)\b/);
-  for (const file of runtimeScripts) {
+  for (const file of scripts) {
     const code = fs.readFileSync(path.join(sourceDir, file), 'utf8');
     const requests = code.match(/\bfetch\s*\(/g) || [];
     assert.equal(requests.length, file === 'video-catalog.js' ? 1 : 0, file + ' outbound request sites');
