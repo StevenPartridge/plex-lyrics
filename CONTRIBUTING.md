@@ -49,6 +49,7 @@ Review weekly Dependabot proposals for npm and GitHub Actions. Check repository 
 
 - Read `CONTEXT.md`, `docs/architecture.md`, and relevant ADRs first.
 - Inspect and preserve existing dirty work.
+- Review any change to the manifest script list alongside the allowlist in `scripts/runtime.mjs`. Mirror the shared script order in `tests/pip-harness.html`. Packaging copies only the scripts in the validated browser projection.
 - Add a regression test when changing a fragile Plex seam.
 - Do not broaden host permissions or add data transmission without explicit approval.
 - Remove debug instrumentation before running full verification.

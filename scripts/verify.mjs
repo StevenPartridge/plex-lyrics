@@ -5,22 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { runtimeScripts, firefoxScripts } from './runtime.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const runtimeScripts = [
-  'lyrics-status.js',
-  'pip-core.js',
-  'plex-adapter.js',
-  'pip-view.js',
-  'pip-video.js',
-  'plex-queue.js',
-  'video-catalog.js',
-  'video-history.js',
-  'queued-video-session.js',
-  'pip-controller.js',
-  'pip-page.js',
-];
-const firefoxScripts = ['firefox-background.js', 'firefox-permission.js', 'firefox-bridge.js'];
 const sharedFiles = [
   'LICENSE',
   'README.md',

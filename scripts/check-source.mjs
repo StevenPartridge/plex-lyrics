@@ -2,22 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { runtimeScripts, firefoxScripts, validateSource } from './runtime.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const runtimeFiles = [
-  'lyrics-status.js',
-  'pip-core.js',
-  'plex-adapter.js',
-  'pip-view.js',
-  'pip-video.js',
-  'plex-queue.js',
-  'video-catalog.js',
-  'video-history.js',
-  'queued-video-session.js',
-  'pip-controller.js',
-  'pip-page.js',
-];
-const firefoxFiles = ['firefox-background.js', 'firefox-permission.js', 'firefox-bridge.js'];
 const testFiles = fs.readdirSync(path.join(root, 'tests'))
   .filter((file) => /\.(?:js|mjs)$/.test(file))
   .map((file) => path.join('tests', file));
@@ -25,7 +12,7 @@ const scriptFiles = fs.readdirSync(path.join(root, 'scripts'))
   .filter((file) => file.endsWith('.mjs'))
   .map((file) => path.join('scripts', file));
 
-for (const file of [...runtimeFiles, ...firefoxFiles, ...testFiles, ...scriptFiles]) {
+for (const file of [...runtimeScripts, ...firefoxScripts, ...testFiles, ...scriptFiles]) {
   const result = spawnSync(process.execPath, ['--check', file], {
     cwd: root,
     encoding: 'utf8',
@@ -46,12 +33,9 @@ if (bashCheck.status !== 0) {
 }
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
-const manifestScripts = manifest.content_scripts?.[0]?.js || [];
-if (JSON.stringify(manifestScripts) !== JSON.stringify(runtimeFiles)) {
-  throw new Error(`Manifest runtime order differs from the checked runtime list: ${manifestScripts.join(', ')}`);
-}
+validateSource(manifest);
 
-const runtimeSource = [...runtimeFiles, ...firefoxFiles]
+const runtimeSource = [...runtimeScripts, ...firefoxScripts]
   .map((file) => fs.readFileSync(path.join(root, file), 'utf8'))
   .join('\n');
 const forbiddenDebugPatterns = [
@@ -65,4 +49,4 @@ for (const [pattern, label] of forbiddenDebugPatterns) {
   }
 }
 
-console.log(`Checked ${runtimeFiles.length + firefoxFiles.length} runtime, ${testFiles.length} test, and ${scriptFiles.length} tooling files.`);
+console.log(`Checked ${runtimeScripts.length + firefoxScripts.length} runtime, ${testFiles.length} test, and ${scriptFiles.length} tooling files.`);
