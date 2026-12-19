@@ -40,6 +40,7 @@
   function getLyricsSnapshotSignature(snapshot) {
     return [
       snapshot.mode,
+      snapshot.revision || '',
       snapshot.emptyState || '',
       snapshot.activeIndex,
       snapshot.lines.length,
@@ -95,7 +96,10 @@
   }
 
   function getPlaybackKey(snapshot) {
-    return `${cleanText(snapshot && snapshot.title).toLocaleLowerCase()}|${cleanText(snapshot && snapshot.artist).toLocaleLowerCase()}`;
+    const title = cleanText(snapshot?.title).toLocaleLowerCase();
+    const artist = cleanText(snapshot?.artist).toLocaleLowerCase();
+    if (!title || (title === 'plex music' && !artist)) return '';
+    return JSON.stringify([title, artist]);
   }
 
   function hasTrackChanged(previousSnapshot, currentSnapshot) {
@@ -104,11 +108,7 @@
     }
     const previousKey = getPlaybackKey(previousSnapshot);
     const currentKey = getPlaybackKey(currentSnapshot);
-    return Boolean(previousKey && previousKey !== '|'
-      && previousKey !== 'plex music|'
-      && currentKey && currentKey !== '|'
-      && currentKey !== 'plex music|'
-      && previousKey !== currentKey);
+    return Boolean(previousKey && currentKey && previousKey !== currentKey);
   }
 
   const api = Object.freeze({
@@ -122,6 +122,7 @@
     cleanText,
     formatTime,
     getLyricsSnapshotSignature,
+    getPlaybackKey,
     getLyricSeekTime,
     hasTrackChanged,
     hashText,

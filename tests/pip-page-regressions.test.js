@@ -101,7 +101,7 @@ function createElement(rect = { left: 0, top: 0, width: 0, height: 0 }) {
   };
 }
 
-function createAdapterHarness(document, navigator = {}) {
+function createAdapterHarness(document, navigator = { mediaSession: { metadata: { title: 'Song', artist: 'Artist' } } }) {
   const clock = new FakeClock();
   class FakeMutationObserver {
     observe() {}
@@ -184,8 +184,8 @@ function createRatingDocument(initialRawValue = 6, options = {}) {
       getElementById() {
         return null;
       },
-      querySelector() {
-        return null;
+      querySelector(selector) {
+        return selector.includes('playerControlsContainer') ? this : null;
       },
       querySelectorAll(selector) {
         return selector.includes('rating') || selector.includes('aria-label="Rate"')
@@ -206,6 +206,81 @@ async function selectRating(source, clock, rating) {
   clock.runAll();
   assert.equal(await result, true);
 }
+
+function playbackFixture() {
+  const player = createElement();
+  const controls = createElement();
+  const music = { duration: 300, currentTime: 2, paused: false };
+  const preview = { duration: 15, currentTime: 0, paused: true };
+  const document = {
+    querySelector: selector => selector.includes('playerControls') ? controls : null,
+    querySelectorAll: selector => selector === 'audio, video' ? [preview, music] : [],
+  };
+  controls.closest = selector => selector.includes('Player-miniPlayerContainer') ? player : null;
+  player.querySelectorAll = selector => selector === 'audio, video' ? [music] : [];
+  return { document, controls, player, music, preview, ...createAdapterHarness(document) };
+}
+
+test('Plex playback, progress and seeking use one identified local output or decline', () => {
+  const { source, player, music, preview, controls } = playbackFixture();
+  assert.equal(source.isPlaybackPlaying(), true);
+  assert.equal(source.getNowPlayingSnapshot().duration, 300);
+  source.seekPlaybackToFraction(0.6);
+  source.seekPlaybackByKey('ArrowRight');
+  assert.equal(music.currentTime, 185);
+  assert.equal(preview.currentTime, 0);
+  player.querySelectorAll = () => [music, preview];
+  assert.equal(source.getPrimaryMediaElement(), null);
+  controls.closest = () => null;
+  source.seekPlaybackByKey('Home');
+  assert.equal(source.getPrimaryMediaElement(), null);
+  assert.equal(music.currentTime, 185);
+  assert.equal(preview.currentTime, 0);
+});
+
+test('missing or disabled Plex controls never fall through to other buttons and sliders in the page', () => {
+  const { source, controls, document } = playbackFixture();
+  const button = createElement({ left: 0, top: 0, width: 20, height: 20 });
+  const outside = createElement({ left: 20, top: 0, width: 20, height: 20 });
+  controls.querySelector = selector => selector.includes('nextButton') ? button : null;
+  document.querySelector = selector => selector.includes('playerControls') ? controls : outside;
+  document.querySelectorAll = () => [outside];
+  assert.equal(source.hasPlayerControl('next'), true);
+  button.disabled = true;
+  assert.equal(source.hasPlayerControl('next'), false);
+  document.querySelector = selector => selector.includes('playerControlsContainer') ? controls : {
+    querySelector: () => outside,
+  };
+  assert.equal(source.hasPlayerControl('next'), false, 'an unrelated controls group cannot override the player');
+  document.querySelector = selector => selector.includes('playerControls') ? null : outside;
+  assert.equal(source.hasPlayerControl('next'), false);
+  assert.equal(source.getRatingSnapshot().available, false);
+  assert.equal(source.getVolumeSnapshot().available, false);
+});
+
+test('volume gestures stay on the player slider even with a page overlay', () => {
+  const { source, document, controls } = playbackFixture();
+  const track = createElement({ left: 10, top: 10, width: 16, height: 100 });
+  const thumb = createElement();
+  const outside = createElement();
+  const clicks = [];
+  track.append(thumb);
+  thumb.closest = () => track;
+  controls.querySelector = selector => selector.includes('volumeSlider') ? thumb : null;
+  document.querySelector = selector => selector.includes('playerControls') ? controls : controls.querySelector(selector);
+  thumb.addEventListener('click', event => clicks.push(event.clientY));
+  outside.addEventListener('mousedown', () => clicks.push('overlay'));
+  document.elementFromPoint = () => outside;
+  source.setVolume(80);
+  document.elementFromPoint = () => thumb;
+  source.setVolume(25);
+  assert.deepEqual(clicks, [85]);
+  // MouseEvent truncates fractional client coordinates. Use the closest
+  // representable position on Plex's shorter 60-pixel slider.
+  track.getBoundingClientRect = () => ({ left: 10, top: 10, bottom: 70, width: 16, height: 60 });
+  source.setVolume(67);
+  assert.equal(Math.round((70 - Math.trunc(clicks.at(-1))) * 100 / 60), 67);
+});
 
 test('rating uses visible Plex geometry and preserves exact half-star raw values', async () => {
   const fixture = createRatingDocument();
@@ -245,6 +320,38 @@ test('rating reacquires the Plex control after hover-triggered rerenders', async
   assert.equal(fixture.transformedThumb.isConnected, false);
   assert.equal(fixture.getActiveControl().getAttribute('aria-valuenow'), '9');
   assert.equal(source.getRatingSnapshot().value, 4.5);
+});
+
+test('a pending rating cannot follow a replacement song or outlive its PiP session', async () => {
+  for (const step of ['before click', 'hover', 'pointerdown', 'close', 'close while pressed', 'missing metadata']) {
+    const first = createRatingDocument(2);
+    const second = createRatingDocument(6);
+    const metadata = { title: 'First', artist: 'Artist' };
+    const mediaSession = { metadata };
+    const { clock, source } = createAdapterHarness(first.document, { mediaSession });
+    function changeSong() {
+      first.transformedThumb.isConnected = false;
+      first.document.querySelectorAll = second.document.querySelectorAll;
+      mediaSession.metadata = { ...metadata, title: 'Second' };
+    }
+    const session = new AbortController();
+    let cancellations = 0;
+    first.transformedThumb.parentElement.addEventListener('pointercancel', () => cancellations++);
+    if (step === 'close while pressed') {
+      first.transformedThumb.parentElement.addEventListener('pointerdown', () => session.abort());
+    }
+    if (step === 'before click') changeSong();
+    if (step === 'pointerdown') first.transformedThumb.parentElement.addEventListener('pointerdown', changeSong);
+    const pending = source.setRating(4.5, { track: metadata, signal: session.signal });
+    if (step === 'hover') changeSong();
+    if (step === 'close') session.abort();
+    if (step === 'missing metadata') mediaSession.metadata = null;
+    clock.runAll();
+    assert.equal(await pending, false, step);
+    assert.deepEqual(first.pointerCoordinates, [], step);
+    assert.deepEqual(second.pointerCoordinates, [], step);
+    assert.equal(cancellations, step === 'pointerdown' || step === 'close while pressed' ? 1 : 0, step);
+  }
 });
 
 function createPipDocument() {
@@ -317,7 +424,8 @@ test('song changes reset lyrics to the top before later active-line tracking res
       return [];
     },
   };
-  const { source } = createAdapterHarness(hostDocument, { mediaSession: { metadata } });
+  const mediaSession = { metadata };
+  const { source } = createAdapterHarness(hostDocument, { mediaSession });
   const { linesRoot, pipDocument, viewport } = createPipDocument();
   const pipWindow = {
     cancelAnimationFrame() {},
@@ -337,13 +445,38 @@ test('song changes reset lyrics to the top before later active-line tracking res
   assert.equal(linesRoot.children[0].getAttribute('aria-current'), 'true');
 
   viewport.scrollTop = 384;
+  mediaSession.metadata = null;
+  view.render(lyricSnapshot(0));
+  assert.equal(viewport.scrollTop, 384, 'missing metadata alone is not a track change');
   metadata.title = 'Second track';
-  view.render(lyricSnapshot(-1));
+  mediaSession.metadata = metadata;
+  view.render(lyricSnapshot(0));
   assert.equal(viewport.scrollTop, 0, 'new now-playing identity should win over stale lyric scroll');
 
   view.render(lyricSnapshot(1));
   assert.equal(linesRoot.children[1].getAttribute('aria-current'), 'true');
   assert.ok(viewport.scrollTop > 0, 'a later active timed line should resume viewport tracking');
+});
+
+test('a pending lyric scroll cannot run after a reset to a different song', () => {
+  const { pipDocument, viewport } = createPipDocument();
+  const frames = new Map();
+  let id = 0;
+  const pipWindow = {
+    document: pipDocument, matchMedia: () => ({ matches: true }),
+    requestAnimationFrame(callback) { frames.set(++id, callback); return id; },
+    cancelAnimationFrame(frame) { frames.delete(frame); },
+  };
+  const metadata = { title: 'First', artist: 'Artist' };
+  const { source } = createAdapterHarness({
+    querySelector: () => null, querySelectorAll: () => [],
+  }, { mediaSession: { metadata } });
+  const view = pipViewModule.create(pipWindow, source);
+  view.render(lyricSnapshot(1));
+  metadata.title = 'Second';
+  view.render(lyricSnapshot(1));
+  for (const callback of frames.values()) callback();
+  assert.equal(viewport.scrollTop, 0);
 });
 
 test('responsive view fits a stable lyric width and reflows the active line on resize', () => {
@@ -403,6 +536,26 @@ test('responsive view fits a stable lyric width and reflows the active line on r
   view.teardown();
 });
 
+test('compact controllers keep transport clear of the dock when resized too short for full controls', () => {
+  const { pipDocument } = createPipDocument();
+  const pipWindow = { document: pipDocument, innerWidth: 320, innerHeight: 240, requestAnimationFrame() {} };
+  const view = pipViewModule.create(pipWindow, {});
+  view.applyPreferences({ lyricsMode: 'hidden' });
+  for (const width of [240, 320, 480]) {
+    pipWindow.innerWidth = width;
+    for (const height of [96, 160, 180]) {
+      pipWindow.innerHeight = height;
+      view.resize();
+      assert.equal(pipDocument.body.dataset.layout, 'slim', width + ' × ' + height);
+    }
+    pipWindow.innerHeight = view.measureCompactControllerHeight();
+    view.resize();
+    assert.equal(pipDocument.body.dataset.layout, 'full', 'hiding lyrics should request room for the dock');
+  }
+  view.applyPreferences({ lyricsMode: 'hidden', controlsMode: 'minimal' });
+  assert.equal(pipDocument.body.dataset.layout, 'tiny');
+});
+
 test('browsing Plex suppresses stale hidden lyrics without misreporting missing lyrics', () => {
   const button = createElement({ left: 0, top: 0, width: 40, height: 40 });
   button.setAttribute('data-testid', 'lyricsButton');
@@ -434,14 +587,15 @@ test('history distinguishes startup buffering from a later stall and keeps old t
   history.ownerDocument = { createElement: () => createElement() };
   history.querySelector = selector => selector === 'ul' ? list : createElement();
   const view = pipViewModule.create({ document: { querySelector: () => history } }, {});
-  const recent = ['buffering_timeout', 'playback_timeout', 'timeout', 'player_error'].map(reason => ({
+  const recent = ['buffering_timeout', 'playback_timeout', 'timeout', 'player_error', 'recording_mismatch'].map(reason => ({
     result: 'found', artist: 'Artist', title: 'Song', checkedAt: '2026-12-07T22:45:15.123Z',
     playback: { status: 'failed', reason },
   }));
-  view.setVideoHistory({ total: 4, found: 4, recent });
+  view.setVideoHistory({ total: recent.length, found: recent.length, recent });
   assert.deepEqual(list.children.map(row => row.textContent), [
     'Artist — Song · Buffering timed out', 'Artist — Song · Playback stalled',
     'Artist — Song · Video timed out', 'Artist — Song · Playback failed',
+    'Artist — Song · Recording mismatch',
   ]);
 });
 
@@ -560,7 +714,7 @@ test('seek slider ignores keyboard-generated clicks and preserves pointer seekin
   }
 });
 
-test('late React timestamps enable seeking and stale lyric clicks cannot seek a changed track', () => {
+function timedLyricFixture() {
   const span = createElement();
   span.textContent = 'A lyric from the current song';
   const row = createElement();
@@ -571,19 +725,30 @@ test('late React timestamps enable seeking and stale lyric clicks cannot seek a 
   scroller.querySelectorAll = () => [row];
   const audio = { duration: 180, currentTime: 60, paused: true };
   const document = {
-    querySelector() { return null; },
+    querySelector(selector) {
+      return selector.includes('playerControlsContainer') ? { closest: () => this } : null;
+    },
     querySelectorAll(selector) {
       if (selector === 'audio, video') return [audio];
       if (selector.includes('AudioVideoLyrics-scroller')) return [scroller];
       return [];
     },
   };
-  const { source } = createAdapterHarness(document);
+  const mediaSession = { metadata: { title: 'Song', artist: 'Artist' } };
+  const { source } = createAdapterHarness(document, { mediaSession });
+  const setTiming = (startOffset, words = [span.textContent]) => {
+    row.__reactFiber$fixture = {
+      memoizedProps: { lines: [{ startOffset, spans: words.map(text => ({ text })) }] },
+    };
+  };
+  return { source, mediaSession, audio, span, setTiming };
+}
+
+test('late React timestamps enable seeking and stale lyric clicks cannot seek a changed track', () => {
+  const { source, audio, span, setTiming } = timedLyricFixture();
   assert.equal(source.createLyricsSnapshot().lines[0].seekable, false);
   // Plex can attach timing props after the lyric DOM is already visible.
-  row.__reactFiber$fixture = {
-    memoizedProps: { lines: [{ startOffset: 12000, spans: [{ text: span.textContent }] }] },
-  };
+  setTiming(12000);
   const ready = source.createLyricsSnapshot();
   assert.equal(ready.lines[0].seekable, true);
   assert.equal(ready.lines[0].startTime, 12);
@@ -596,4 +761,51 @@ test('late React timestamps enable seeking and stale lyric clicks cannot seek a 
   audio.currentTime = 2;
   source.seekToLyricLine(0, displayedHash);
   assert.equal(audio.currentTime, 2, 'a click on the previous snapshot must not seek the next song');
+});
+
+test('lyric timestamps require matching React text and an actual offset, including zero', () => {
+  const { source, audio, span, setTiming } = timedLyricFixture();
+  for (const offset of [null, '', ' ', false, -1]) {
+    setTiming(offset);
+    assert.equal(source.createLyricsSnapshot().lines[0].seekable, false, String(offset));
+  }
+  setTiming(12000);
+  span.textContent = 'Changed lyric';
+  assert.equal(source.createLyricsSnapshot().lines[0].seekable, false, 'same row count with stale React props');
+  setTiming(0, ['Changed ', 'lyric']);
+  assert.equal(source.createLyricsSnapshot().lines[0].seekable, true);
+  source.seekToLyricLine(0, pipCore.hashText(span.textContent));
+  assert.equal(audio.currentTime, 0);
+});
+
+test('a missing Media Session still shows active lyrics without allowing an unverified seek', () => {
+  const { source, mediaSession, setTiming } = timedLyricFixture();
+  setTiming(12000);
+  mediaSession.metadata = null;
+  const snapshot = source.createLyricsSnapshot();
+  assert.equal(snapshot.activeIndex, 0);
+  assert.equal(snapshot.lines[0].seekable, false);
+});
+
+test('a new recording cannot seek with the previous lyrics before or after the next render', () => {
+  const { source, mediaSession, audio, span, setTiming } = timedLyricFixture();
+  setTiming(12000);
+  const original = source.createLyricsSnapshot();
+  const hash = pipCore.hashText(span.textContent);
+  assert.equal(original.lines[0].seekable, true);
+  mediaSession.metadata = { title: 'New song', artist: 'Artist' };
+  source.seekToLyricLine(0, hash);
+  assert.equal(audio.currentTime, 60);
+  const stale = source.createLyricsSnapshot();
+  assert.equal(stale.activeIndex, -1);
+  assert.equal(stale.lines[0].seekable, false);
+  source.seekToLyricLine(0, hash);
+  assert.equal(audio.currentTime, 60);
+  setTiming(17000);
+  const current = source.createLyricsSnapshot();
+  assert.equal(current.lines[0].seekable, true);
+  source.seekToLyricLine(0, hash, original.revision);
+  assert.equal(audio.currentTime, 60, 'an old click cannot be reused even when the text matches');
+  source.seekToLyricLine(0, hash, current.revision);
+  assert.equal(audio.currentTime, 16.5);
 });

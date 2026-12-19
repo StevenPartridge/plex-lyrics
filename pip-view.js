@@ -1,4 +1,6 @@
 ((root) => {
+  // Below this height the full transport would overlap the rating and lyrics dock.
+  const MIN_FULL_COMPACT_HEIGHT = 212;
   const historyLabels = {
     track_missing: 'Track missing',
     video_missing: 'Video missing',
@@ -10,6 +12,7 @@
     startup_timeout: 'Video start timed out',
     buffering_timeout: 'Buffering timed out',
     playback_timeout: 'Playback stalled',
+    recording_mismatch: 'Recording mismatch',
   };
 
   function historyLabel(row) {
@@ -26,6 +29,7 @@
     let preferences = core.normalizePreferences(initialPreferences);
     let lastPresentationHidden = null;
     let lastRenderedPlaybackSnapshot = null;
+    let pendingRating = null;
     let lastSignature = '';
     let scrollAnimationFrame = null;
     let lyricMeasureKey = '';
@@ -61,7 +65,9 @@
     }
     const controller = pipDocument.querySelector('.plc-controller');
     if (pipDocument.body.dataset.layout === 'tiny') return 32;
-    if (pipDocument.body.dataset.layout === 'slim') return 88;
+    if (pipDocument.body.dataset.layout === 'slim') {
+      return pipWindow.innerWidth >= 240 ? MIN_FULL_COMPACT_HEIGHT : 88;
+    }
     const identity = pipDocument.querySelector('.plc-identity');
     const transport = pipDocument.querySelector('.plc-transport');
     const playbackStack = pipDocument.querySelector('.plc-playback-stack');
@@ -90,7 +96,7 @@
       + getStylePixels(volumeStyle, 'paddingTop')
       + getStylePixels(volumeStyle, 'paddingBottom');
     const controllerGap = getStylePixels(controllerStyle, 'rowGap');
-    return Math.ceil(
+    return Math.max(MIN_FULL_COMPACT_HEIGHT, Math.ceil(
       Math.max(
         playbackHeight + bottomDock.getBoundingClientRect().height + controllerGap,
         volumeHeight,
@@ -99,7 +105,7 @@
       + controllerGap
       + getStylePixels(controllerStyle, 'paddingTop')
       + getStylePixels(controllerStyle, 'paddingBottom'),
-    );
+    ));
   }
 
   function createToolButton(pipDocument, action, text, label) {
@@ -790,8 +796,14 @@
           return;
         }
         ratingPanel.dataset.pending = 'true';
-        const saved = await source.setRating(rating);
+        const request = new AbortController();
+        pendingRating = request;
+        const saved = await source.setRating(rating, {
+          track: lastRenderedPlaybackSnapshot, signal: request.signal,
+        });
         delete ratingPanel.dataset.pending;
+        pendingRating = null;
+        if (request.signal.aborted || !isPipOpen()) return;
         if (!saved) {
           setRatingPickerOpen(pipDocument, false, { focusTrigger: true });
           source.showToast('Rating unavailable', 'Plex did not expose its player rating control for this track.');
@@ -1204,7 +1216,7 @@
     }
 
     if (!lyricsHidden && (options.force || lastPresentationHidden === true)) {
-      pipWindow.requestAnimationFrame(scrollActiveLine);
+      scheduleActiveLineScroll();
     }
     pipWindow.requestAnimationFrame(() => syncVolumeRangeLength(pipDocument));
     lastPresentationHidden = lyricsHidden;
@@ -1226,7 +1238,9 @@
     const width = Number(pipWindow.innerWidth) || 320;
     const height = Number(pipWindow.innerHeight) || 600;
     const lyricsVisible = preferences.lyricsMode !== 'hidden';
-    const needsSlim = (width < 320 && (lyricsVisible || width < 240)) || (lyricsVisible && height < 560);
+    const needsSlim = lyricsVisible
+      ? width < 320 || height < 560
+      : width < 240 || height < MIN_FULL_COMPACT_HEIGHT;
     const layout = preferences.controlsMode === 'minimal' || width < 220 || (lyricsVisible && height < 180)
       ? 'tiny' : (needsSlim ? 'slim' : 'full');
     pipDocument.body.dataset.layout = layout;
@@ -1526,6 +1540,14 @@
     viewport.scrollTop = 0;
   }
 
+  function scheduleActiveLineScroll() {
+    cancelLyricsScrollAnimation();
+    scrollAnimationFrame = pipWindow.requestAnimationFrame(() => {
+      scrollAnimationFrame = null;
+      scrollActiveLine();
+    });
+  }
+
   function scrollActiveLine() {
     const pipDocument = getPipDocument();
     if (!pipDocument) {
@@ -1547,7 +1569,7 @@
     animateViewportScroll(viewport, targetTop);
   }
 
-  function createLineElement(pipDocument, line, index) {
+  function createLineElement(pipDocument, line, index, revision) {
     const element = pipDocument.createElement(line.empty ? 'div' : 'p');
     element.dataset.index = String(index);
     element.dataset.empty = line.empty ? 'true' : 'false';
@@ -1556,7 +1578,7 @@
       element.textContent = line.text;
       element.addEventListener('click', () => {
         if (element.dataset.seekable === 'true') {
-          source.seekToLyricLine(index, element.dataset.textHash);
+          source.seekToLyricLine(index, element.dataset.textHash, revision);
         }
       });
       element.addEventListener('keydown', (event) => {
@@ -1564,7 +1586,7 @@
           return;
         }
         event.preventDefault();
-        source.seekToLyricLine(index, element.dataset.textHash);
+        source.seekToLyricLine(index, element.dataset.textHash, revision);
       });
     }
     updateLineElement(element, line);
@@ -1628,13 +1650,14 @@
       linesRoot.replaceChildren(state);
       return;
     }
-    if (canPatchLines(linesRoot, snapshot)) {
+    if (linesRoot.dataset.revision === String(snapshot.revision) && canPatchLines(linesRoot, snapshot)) {
       snapshot.lines.forEach((line, index) => updateLineElement(linesRoot.children[index], line));
       return;
     }
     linesRoot.dataset.kind = 'lyrics';
+    linesRoot.dataset.revision = String(snapshot.revision);
     delete linesRoot.dataset.emptyState;
-    linesRoot.replaceChildren(...snapshot.lines.map((line, index) => createLineElement(pipDocument, line, index)));
+    linesRoot.replaceChildren(...snapshot.lines.map((line, index) => createLineElement(pipDocument, line, index, snapshot.revision)));
   }
 
   function renderPip(snapshot = null, options = {}) {
@@ -1651,11 +1674,11 @@
 
     const nowPlaying = source.getNowPlayingSnapshot();
     const trackChanged = core.hasTrackChanged(lastRenderedPlaybackSnapshot, nowPlaying);
-    lastRenderedPlaybackSnapshot = {
-      artist: nowPlaying.artist,
-      title: nowPlaying.title,
-    };
+    if (core.getPlaybackKey(nowPlaying)) {
+      lastRenderedPlaybackSnapshot = { artist: nowPlaying.artist, title: nowPlaying.title };
+    }
     if (trackChanged) {
+      pendingRating?.abort();
       resetLyricsViewportToTop(viewport);
       setRatingPickerOpen(pipDocument, false);
     }
@@ -1686,7 +1709,7 @@
     if (trackChanged) {
       resetLyricsViewportToTop(viewport);
     } else if (snapshot.activeIndex >= 0 && !viewport.hidden) {
-      pipWindow.requestAnimationFrame(scrollActiveLine);
+      scheduleActiveLineScroll();
     } else {
       viewport.scrollTop = previousScrollTop;
     }
@@ -1765,6 +1788,7 @@
       },
       syncVolumeRangeLength,
       teardown() {
+        pendingRating?.abort();
         cancelLyricsScrollAnimation();
         lastRenderedPlaybackSnapshot = null;
         lastSignature = '';

@@ -39,7 +39,7 @@
     <label>Height <input id="pip-height" type="number" min="96" max="2000" value="600"></label>
   </aside>
   <iframe id="pip-frame" title="Mock Picture-in-Picture window"></iframe>
-  <div id="plex-fixture">
+  <div id="plex-fixture" class="Player-miniPlayerContainer-demo" data-testid="playerControlsContainer">
     <div data-testid="playerControls">
       <button data-testid="previousButton" aria-label="Previous"></button>
       <button data-testid="pauseButton" aria-label="Pause"></button>
@@ -58,7 +58,6 @@
         </span>
       </div>
     </div>
-    <div data-testid="playerControlsContainer"></div>
     <div class="AudioVideoLyrics-scroller-demo">
       <div class="AudioVideoLyrics-line-demo"><span>I was waiting for the rhythm</span></div>
       <div class="AudioVideoLyrics-line-demo AudioVideoLyrics-isLineSelected-demo"><span>Then the whole room came alive</span></div>
@@ -142,6 +141,7 @@
       if (lyricParam !== null) row.querySelector('span').textContent = lyricParam;
       row.classList.toggle('AudioVideoLyrics-isLineSelected-demo', index === activeLyricIndex);
     });
+    let timedLines;
     if (['noLyrics', 'loadError'].includes(harnessParams.get('state'))) {
       const empty = document.createElement('div');
       empty.className = 'EmptyPage-demo';
@@ -149,7 +149,7 @@
         ? 'There was an error loading the lyrics' : 'No lyrics available';
       document.querySelector('[class*="AudioVideoLyrics-scroller"]').replaceChildren(empty);
     } else {
-      const timedLines = lyricRows.map((row, index) => ({
+      timedLines = lyricRows.map((row, index) => ({
         startOffset: 12_000 + (index * 22_000),
         endOffset: index + 1 < lyricRows.length ? 12_000 + ((index + 1) * 22_000) : -1,
         spans: [{ text: lyricRows[index].textContent.trim() }],
@@ -180,6 +180,7 @@
       if (harnessParams.has('simulateTrackLyrics')) {
         lyricRows.forEach((row, index) => {
           row.querySelector('span').textContent = `New song lyric ${index + 1}`;
+          if (timedLines) timedLines[index].spans[0].text = row.textContent.trim();
         });
         setActiveLyricIndex(0);
         const lyricStepMs = Math.max(0, Number(harnessParams.get('lyricStepMs')) || 0);

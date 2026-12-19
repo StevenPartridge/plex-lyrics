@@ -16,6 +16,7 @@
     const LYRICS_SCROLLER_SELECTOR = '[class*="AudioVideoLyrics-scroller"]';
     const LYRICS_LINE_SELECTOR = 'div[class*="AudioVideoLyrics-line-"]';
     const LYRICS_AUTO_OPEN_COOLDOWN_MS = 1800;
+    const PLAYER_CONTAINER = '[class*="Player-miniPlayerContainer-"], [class*="Player-fullPlayerContainer-"]';
     const PLEX_RATING_HOVER_SETTLE_MS = 180;
     const RATING_CONTROL_SELECTORS = [
       '[class*="PlayerControlsMetadata-ratingContainer"] [role="slider"]',
@@ -25,6 +26,7 @@
     ];
     let cachedArtworkTrackKey = '';
     let cachedArtworkUrl = '';
+    let lastLyrics = null;
     let lastLyricsOpenAttemptAt = 0;
     const scheduleUpdate = typeof options.scheduleUpdate === 'function'
       ? options.scheduleUpdate
@@ -161,29 +163,27 @@
   }
 
   function getPlayerControlRoot() {
-    return document.querySelector('[data-testid="playerControls"]') || document;
+    return document.querySelector('[data-testid="playerControlsContainer"]')
+      || document.querySelector('[data-testid="playerControls"]');
   }
 
   function findPlayerControl(type) {
     const selectors = PLAYER_CONTROL_SELECTORS[type] || [];
-    const playerControlRoot = getPlayerControlRoot();
-    const roots = playerControlRoot === document ? [document] : [playerControlRoot, document];
-    for (const root of roots) {
-      for (const selector of selectors) {
-        const control = root.querySelector(selector);
-        if (isVisibleEnabledControl(control)) {
-          return control;
-        }
-      }
+    const container = getPlayerControlRoot();
+    if (!container) return null;
+    const root = container.querySelector('[data-testid="playerControls"]') || container;
+    for (const selector of selectors) {
+      const control = root.querySelector(selector);
+      if (isVisibleEnabledControl(control)) return control;
     }
     return null;
   }
 
   function getPrimaryMediaElement() {
-    return Array.from(document.querySelectorAll('audio, video')).find((element) => {
-      const duration = Number(element.duration);
-      return Number.isFinite(duration) && duration > 0;
-    }) || document.querySelector('audio, video');
+    const player = getPlayerControlRoot()?.closest?.(PLAYER_CONTAINER);
+    // A preview elsewhere in Plex can have a duration and even be playing.
+    const outputs = player?.querySelectorAll('audio, video');
+    return outputs?.length === 1 ? outputs[0] : null;
   }
 
   function isPlaybackPlaying() {
@@ -305,12 +305,12 @@
   }
 
   function findVolumeButton() {
-    return Array.from(document.querySelectorAll('[data-testid="volumeButton"], button[aria-label*="Volume" i]'))
+    return Array.from(getPlayerControlRoot()?.querySelectorAll('[data-testid="volumeButton"], button[aria-label*="Volume" i]') || [])
       .find(isVisibleEnabledControl) || null;
   }
 
   function findVolumeSlider() {
-    return document.querySelector('[class*="PlayerControls-volumeSlider"] [role="slider"]');
+    return getPlayerControlRoot()?.querySelector('[class*="PlayerControls-volumeSlider"] [role="slider"]');
   }
 
   function getVolumeSnapshot() {
@@ -347,10 +347,6 @@
       return;
     }
 
-    if (button && volumeState.muted) {
-      clickButton(button);
-    }
-
     const thumb = findVolumeSlider();
     const track = thumb && thumb.closest('[class*="PlayerControls-volumeSlider"]');
     if (!track) {
@@ -358,9 +354,14 @@
       return;
     }
     const rect = track.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     const x = rect.left + (rect.width / 2);
-    const y = rect.bottom - ((percentage / 100) * rect.height);
+    // MouseEvent uses integer client coordinates. Choose the nearest slider pixel.
+    const y = Math.round(rect.bottom - ((percentage / 100) * rect.height));
     const target = document.elementFromPoint(x, clamp(y, rect.top + 1, rect.bottom - 1)) || track;
+    if (target !== track && !track.contains(target)) return;
+    if (button && volumeState.muted) clickButton(button);
+    if (!target.isConnected) return;
     dispatchMouseEvent(target, 'mousedown', x, y);
     dispatchMouseEvent(target, 'mouseup', x, y);
     dispatchMouseEvent(target, 'click', x, y);
@@ -368,8 +369,10 @@
   }
 
   function findPlexRatingControl() {
+    const root = getPlayerControlRoot();
+    if (!root) return null;
     for (const selector of RATING_CONTROL_SELECTORS) {
-      const control = Array.from(document.querySelectorAll(selector)).find(isVisibleEnabledControl);
+      const control = Array.from(root.querySelectorAll(selector)).find(isVisibleEnabledControl);
       if (control) {
         return control;
       }
@@ -452,74 +455,76 @@
       || findPlexRatingGestureSurface(control);
   }
 
-  function setPlexRating(stars) {
+  function setPlexRating(stars, { track = navigator.mediaSession?.metadata, signal } = {}) {
     const rating = clamp(Math.round((Number(stars) || 0) * 2) / 2, 0.5, 5);
+    const key = core.getPlaybackKey(track);
+    const media = getPrimaryMediaElement();
+    const src = media?.currentSrc;
+    const current = () => !signal?.aborted && key && core.getPlaybackKey(navigator.mediaSession?.metadata) === key
+      && getPrimaryMediaElement() === media && media?.currentSrc === src;
     const snapshot = getPlexRatingSnapshot();
-    if (!snapshot.available || !snapshot.control) {
-      return Promise.resolve(false);
-    }
-    const control = snapshot.control;
-    const gestureSurface = findPlexRatingGestureSurface(control);
-    const coordinateSurface = findPlexRatingCoordinateSurface(control);
-    const rect = coordinateSurface.getBoundingClientRect();
+    if (!snapshot.available || !current()) return Promise.resolve(false);
 
-    return new Promise((resolve) => {
-      if (control.getAttribute('role') === 'slider') {
-        try {
-          control.focus({ preventScroll: true });
-        } catch (error) {
-          control.focus();
-        }
-        const hoverX = rect.left + (rect.width / 2);
-        const hoverY = rect.top + (rect.height / 2);
-        dispatchRatingHover(gestureSurface, hoverX, hoverY);
-        window.setTimeout(() => {
-          const currentControl = control.isConnected ? control : findPlexRatingControl();
-          if (!currentControl) {
-            resolve(false);
-            return;
-          }
-          const currentGestureSurface = findPlexRatingGestureSurface(currentControl);
-          const currentCoordinateSurface = findPlexRatingCoordinateSurface(currentControl);
-          const point = getPlexRatingPoint(currentCoordinateSurface, rating, snapshot.maximum);
-          dispatchPointerEvent(currentGestureSurface, 'pointermove', point.x, point.y, 0);
-          dispatchPointerEvent(currentGestureSurface, 'pointerdown', point.x, point.y, 1);
-          window.requestAnimationFrame(() => {
-            const releasedControl = currentControl.isConnected ? currentControl : findPlexRatingControl();
-            if (!releasedControl) {
-              resolve(false);
-              return;
-            }
-            const releasedSurface = findPlexRatingGestureSurface(releasedControl);
-            const releasedCoordinateSurface = findPlexRatingCoordinateSurface(releasedControl);
-            const releasedPoint = getPlexRatingPoint(releasedCoordinateSurface, rating, snapshot.maximum);
-            dispatchPointerEvent(releasedSurface, 'pointermove', releasedPoint.x, releasedPoint.y, 1);
-            dispatchPointerEvent(releasedSurface, 'pointerup', releasedPoint.x, releasedPoint.y, 0);
-            scheduleUpdate(120);
-            resolve(true);
-          });
-        }, PLEX_RATING_HOVER_SETTLE_MS);
-      } else {
-        const hoverX = rect.left + (rect.width / 2);
-        const hoverY = rect.top + (rect.height / 2);
-        dispatchRatingHover(gestureSurface, hoverX, hoverY);
-        window.setTimeout(() => {
-          const currentControl = control.isConnected ? control : findPlexRatingControl();
-          if (!currentControl) {
-            resolve(false);
-            return;
-          }
-          const currentGestureSurface = findPlexRatingGestureSurface(currentControl);
-          const currentCoordinateSurface = findPlexRatingCoordinateSurface(currentControl);
-          const { x, y } = getPlexRatingPoint(currentCoordinateSurface, rating, snapshot.maximum);
-          dispatchMouseEvent(currentControl, 'mousemove', x, y);
-          dispatchMouseEvent(currentControl, 'mousedown', x, y);
-          dispatchMouseEvent(currentControl, 'mouseup', x, y);
-          dispatchMouseEvent(currentControl, 'click', x, y);
-          scheduleUpdate(120);
-          resolve(true);
-        }, PLEX_RATING_HOVER_SETTLE_MS);
+    const control = snapshot.control;
+    const slider = control.getAttribute('role') === 'slider';
+    const rect = findPlexRatingCoordinateSurface(control).getBoundingClientRect();
+    if (slider) {
+      try {
+        control.focus({ preventScroll: true });
+      } catch (error) {
+        control.focus();
       }
+    }
+    dispatchRatingHover(findPlexRatingGestureSurface(control), rect.left + rect.width / 2, rect.top + rect.height / 2);
+
+    // Plex can replace a control on hover or during the gesture. Reacquire only
+    // while the same PiP session, recording and now-playing identity own it.
+    return new Promise((resolve) => {
+      let pressed;
+      let frame;
+      function finish(saved) {
+        signal?.removeEventListener('abort', cancel);
+        if (saved) scheduleUpdate(120);
+        resolve(saved);
+      }
+      function cancel() {
+        window.clearTimeout(timer);
+        if (frame) window.cancelAnimationFrame(frame);
+        const surface = pressed;
+        pressed = null;
+        if (surface) dispatchPointerEvent(surface, 'pointercancel', rect.left, rect.top, 0);
+        finish(false);
+      }
+      const timer = window.setTimeout(() => {
+        const target = current() && findPlexRatingControl();
+        if (!target || (target.getAttribute('role') === 'slider') !== slider) return cancel();
+        const point = getPlexRatingPoint(findPlexRatingCoordinateSurface(target), rating, snapshot.maximum);
+        if (!slider) {
+          for (const event of ['mousemove', 'mousedown', 'mouseup', 'click']) {
+            if (!current() || !target.isConnected) return cancel();
+            dispatchMouseEvent(target, event, point.x, point.y);
+          }
+          return finish(true);
+        }
+        const surface = findPlexRatingGestureSurface(target);
+        dispatchPointerEvent(surface, 'pointermove', point.x, point.y, 0);
+        if (!current()) return cancel();
+        pressed = surface;
+        dispatchPointerEvent(surface, 'pointerdown', point.x, point.y, 1);
+        if (signal?.aborted) return;
+        frame = window.requestAnimationFrame(() => {
+          const released = current() && findPlexRatingControl();
+          if (!released || released.getAttribute('role') !== 'slider') return cancel();
+          const releaseSurface = findPlexRatingGestureSurface(released);
+          const release = getPlexRatingPoint(findPlexRatingCoordinateSurface(released), rating, snapshot.maximum);
+          dispatchPointerEvent(releaseSurface, 'pointermove', release.x, release.y, 1);
+          if (!current()) return cancel();
+          dispatchPointerEvent(releaseSurface, 'pointerup', release.x, release.y, 0);
+          finish(true);
+        });
+      }, PLEX_RATING_HOVER_SETTLE_MS);
+      if (signal?.aborted) cancel();
+      else signal?.addEventListener('abort', cancel, { once: true });
     });
   }
 
@@ -562,14 +567,16 @@
     return fiberKey ? element[fiberKey] : null;
   }
 
-  function isTimedLyricsLineData(value) {
-    return Boolean(value)
-      && typeof value === 'object'
-      && Array.isArray(value.spans)
-      && Number.isFinite(Number(value.startOffset));
+  function matchesLyricRow(line, text) {
+    if (!Array.isArray(line?.spans)) return false;
+    const offset = line.startOffset;
+    if (typeof offset !== 'number' && !(typeof offset === 'string' && offset.trim())) return false;
+    if (!Number.isFinite(Number(offset)) || Number(offset) < 0) return false;
+    const words = line.spans.map(span => span?.text);
+    return core.cleanText(words.join('')) === text || core.cleanText(words.join(' ')) === text;
   }
 
-  function findTimedLyricsLineData(element, expectedLineCount) {
+  function findTimedLyricsLineData(element, texts) {
     const firstFiber = getReactFiber(element);
     if (!firstFiber) {
       return null;
@@ -590,8 +597,8 @@
       for (const props of propsCandidates) {
         const lines = props && props.lines;
         if (Array.isArray(lines)
-          && lines.length === expectedLineCount
-          && lines.every(isTimedLyricsLineData)) {
+          && lines.length === texts.length
+          && lines.every((line, index) => matchesLyricRow(line, texts[index]))) {
           return lines;
         }
       }
@@ -600,19 +607,29 @@
     return null;
   }
 
-  function getTimedLyricStartTimes(scroller, rows) {
+  function getTimedLyricStartTimes(scroller, rows, texts) {
     if (!scroller || !rows.length) {
       return [];
     }
-    const lineData = findTimedLyricsLineData(rows[0], rows.length)
-      || findTimedLyricsLineData(scroller, rows.length);
-    if (!lineData) {
-      return [];
+    const normalized = texts.map(core.cleanText);
+    const lineData = findTimedLyricsLineData(rows[0], normalized)
+      || findTimedLyricsLineData(scroller, normalized);
+    return lineData?.map(line => Number(line.startOffset) / 1000) || [];
+  }
+
+  // Metadata, rendered rows and React timing props can arrive in separate updates.
+  // A selected-row change alone cannot establish that a retained sheet is current.
+  function lyricRevision(key, texts, startTimes) {
+    if (!key || !texts.some(Boolean)) return null;
+    const text = texts.join('\n');
+    const timing = startTimes.join(',');
+    if (lastLyrics?.text === text) {
+      if (lastLyrics.key === key && lastLyrics.timing === timing) return lastLyrics.revision;
+      if (lastLyrics.key !== key && (!timing || !lastLyrics.timing || lastLyrics.timing === timing)) return null;
     }
-    return lineData.map((line) => {
-      const startOffset = Number(line.startOffset);
-      return Number.isFinite(startOffset) && startOffset >= 0 ? startOffset / 1000 : null;
-    });
+    const revision = (lastLyrics?.revision || 0) + 1;
+    lastLyrics = { key, text, timing, revision };
+    return revision;
   }
 
   function createSnapshot({ browsing = false } = {}) {
@@ -627,14 +644,17 @@
     }
     const scroller = findLyricsScroller();
     const rows = scroller ? Array.from(scroller.querySelectorAll(LYRICS_LINE_SELECTOR)) : [];
-    const startTimes = getTimedLyricStartTimes(scroller, rows);
-    const lines = rows.map((row, index) => {
-      const text = getLyricLineText(row);
+    const texts = rows.map(getLyricLineText);
+    const startTimes = getTimedLyricStartTimes(scroller, rows, texts);
+    const key = core.getPlaybackKey(navigator.mediaSession?.metadata);
+    const revision = lyricRevision(key, texts, startTimes);
+    const stale = key && !revision;
+    const lines = texts.map((text, index) => {
       return {
         text,
-        active: hasClassPart(row, 'AudioVideoLyrics-isLineSelected'),
+        active: !stale && hasClassPart(rows[index], 'AudioVideoLyrics-isLineSelected'),
         empty: text.length === 0,
-        startTime: startTimes[index] ?? null,
+        startTime: revision ? startTimes[index] ?? null : null,
       };
     });
     const activeIndex = lines.findIndex((line) => line.active);
@@ -652,6 +672,7 @@
     });
     return {
       mode,
+      revision,
       lines,
       activeIndex,
       hasLyrics: textLineCount > 0,
@@ -666,8 +687,9 @@
     };
   }
 
-  function seekToLyricLine(index, expectedTextHash) {
+  function seekToLyricLine(index, expectedTextHash, expectedRevision = lastLyrics?.revision) {
     const snapshot = createSnapshot();
+    if (!expectedRevision || expectedRevision !== snapshot.revision) return;
     const line = snapshot.lines[index];
     if (!line || !line.seekable || String(core.hashText(line.text)) !== String(expectedTextHash)) {
       return;
