@@ -290,12 +290,14 @@
             width: Math.max(0, Number(openedPipWindow.outerWidth) - Number(openedPipWindow.innerWidth)) || 0,
             height: Math.max(0, Number(openedPipWindow.outerHeight) - Number(openedPipWindow.innerHeight)) || 0,
           };
+          let saveHistory = false;
           pipView = viewModule.create(openedPipWindow, source, {
             changeFontSize,
             changeControlsMode,
             close: closePip,
             scheduleUpdate,
             toggleLyrics,
+            setSaveHistory(enabled) { saveHistory = enabled; },
             setQueuedVideos(enabled) {
               if (!enabled) {
                 queuedVideoSession?.stop();
@@ -310,10 +312,10 @@
               }
               const session = window.PlexLyricsPipQueuedVideo.create(window, openedPipWindow, source, {
                 findVideo: window.PlexLyricsPipVideoCatalog.create(window, (entry, match, diagnostics) => {
-                  updateHistory(history.record(entry, match, diagnostics));
+                  if (saveHistory && queuedVideoSession === session) updateHistory(history.record(entry, match, diagnostics));
                 }),
                 onPlayback(match, status, reason) {
-                  updateHistory(history.recordPlayback(match, status, reason));
+                  if (saveHistory && queuedVideoSession === session) updateHistory(history.recordPlayback(match, status, reason));
                 },
                 onNext(entry, matched) { pipView?.setNextTrack(entry, matched); },
                 createPlayer: (callbacks) => window.PlexLyricsPipVideo.createQueuedPlayer(window, openedPipWindow, callbacks),
@@ -323,13 +325,13 @@
                 onStop() {
                   if (queuedVideoSession !== session) return;
                   queuedVideoSession = null;
+                  saveHistory = false;
                   pipView?.setQueuedVideoState(false, '');
                   pipView?.setNextTrack(window.PlexLyricsPipQueue.read(window)?.upcoming[0]);
                 },
               });
               queuedVideoSession = session;
               session.start();
-              refreshHistory(session);
             },
             setupVideoSound() {
               queuedVideoSession?.setup();

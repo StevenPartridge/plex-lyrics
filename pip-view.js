@@ -577,7 +577,7 @@
       .plc-layout-button:hover, .plc-layout-button[aria-expanded="true"] { color: var(--gold-bright); background: #303744; }
       .plc-layout-menu {
         position: fixed; top: 30px; right: 4px; z-index: 11;
-        width: min(196px, calc(100vw - 8px)); max-height: calc(100% - 34px);
+        width: min(252px, calc(100vw - 8px)); max-height: calc(100% - 34px);
         overflow-y: auto; padding: 4px; border: 1px solid #46505e; border-radius: 7px;
         background: #171d27; box-shadow: 0 6px 24px #0009; scrollbar-width: thin;
       }
@@ -590,6 +590,8 @@
       .plc-layout-option[aria-pressed="true"] { color: var(--gold-bright); background: #efb44318; }
       .plc-layout-option:disabled { opacity: .45; cursor: default; }
       .plc-queue-video-status { margin: 0 6px 4px; color: #cbd2dd; font-size: 11px; }
+      .plc-disclosure { display: block; margin: 4px 6px; font-size: 12px; line-height: 1.4; color: #cbd2dd; }
+      .plc-layout-menu { overflow-wrap: anywhere; }
       .plc-layout-font { display: flex; border-top: 1px solid #ffffff18; margin-top: 4px; }
       .plc-layout-font button { text-align: center; }
       body[data-layout="full"] .plc-volume-value { transform: translateX(-8px); }
@@ -1048,14 +1050,33 @@
       closeLayoutMenu();
       layoutButton.focus();
     });
+    function describe(input, id, text) {
+      const note = pipDocument.createElement('span');
+      note.className = 'plc-disclosure';
+      note.id = id;
+      note.textContent = text;
+      input.setAttribute('aria-describedby', id);
+      return note;
+    }
     const queueLabel = pipDocument.createElement('label');
     queueLabel.className = 'plc-layout-option';
     const queueCheckbox = pipDocument.createElement('input');
     queueCheckbox.type = 'checkbox';
     queueCheckbox.dataset.action = 'queuedVideos';
     queueLabel.append(queueCheckbox, ' Play music videos when available');
-    queueLabel.title = 'Search TheAudioDB and Wikidata for YouTube videos';
-    queueCheckbox.setAttribute('aria-description', queueLabel.title);
+    const disclosure = describe(queueCheckbox, 'plc-queue-video-disclosure',
+      'This session shares the current and next artist and title with TheAudioDB. Matches may use Wikidata and YouTube. YouTube videos play automatically. Local match history is optional.');
+    const saveLabel = pipDocument.createElement('label');
+    saveLabel.className = 'plc-layout-option';
+    const save = pipDocument.createElement('input');
+    save.type = 'checkbox';
+    save.dataset.action = 'saveHistory';
+    saveLabel.append(save, ' Save match history locally');
+    saveLabel.appendChild(describe(save, 'plc-save-disclosure',
+      'Includes upcoming songs. Shared by Plex accounts in this browser profile.'));
+    save.addEventListener('change', event => {
+      if (event.isTrusted) handlers.setSaveHistory(save.checked);
+    });
     const queueStatus = pipDocument.createElement('p');
     queueStatus.className = 'plc-queue-video-status';
     queueStatus.setAttribute('role', 'status');
@@ -1079,7 +1100,8 @@
     skipCheckbox.type = 'checkbox';
     skipCheckbox.dataset.action = 'videosOnly';
     skipLabel.append(skipCheckbox, ' Skip songs without videos');
-    skipLabel.title = 'Check up to three songs ahead and skip unmatched songs, including the current one';
+    skipLabel.appendChild(describe(skipCheckbox, 'plc-skip-disclosure',
+      'May skip the current song immediately. Checks up to three songs ahead.'));
     skipCheckbox.addEventListener('change', event => {
       if (event.isTrusted) handlers.setVideosOnly(skipCheckbox.checked);
     });
@@ -1146,7 +1168,7 @@
       copyStatus.hidden = false;
     });
     history.append(summary, counts, recent, download, copyPrompt, copyStatus, manualCopy);
-    layoutMenu.append(menuFonts, menuLyrics, menuNext, queueLabel, skipLabel, queueStatus, setupButton, history);
+    layoutMenu.append(menuFonts, menuLyrics, menuNext, disclosure, saveLabel, queueLabel, skipLabel, queueStatus, setupButton, history);
     pipDocument.addEventListener('pointerdown', (event) => {
       if (!layoutMenu.contains(event.target) && !layoutButton.contains(event.target)) closeLayoutMenu();
     });
@@ -1734,6 +1756,7 @@
         const skipCheckbox = doc.querySelector('[data-action="videosOnly"]');
         skipCheckbox.parentElement.hidden = !enabled;
         if (!enabled) skipCheckbox.checked = false;
+        if (!enabled) doc.querySelector('[data-action="saveHistory"]').checked = false;
         const status = doc.querySelector('.plc-queue-video-status');
         if (status.textContent !== message) status.textContent = message;
         status.hidden = !enabled || !message;

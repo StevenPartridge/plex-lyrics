@@ -623,13 +623,25 @@ function mountVideoMenu(t, handlers = {}, makeElement = () => createElement()) {
   return { view, elements };
 }
 
-test('the video menu only offers skipping while music videos are enabled', t => {
-  const { view, elements } = mountVideoMenu(t);
+test('video and skip decisions have visible, linked disclosures before consent', t => {
+  const calls = [];
+  const { view, elements } = mountVideoMenu(t, {
+    setQueuedVideos: value => calls.push(['videos', value]),
+    setVideosOnly: value => calls.push(['skip', value]),
+  });
   const videos = elements.find(e => e.dataset.action === 'queuedVideos');
   const skip = elements.find(e => e.dataset.action === 'videosOnly');
   assert.equal(videos.parentElement.children[1].trim(), 'Play music videos when available');
-  assert.match(videos.parentElement.title, /TheAudioDB.*Wikidata.*YouTube/);
-  assert.equal(elements.some(e => e.id === 'plc-queue-video-disclosure'), false);
+  const description = input => elements.find(e => e.id === input.getAttribute('aria-describedby'));
+  const disclosure = description(videos);
+  assert.equal(disclosure?.hidden, false);
+  assert.match(disclosure.textContent, /session/i);
+  assert.match(disclosure.textContent, /artist.*title.*TheAudioDB.*Wikidata.*YouTube/s);
+  assert.match(disclosure.textContent, /automatically/);
+  assert.match(disclosure.textContent, /history/i);
+  assert.match(description(skip).textContent, /current song.*three/i);
+  for (const input of [videos, skip]) input.dispatchEvent({ type: 'change', isTrusted: false });
+  assert.deepEqual(calls, []);
   assert.equal(skip.parentElement.hidden, true);
 
   view.setQueuedVideoState(true, '');

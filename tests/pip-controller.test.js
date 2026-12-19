@@ -393,6 +393,45 @@ test('old PiP pagehide callbacks cannot clear a replacement session', async () =
   assert.equal(replacement.closed, true);
 });
 
+test('recording match history requires separate consent and stops on opt-out or session close', async () => {
+  const h = createControllerHarness();
+  const writes = [];
+  let check, playback;
+  h.hostWindow.PlexLyricsPipVideoHistory.create = () => ({
+    async record() { writes.push('check'); },
+    async recordPlayback() { writes.push('playback'); },
+    async summary() { return {}; },
+  });
+  h.hostWindow.PlexLyricsPipVideoCatalog = { create(_host, onCheck) { check = onCheck; } };
+  h.hostWindow.PlexLyricsPipQueuedVideo = {
+    create(_host, _pip, _source, options) {
+      playback = options.onPlayback;
+      return { start() {}, stop: options.onStop, refresh() {} };
+    },
+  };
+  h.controller.start();
+  await h.controller.open();
+  const actions = h.view.handlers;
+  actions.setQueuedVideos(true);
+  check(); playback();
+  assert.deepEqual(writes, []);
+  actions.setSaveHistory(true);
+  check(); playback();
+  assert.deepEqual(writes, ['check', 'playback']);
+  actions.setSaveHistory(false);
+  check(); playback();
+  actions.setSaveHistory(true);
+  const stale = check;
+  actions.setQueuedVideos(false);
+  actions.setQueuedVideos(true);
+  check(); playback();
+  actions.setSaveHistory(true);
+  stale();
+  h.controller.close();
+  check(); playback();
+  assert.deepEqual(writes, ['check', 'playback']);
+});
+
 test('queue matching starts on opt-in, keeps lyrics updating, and stops on toggle or PiP close', async () => {
   const h = createControllerHarness();
   const calls = [];
