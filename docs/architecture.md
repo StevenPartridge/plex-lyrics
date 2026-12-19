@@ -1,6 +1,6 @@
 # Architecture
 
-Plex Lyrics PiP is a store-reviewable Manifest V3 extension made of ordered classic scripts. It has no background process, popup, framework, runtime bundler, or analytics. The listener can opt into matching queued songs through TheAudioDB and Wikidata.
+Plex Lyrics PiP is a Manifest V3 extension made of ordered classic scripts. It has no popup, framework, runtime bundler or analytics. Firefox uses an event-driven background script solely for optional permission checks and requests. Chrome has no background script.
 
 ## Runtime order
 
@@ -13,7 +13,7 @@ Plex Lyrics PiP is a store-reviewable Manifest V3 extension made of ordered clas
 5. `pip-video.js` provides the inline YouTube player, transport controls, and playback clock. While one video plays, an inert second player can cue the next match with autoplay off. Only the active player controls the lyrics surface and reports playback. If sound setup or an autoplay block requires a gesture, the session keeps reusing that iframe.
 6. `plex-queue.js` reads the current occurrence and up to three already-loaded successors in shuffle order.
 7. `video-catalog.js` tries up to three TheAudioDB track searches. When a guest credit moves to the title, an alternate release must match the primary artist, title and MusicBrainz recording ID. If no usable link remains, the catalog checks Wikidata and YouTube metadata. All requests share the same six-second deadline and cancellation signal.
-8. `video-history.js` records each completed lookup and its diagnostic fields in local IndexedDB. The original match object identifies the inserted row for subsequent playback updates, including on cache hits. Playback outcomes leave catalog totals intact. Earlier rows remain readable without a migration.
+8. `video-history.js` records completed lookups only with separate session consent. The original match object identifies the inserted row for subsequent playback updates, including on cache hits. Playback outcomes leave catalog totals intact. IndexedDB version 2 adds a timestamp index to existing checks. On opening PiP and on history access, maintenance removes checks aged 30 days or more and retains at most 500. A new profile gets no database from maintenance. Review, filtered export and confirmed deletion work independently of matching.
 9. `queued-video-session.js` can prepare the immediate successor. Once Plex selects a matched queue occurrence, it pauses the local media element and starts the video. Video completion advances Plex once, and the new selection can start another video. With skipping enabled, the session searches through consecutive misses up to three loaded songs ahead and holds the selected recording during a pending lookup. Each skip requires a fresh selection and a held local recording. Tracking skipped occurrences until video playback stops a repeat-all queue from looping through misses.
 10. `pip-controller.js` creates the lifecycle/controller Module.
 11. `pip-page.js` enforces the one-load guard and starts the controller.
@@ -75,6 +75,10 @@ The known-good CSS remains inside this Implementation so visual behavior and DOM
 
 ## Data and permission scope
 
+The [Firefox consent decision](adr/0007-optional-video-consent-and-history.md) describes the three Firefox-only scripts. On Firefox, the shared controller checks the current optional website content grant before each video opt-in. The isolated bridge reads a boolean from the extension background and forwards revocation. Only a toolbar action can request a grant. The Chrome projection omits the permission scripts, background and Gecko fields.
+
+TheAudioDB has a page-local rolling budget of 30 requests per minute across track, retry and artist lookups. Provider cooldowns survive toggling videos, but contain no song information. A limit leaves playback with Plex. Rate limiting does not grant publication rights. See [provider release checks](marketplace.md#release-checks).
+
 Disabling skipping immediately cancels searches and preparation beyond the immediate successor, even while Plex reloads its queue. Reordering cancels lookups beyond the first match or unresolved candidate. Unsearchable metadata, ambiguous recordings and unverified guest credits cannot authorize a skip. The player checks the current upload's own title and live flag for conflicting performance details using existing iframe messages. A mismatch returns control to Plex and records a playback failure separately from the catalog result.
 
 The video catalog uses one request helper with fixed endpoints. TheAudioDB receives artist and title for track searches or artist alone to recover an absent artist ID. Wikidata receives only the validated MusicBrainz artist ID in a fixed query for the performer’s English song labels and YouTube IDs. The catalog caches the artist results for the session and compares titles locally. It checks up to three distinct candidates through YouTube oEmbed, requiring a matching title and uploader name. A matching music video takes priority over a lyric video. Each service backs off independently after rate limiting. Aborts and service errors leave the lookup unresolved so the queue cannot skip the song on that basis.
@@ -85,7 +89,7 @@ The source manifest matches only `https://app.plex.tv/*`. Packaging removes Fire
 
 ## Verification
 
-`npm run verify` checks source syntax, unit tests, harness contracts and seam regressions, both browser packages, exact runtime files, browser-specific manifests, prohibited debug/network code, archive integrity, Firefox lint, and byte reproducibility.
+`npm run verify` checks source syntax, unit tests, harness contracts and seam regressions, offline Chromium integration tests, both browser packages, exact runtime files, browser-specific manifests, prohibited debug/network code, archive integrity, Firefox lint and byte reproducibility. Browser tests intercept navigations, artwork, provider requests and embeds on a synthetic Plex page. Real IndexedDB and layout run in temporary, isolated contexts.
 
 Visual verification uses `tests/pip-harness.html`. Compare the same expanded, compact, rating-open, and track-change scenarios before and after view changes.
 

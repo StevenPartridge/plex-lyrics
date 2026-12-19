@@ -1,5 +1,11 @@
 # Release checklist
 
+## Video and marketplace review before distribution
+
+- [ ] Use the [maintained listings and privacy policy](marketplace.md) and confirm the public policy URL works. Check every item in [Release checks](marketplace.md#release-checks), including TheAudioDB production access and YouTube player integration and Made for Kids requirements.
+- [ ] Test optional website content permission on Firefox and Zen. Verify denial leaves lyrics working. Grant through the toolbar button, then enable videos in PiP. Revoke in `about:addons` and confirm playback returns to Plex and pending requests stop.
+- [ ] Check Display settings while video plays, including Minimal and Hide controls. Nothing may cover the iframe. Check the video privacy policy and external terms links before opting in.
+
 ## Open polish before the next release
 
 - [ ] Shorten wordy control labels and instructions, especially in the small display menu. Keep the video opt-in and data sharing clear.
@@ -10,7 +16,7 @@
 - [ ] Work on the intended release branch and inspect `git status`.
 - [ ] Confirm unrelated or dirty user changes are preserved.
 - [ ] Read the product guardrails in `AGENTS.md` and relevant ADRs.
-- [ ] Install exactly from the lockfile with `npm ci`.
+- [ ] Install exactly from the lockfile with `npm ci`, then run `npx playwright-core install --only-shell chromium`.
 - [ ] Confirm no debug profiles, recorders, screenshots, traces, or diagnostics are staged.
 
 ## Version and metadata
@@ -46,9 +52,9 @@
 - [ ] On real Plex playback, test open/focus/close, song changes, timed/plain/no/error lyrics, lyric seeking, transport, progress, volume/mute, rating, compact/expanded sizing, and persisted preferences.
 - [ ] Return to Plex and browse its queue or playlists without lyrics reopening, including in controller-only mode. Switch tabs, focus another application, and return to PiP to check all resume paths in each browser.
 - [ ] Confirm ordinary lyrics playback makes no extension network requests and leaves Plex’s queue UI alone.
-- [ ] Enable queued music videos. Confirm TheAudioDB receives only artist and title or artist alone. A direct hit bypasses Wikidata. For a miss, check Wikidata receives only a public artist ID and YouTube oEmbed receives only a video URL. Check a fallback match plays, shows once in history with its source, and exports with the original search attempts. With skipping on, a failed fallback request must leave Plex playing. Disable the option and confirm catalog requests stop.
+- [ ] Enable local history and queued music videos. Confirm TheAudioDB receives only artist and title or artist alone. A direct hit bypasses Wikidata. For a miss, check Wikidata receives only a public artist ID and YouTube oEmbed receives only a video URL. Check a fallback match plays, shows once in history with its source, and exports with the original search attempts. With skipping on, a failed fallback request must leave Plex playing. Disable the option and confirm catalog requests stop.
 - [ ] Check **Skip songs without videos** with two misses between matches. Verify Up next, forward progress in Plex order, and cancellation during a lookup.
-- [ ] Export video history in Zen and Chrome. Verify the JSON includes the checks and curation prompt and PiP stays open.
+- [ ] Confirm history starts off. Enable saving and make an uncached search. Disable videos and open Video matches. Export all and missing-only JSON in Zen and Chrome, check the selected rows and prompt, and verify PiP stays open. Cancel clearing, then clear test records and verify that reopening shows none.
 
 ## Git handoff
 

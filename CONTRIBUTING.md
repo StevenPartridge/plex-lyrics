@@ -16,6 +16,7 @@ Install the pinned developer dependency:
 
 ```sh
 npm ci
+npx playwright-core install --only-shell chromium
 ```
 
 ## Commands
@@ -24,6 +25,7 @@ npm ci
 npm run lint            # syntax, manifest order, shell syntax, debug-probe scan
 npm test                # core, status, controller, queue, video, and release tests
 npm run harness         # rating, lyrics, scheduler, and harness-contract regressions
+npm run test:browser    # offline Chromium network, player geometry and IndexedDB checks
 npm run preview         # uncached visual fixture on localhost:4173
 npm run build           # Firefox and Chrome packages
 npm run verify          # every release-grade automated check

@@ -29,7 +29,7 @@ Plex lyrics are useful, but the web player keeps them tied to the Plex tab. This
 - Makes synced lyric lines clickable (and keyboard accessible) to jump to half a second before that line begins.
 - Distinguishes no lyrics and Plex lyric load errors inside the PiP empty state.
 - Stores the last PiP viewport size, lyric text size, lyric visibility, and media-control mode as local UI preferences.
-- Keeps the toolbar icon passive; there is no popup or background keep-open mode.
+- Uses the Firefox toolbar button to request optional video sharing permission. No popup or background playback is required for lyrics.
 
 ## Browser Support
 
@@ -49,13 +49,14 @@ The public marketplace build injects only on `https://app.plex.tv/*`. Self-hoste
 3. Click `Load Temporary Add-on`.
 4. Select this repository's `manifest.json`.
 5. If Firefox or Zen does not enable it automatically, open the extension's permissions and enable `Access your data for https://app.plex.tv`.
+6. For videos only, click the extension toolbar button on Plex Web and allow website content sharing, or grant it in `about:addons`. You can revoke it there at any time. Each PiP session still starts with videos off.
 
 ### Temporary Chrome Load
 
 1. Open Chrome and go to `chrome://extensions`.
 2. Enable `Developer mode`.
 3. Click `Load unpacked`.
-4. Select this repository folder.
+4. Run `npm run build:chrome` and select the unpacked `chrome/` directory next to the resulting ZIP. The source manifest includes Firefox-only permission scripts.
 
 ## Usage
 
@@ -75,7 +76,7 @@ Resize PiP to switch layouts automatically. The content supports sizes down to 9
 
 **Up next** shows the next song Plex has already loaded, even with videos off. In the smallest layouts, open the display menu to see the full title and artist.
 
-While a song is playing locally in Plex Web, expand PiP, open the display menu (`⋯`) and check **Play music videos when available**. This reveals **Skip songs without videos** and enables YouTube playback for the current PiP session. A small video icon appears when the catalog has a match.
+While a song is playing locally in Plex Web, expand PiP and open the display menu (`⋯`). Review the video privacy notice. If you want to save the first checks, enable **Save match history locally** before checking **Play music videos when available**. Videos play automatically for this PiP session. Skipping is a separate choice. A small video icon appears when the catalog has a match.
 
 With videos enabled, PiP searches TheAudioDB first and tries Wikidata if it finds no usable video link. A matched video takes the place of the lyrics. Play/pause, progress, seeking, and volume control the video. Rating and Previous/Next still operate on the Plex track. **Return to Plex** resumes the recording. Finishing the video advances Plex once. If the browser blocks autoplay, press Play inside the video.
 
@@ -89,11 +90,13 @@ If a search finds no matching track, PiP can retry with simpler punctuation, the
 
 For a remaining miss, PiP uses the artist’s MusicBrainz ID from TheAudioDB to look up videos on Wikidata. If needed, it asks TheAudioDB for an exact artist match first. PiP compares song titles locally, then checks candidate titles and uploader names with YouTube. It prefers a matching music video over a lyric video. These checks can miss alternative spellings and cannot guarantee the same recording or permission to play the video in PiP.
 
-Open the percentage in the display menu to see found and missing counts, recent checks, and **Export history (JSON)**. Each completed search counts once, including searches for upcoming songs. Retries, cached results and request errors add no extra checks. A found link still counts as found if YouTube later fails to play it.
+Open **Video matches** in the display menu, even with videos off, to review, export or clear local checks. Choose **Export missing videos only** to exclude found matches. Clearing requires confirmation and affects every Plex account in this browser profile. It leaves downloads and provider records unchanged.
+
+Saving starts off. While enabled, each completed search counts once, including upcoming songs that might never play. Retries, cached results and request errors add no extra checks. A found link still counts as found if YouTube later fails to play it. Turning videos off or closing PiP resets saving and skipping.
 
 New checks include the source of a match, search attempts, matching strategy, returned catalog artist, title and track ID when available. A fallback match appears as **Found via Wikidata** and counts once. The export keeps the original TheAudioDB attempts and the Wikidata outcome together. The latest playback outcome is recorded separately when available. Older history retains its original fields.
 
-The JSON export includes your listening history and checks for upcoming songs. Review it before sharing. To fill gaps in TheAudioDB, choose **Copy curation prompt**, paste it into a chat with web access, and attach the checks you want to share. The prompt asks the chat to verify official videos for the right recordings and prepare links for you to review. Each new export also includes the same text under `curationPrompt`.
+The JSON export contains listening information and may include upcoming songs. Review it before sharing. **Copy curation prompt** copies instructions for researching missing videos. The export includes the same text under `curationPrompt`. The extension never uploads your file.
 
 ## Manual Smoke Test
 
@@ -117,7 +120,11 @@ The JSON export includes your listening history and checks for upcoming songs. R
 
 ## Privacy
 
-While PiP is open, Up next reads entries already loaded by the local Plex player. Only with videos enabled, PiP sends the artist and song title to TheAudioDB. A fallback can send the artist name alone to TheAudioDB, a public MusicBrainz artist ID to Wikidata and candidate video IDs to YouTube’s metadata service. These requests omit credentials and the page referrer. Browsers can still send the Plex Web origin. The extension caches catalog results in memory for the session. PiP stores catalog check history locally in IndexedDB on the Plex Web origin. Clearing Plex site data removes it.
+While PiP is open, Up next reads the current entry and at most three already-loaded successors. When you enable videos, PiP sends the current and next artist and song title to TheAudioDB. Skipping extends the search to three songs ahead. A fallback can send the artist name alone to TheAudioDB, a public MusicBrainz artist ID to Wikidata and candidate video URLs to YouTube’s metadata service. Catalog requests omit credentials and the page referrer. Browsers can still send the Plex Web origin. Catalog results are cached in memory for the session.
+
+Optional match history lives in IndexedDB on app.plex.tv, shared across Plex accounts and accessible to code on that origin. PiP keeps the latest 500 checks and deletes checks aged 30 days or more when PiP opens or history is accessed. Older records can remain on disk until then. Clearing Plex site data removes history and preferences.
+
+Read the [privacy policy](docs/marketplace.md#privacy-policy). The video feature uses YouTube API Services. By enabling it you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms). See the [Google Privacy Policy](https://policies.google.com/privacy).
 
 Preparing a match loads YouTube’s privacy-enhanced embedded player. YouTube receives the selected video ID, the Plex Web origin, and ordinary player requests from your browser. The extension sends no queue, search query, Plex token, artwork, or lyrics to YouTube. When you explicitly choose a star score, the extension operates Plex Web's existing rating control so Plex can save that rating. The extension saves the expanded PiP size, lyric text size, lyric visibility, and media-control mode in Plex Web origin local storage. Clearing Plex site data clears these preferences.
 
@@ -125,11 +132,15 @@ Preparing a match loads YouTube’s privacy-enhanced embedded player. YouTube re
 
 For a store upload, add the new version's notes to `CHANGELOG.md`, then run `npm run release -- <new-version>`. This command requires a version higher than the current manifest, advances it once, and runs the complete verification workflow. Use the ZIPs reported by that successful release run. A failed verification restores the manifest if it has not been edited concurrently, so the same target version can be retried.
 
-Install the pinned developer tooling with `npm ci`, then run the complete verification workflow:
+Install the pinned development tools and Chromium test shell before verification.
 
 ```sh
+npm ci
+npx playwright-core install --only-shell chromium
 npm run verify
 ```
+
+The automated browser suite uses a separate offline context and local fixtures. See the [marketplace release checks](docs/marketplace.md#release-checks) before distributing a build with videos.
 
 For packaging without the full verification pass, run:
 
