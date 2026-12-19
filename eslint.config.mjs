@@ -26,6 +26,10 @@ export default [
     languageOptions: { globals: { ...globals.webextensions, exportFunction: 'readonly' } },
   },
   {
+    files: ['tools/marketplace-assets.mjs'],
+    languageOptions: { globals: { ...globals.nodeBuiltin, document: 'readonly' } },
+  },
+  {
     files: ['scripts/**/*.mjs', 'eslint.config.mjs'],
     languageOptions: { globals: globals.nodeBuiltin },
     rules: { 'consistent-return': 'error' },

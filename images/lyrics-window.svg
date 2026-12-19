@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Floating lyrics window">
+  <rect width="64" height="64" rx="16" fill="#151924"/>
+  <rect x="9" y="11" width="39" height="33" rx="6" stroke="#ffefd3" stroke-width="4" fill="none"/>
+  <rect x="20" y="22" width="38" height="32" rx="7" stroke="#151924" stroke-width="4" fill="#ffca62"/>
+  <path d="M29 33h20M29 41h13" fill="none" stroke="#151924" stroke-width="4" stroke-linecap="round"/>
+</svg>

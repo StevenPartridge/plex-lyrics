@@ -48,7 +48,7 @@ Open **Display settings → Video matches** even with videos off. Export all che
 
 ## Support
 
-Use [GitHub Issues](https://github.com/StevenPartridge/plex-lyrics/issues) for questions, including privacy concerns. Include your browser and extension versions and steps to reproduce a problem. Keep listening history, exports, account details, server addresses and tokens out of public reports.
+Start with the [troubleshooting guide](troubleshooting.md). Use [GitHub Issues](https://github.com/StevenPartridge/plex-lyrics/issues) for questions, including privacy concerns. Include your browser and extension versions and steps to reproduce a problem. Keep listening history, exports, account details, server addresses and tokens out of public reports.
 
 ## Permissions
 
@@ -59,8 +59,23 @@ Firefox and Zen may require enabling **Access your data for https://app.plex.tv*
 ## Reviewer instructions
 
 1. Use a test Plex account and a locally playing music queue on app.plex.tv. Click **Lyrics PiP**. With videos off, verify lyrics, playback controls and Up next work without catalog or YouTube requests. The page scripts run in the main world to interact with Plex and the PiP document.
-2. On Firefox, first decline website content transmission and verify ordinary playback. Grant permission, then enable videos in **Display settings**. Inspect the provider requests against the table above. Check that **Return to Plex** restores playback.
+2. On Firefox, first decline website content transmission and verify ordinary playback. Grant permission, then enable videos in **Display settings → Music videos**. Inspect the provider requests against the table above. Check that **Return to Plex** restores playback.
 3. On a test queue, enable skipping separately. Confirm it checks at most three loaded successors. Opt into history and select a new, uncached song. Turn videos off. Review and clear the test records without restarting matching. Reopen PiP and verify the session options start off.
+
+## Promotional artwork
+
+Run `npm run assets` after installing the Chromium test shell. It renders six 1280 × 800 PNGs in `build/marketplace-assets/`. The gallery uses the current controller, original fixture text and abstract artwork, with all external requests blocked. Older captures in `images/` and the archived release packet are historical references.
+
+| File | What the listener sees |
+| --- | --- |
+| 01-lyrics.png | A full controller and the highlighted lyric |
+| 02-compact.png | The same song with lyrics hidden |
+| 03-timed.png | Keyboard focus on a line just before the current one |
+| 04-rating.png | An open picker previewing three and a half stars |
+| 05-layout.png | Minimal transport above the lyrics |
+| 06-videos.png | The labeled offline video simulation and Up next |
+
+The [floating lyrics window](../images/lyrics-window.svg) is a proposed promotional mark. Keep the installed icon and extension name unchanged pending a branding review. Check the gallery against the final native build before submission. The video simulation includes test controls. Use it only as a labeled demonstration, and obtain cleared footage for any live player capture.
 
 ## Release checks
 
