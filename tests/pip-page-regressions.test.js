@@ -445,23 +445,58 @@ test('history distinguishes startup buffering from a later stall and keeps old t
   ]);
 });
 
-test('a history download never navigates the PiP window and includes every check and the prompt', async t => {
-  require('../video-history.js');
+function mountVideoMenu(t, handlers = {}, makeElement = () => createElement()) {
   const { pipDocument } = createPipDocument();
   const elements = [];
-  const downloads = [];
-  const timers = [];
-  const checks = [{ title: 'First', result: 'missing' }, { title: 'Second', result: 'found', source: 'Wikidata' }];
   const original = globalThis.document;
   globalThis.document = { documentElement: { lang: 'en' } };
   t.after(() => { globalThis.document = original; });
-  t.mock.method(globalThis, 'setTimeout', callback => timers.push(callback));
   pipDocument.head = createElement();
   pipDocument.addEventListener = () => {};
   pipDocument.createElementNS = (_namespace, name) => pipDocument.createElement(name);
   pipDocument.createElement = name => {
-    const element = createElement();
+    const element = makeElement(name);
     elements.push(element);
+    return element;
+  };
+  const view = pipViewModule.create({ document: pipDocument, requestAnimationFrame: () => 1 }, {}, handlers);
+  view.mount();
+  for (const checkbox of elements.filter(e => e.type === 'checkbox')) {
+    checkbox.parentElement = elements.find(e => e.contains(checkbox));
+  }
+  pipDocument.querySelector = selector => elements.find(e =>
+    selector === '.' + e.className || selector === `[data-action="${e.dataset.action}"]`);
+  return { view, elements };
+}
+
+test('the video menu only offers skipping while music videos are enabled', t => {
+  const { view, elements } = mountVideoMenu(t);
+  const videos = elements.find(e => e.dataset.action === 'queuedVideos');
+  const skip = elements.find(e => e.dataset.action === 'videosOnly');
+  assert.equal(videos.parentElement.children[1].trim(), 'Play music videos when available');
+  assert.match(videos.parentElement.title, /TheAudioDB.*Wikidata.*YouTube/);
+  assert.equal(elements.some(e => e.id === 'plc-queue-video-disclosure'), false);
+  assert.equal(skip.parentElement.hidden, true);
+
+  view.setQueuedVideoState(true, '');
+  assert.equal(videos.checked, true);
+  assert.equal(skip.parentElement.hidden, false);
+  skip.checked = true;
+  view.setQueuedVideoState(false, '');
+  assert.equal(videos.checked, false);
+  assert.equal(skip.parentElement.hidden, true);
+  view.setQueuedVideoState(true, '');
+  assert.equal(skip.checked, false);
+});
+
+test('a history download never navigates the PiP window and includes every check and the prompt', async t => {
+  require('../video-history.js');
+  const downloads = [];
+  const timers = [];
+  const checks = [{ title: 'First', result: 'missing' }, { title: 'Second', result: 'found', source: 'Wikidata' }];
+  t.mock.method(globalThis, 'setTimeout', callback => timers.push(callback));
+  const { elements } = mountVideoMenu(t, { exportChecks: async () => checks }, name => {
+    const element = createElement();
     if (name === 'a') element.click = () => downloads.push({ topLevel: true });
     if (name === 'iframe') {
       element.contentDocument = { createElement: () => ({
@@ -470,10 +505,7 @@ test('a history download never navigates the PiP window and includes every check
       element.remove = () => { element.isConnected = false; };
     }
     return element;
-  };
-  const view = pipViewModule.create({ document: pipDocument, requestAnimationFrame: () => 1 }, {},
-    { exportChecks: async () => checks });
-  view.mount();
+  });
   elements.find(e => e.className === 'plc-video-history').hidden = false;
   const button = elements.find(e => e.dataset.action === 'exportChecks');
   button.dispatchEvent({ type: 'click', isTrusted: true });
@@ -486,7 +518,6 @@ test('a history download never navigates the PiP window and includes every check
   assert.equal(data.catalog, 'TheAudioDB');
   assert.equal(data.fallbackCatalog, 'Wikidata');
   assert.match(data.curationPrompt, /Wikidata/);
-  assert.match(elements.find(e => e.id === 'plc-queue-video-disclosure').textContent, /Wikidata/);
   assert.equal(data.curationPrompt, globalThis.PlexLyricsPipVideoHistory.curationPrompt);
   timers.forEach(callback => callback());
   assert.equal(elements.find(e => e.contentDocument).isConnected, false);

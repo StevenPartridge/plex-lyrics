@@ -75,7 +75,7 @@ Resize PiP to switch layouts automatically. The content supports sizes down to 9
 
 **Up next** shows the next song Plex has already loaded, even with videos off. In the smallest layouts, open the display menu to see the full title and artist.
 
-While a song is playing locally in Plex Web, expand PiP, open the display menu (`⋯`) and check **Play queued music videos on YouTube**. The checkbox lasts for the current PiP session. A small video icon appears when the catalog has a match.
+While a song is playing locally in Plex Web, expand PiP, open the display menu (`⋯`) and check **Play music videos when available**. This reveals **Skip songs without videos** and enables YouTube playback for the current PiP session. A small video icon appears when the catalog has a match.
 
 With videos enabled, PiP searches TheAudioDB first and tries Wikidata if it finds no usable video link. A matched video takes the place of the lyrics. Play/pause, progress, seeking, and volume control the video. Rating and Previous/Next still operate on the Plex track. **Return to Plex** resumes the recording. Finishing the video advances Plex once. If the browser blocks autoplay, press Play inside the video.
 

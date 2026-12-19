@@ -583,7 +583,7 @@
       .plc-layout-option:hover { background: #303744; }
       .plc-layout-option[aria-pressed="true"] { color: var(--gold-bright); background: #efb44318; }
       .plc-layout-option:disabled { opacity: .45; cursor: default; }
-      .plc-queue-video-status, #plc-queue-video-disclosure { margin: 0 6px 4px; color: #cbd2dd; font-size: 11px; }
+      .plc-queue-video-status { margin: 0 6px 4px; color: #cbd2dd; font-size: 11px; }
       .plc-layout-font { display: flex; border-top: 1px solid #ffffff18; margin-top: 4px; }
       .plc-layout-font button { text-align: center; }
       body[data-layout="full"] .plc-volume-value { transform: translateX(-8px); }
@@ -1041,11 +1041,9 @@
     const queueCheckbox = pipDocument.createElement('input');
     queueCheckbox.type = 'checkbox';
     queueCheckbox.dataset.action = 'queuedVideos';
-    queueLabel.append(queueCheckbox, ' Play queued music videos on YouTube');
-    const queueDisclosure = pipDocument.createElement('p');
-    queueDisclosure.id = 'plc-queue-video-disclosure';
-    queueDisclosure.textContent = 'TheAudioDB gets artist and title. For misses, Wikidata gets an artist ID and YouTube checks video IDs. History stays on this device.';
-    queueCheckbox.setAttribute('aria-describedby', queueDisclosure.id);
+    queueLabel.append(queueCheckbox, ' Play music videos when available');
+    queueLabel.title = 'Search TheAudioDB and Wikidata for YouTube videos';
+    queueCheckbox.setAttribute('aria-description', queueLabel.title);
     const queueStatus = pipDocument.createElement('p');
     queueStatus.className = 'plc-queue-video-status';
     queueStatus.setAttribute('role', 'status');
@@ -1136,7 +1134,7 @@
       copyStatus.hidden = false;
     });
     history.append(summary, counts, recent, download, copyPrompt, copyStatus, manualCopy);
-    layoutMenu.append(menuFonts, menuLyrics, menuNext, queueLabel, queueDisclosure, skipLabel, queueStatus, setupButton, history);
+    layoutMenu.append(menuFonts, menuLyrics, menuNext, queueLabel, skipLabel, queueStatus, setupButton, history);
     pipDocument.addEventListener('pointerdown', (event) => {
       if (!layoutMenu.contains(event.target) && !layoutButton.contains(event.target)) closeLayoutMenu();
     });
