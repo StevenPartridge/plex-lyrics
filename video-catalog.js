@@ -10,14 +10,13 @@
   const titleCredit = /\s*[([](?:feat(?:uring)?|ft)\.?\s+([^()\[\]]+)[)\]]$/i;
 
   function plainText(value) {
+    if (typeof value !== 'string') return '';
     return value.normalize('NFKC').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[‐‑‒–—]/g, '-');
   }
 
   function normalized(value) {
-    return typeof value === 'string'
-      ? plainText(value).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-        .replace(/'/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-      : '';
+    return plainText(value).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+      .replace(/'/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   }
 
   // A numeric spelling is only a search hint. The record must independently
@@ -82,8 +81,8 @@
       // A guest may be credited on the title instead. Keep all mix and
       // performance qualifiers and reject a conflicting guest.
       const guest = titleCredit.exec(track);
-      if (guest && normalized(guest[1]) !== normalized(credit[2])) return 0;
-      if (guest) track = track.slice(0, guest.index);
+      if (!guest || normalized(guest[1]) !== normalized(credit[2])) return 0;
+      track = track.slice(0, guest.index);
     }
     const exact = normalized(track) === normalized(title);
     if (!exact && normalized(track.replace(remaster, '')) !== normalized(title.replace(remaster, ''))) return 0;
@@ -93,19 +92,32 @@
 
   function bestRow(artist, title, rows) {
     let best = { reason: 'track_missing', rank: 0 };
+    const track = credits({ artist, title });
     for (const row of rows) {
       const rank = matchRank(artist, title, row);
       if (!rank) {
-        if (!best.row && row) best = { row, reason: 'match_rejected', rank: 0 };
+        // An exact primary artist and bare title can identify the performer
+        // for Wikidata, but cannot establish which recording the link uses.
+        if (!best.rank && track.guest && matchRank(track.artist, track.title, row)) {
+          best = { row, reason: 'match_rejected', rank: 0, missingGuest: true };
+        } else if (!best.row && row) best = { row, reason: 'match_rejected', rank: 0 };
         continue;
       }
       const id = youtubeId(row.strMusicVid);
       if (best.id && !id) continue;
+      if (best.id && id !== best.id && rank === best.rank) {
+        const recording = row.strMusicBrainzID;
+        if (typeof recording !== 'string' || !musicBrainzId.test(recording) || recording !== best.row.strMusicBrainzID) {
+          best.ambiguous = true;
+        }
+      }
       if (!!best.id === !!id && best.rank >= rank) continue;
       let reason = 'matched';
       if (!id) reason = String(row.strMusicVid ?? '').trim() ? 'invalid_video_url' : 'video_missing';
       best = { row, id, reason, rank };
     }
+    // A later, higher-ranked row can resolve a tie. Array order cannot.
+    if (best.ambiguous) throw new Error('Ambiguous recording');
     return best;
   }
 
@@ -125,6 +137,33 @@
       guest: parts?.[2] || guest?.[1],
       title: guest ? title.slice(0, guest.index) : title,
     };
+  }
+
+  // A direct catalog link can point at a different upload. Use only the title
+  // supplied by the existing player, which may omit the artist or be absent.
+  function conflictsWithRecording(entry, uploadTitle) {
+    if (!normalized(uploadTitle) || !normalized(entry?.title)) return false;
+    if (/^youtube(?: video player)?$/i.test(uploadTitle)) return false;
+    const { artist, guest, title } = credits(entry);
+    const heading = plainText(uploadTitle).replace(remaster, '');
+    const text = ' ' + normalized(heading) + ' ';
+    const rest = text.replace(' ' + normalized(title) + ' ', ' ');
+    if (rest === text) return true;
+
+    // Remove the requested song and credits first. "Live" can itself be a
+    // band or part of a song name, and an explicitly requested mix is valid.
+    const names = [artist, alternateArtist(artist)].map(normalized);
+    const lead = names.find(name => name && rest.includes(' ' + name + ' '));
+    const other = normalized(guest);
+    const hasGuest = other && rest.includes(' ' + other + ' ');
+    let qualifiers = lead ? rest.replace(' ' + lead + ' ', ' ') : rest;
+    if (hasGuest) qualifiers = qualifiers.replace(' ' + other + ' ', ' ');
+    const labelOnly = /^(?:official )?(?:music |lyrics? )?video$/.test(rest.trim());
+    if (artist && !lead && heading.includes(' - ') && !labelOnly) return true;
+    if (/\b(?:feat(?:uring)?|ft|with(?! lyrics?\b))\b/.test(qualifiers) && !hasGuest) return true;
+    const performance = /\b(?:live|concert|festival|on stage|en vivo|ao vivo|en directo|unplugged|sessions?|(?:recorded|performed) at)\b/;
+    const variant = /\b(?:acoustic|(?:re)?mix|edit|version|solo|demo|alternate|sped up|slowed|cover|karaoke|instrumental|official audio)\b/;
+    return performance.test(qualifiers) || variant.test(qualifiers);
   }
 
   // A Wikidata song may link to a remix, archive performance or audio-only
@@ -150,6 +189,8 @@
     }
     // A joint single can reverse the two credits only when both appear.
     if (!fits(artist, guest) && !(guest && extra && fits(guest, artist))) return 0;
+    // A plausible solo upload is inconclusive, even on the right channel.
+    if (guest && !extra) return null;
     return /\blyrics? video\b/i.test(heading) ? 1 : 2;
   }
 
@@ -190,9 +231,8 @@
     }
 
     async function resolveArtist(artist, best, signal) {
-      // Never borrow an ID from a rejected track. If the track itself was
-      // missing, require an exact artist from TheAudioDB's artist search.
-      const fromTrack = best.rank && best.row.strMusicBrainzArtistID;
+      // Require the matching performer and song, or an independent artist search.
+      const fromTrack = (best.rank || best.missingGuest) && best.row.strMusicBrainzArtistID;
       if (fromTrack) return validArtistId(fromTrack);
       const key = normalized(artist);
       if (artistIds.has(key)) return artistIds.get(key);
@@ -233,8 +273,7 @@
       return remember(artistVideos, artistId, videos, 24);
     }
 
-    async function wikidata(entry, best, signal) {
-      const track = credits(entry);
+    async function wikidata(track, best, signal) {
       const artistId = await resolveArtist(track.artist, best, signal);
       if (!artistId) return { reason: 'artist_missing' };
       const videos = await videosForArtist(artistId, signal);
@@ -246,7 +285,7 @@
       if (!candidates.size) return { artistId, reason: 'video_missing' };
       // Bound the work even if a single song has many versions. Prefer a
       // matching music video over a lyric video from the same artist.
-      let chosen;
+      let chosen, missingGuest = false;
       for (const [id, item] of [...candidates].slice(0, 3)) {
         const url = new URL('https://www.youtube.com/oembed');
         url.searchParams.set('url', 'https://www.youtube.com/watch?v=' + id);
@@ -257,16 +296,22 @@
           throw new Error('Invalid YouTube metadata');
         }
         const rank = videoRank(track, metadata);
+        if (rank === null) missingGuest = true;
         if (!rank) continue;
         chosen = { artistId, item, id, reason: 'matched' };
         if (rank === 2) break;
       }
+      if (!chosen && missingGuest) throw new Error('Unverified recording credit');
       return chosen || { artistId, reason: 'video_rejected' };
     }
 
     return async function findVideo(entry, signal) {
       const { artist, title } = entry;
-      if (!normalized(artist) || !normalized(title)) return null;
+      const track = credits(entry);
+      // Only a completed search can return a miss and authorize a skip.
+      if (!normalized(track.artist) || !normalized(track.title) || (track.guest && !normalized(track.guest))) {
+        throw new Error('Unsearchable track metadata');
+      }
       const key = JSON.stringify([artist, title]);
       if (cache.has(key)) return cache.get(key);
 
@@ -280,7 +325,12 @@
         const movedCredit = query.strategy === 'title_credit';
         const candidate = movedCredit ? bestRow(query.artist, query.title, rows) : bestRow(artist, title, rows);
         attempts.push({ ...query, reason: candidate.reason });
-        if (!best || candidate.rank || !best.row) best = { ...candidate, strategy: query.strategy };
+        if (!best || candidate.rank || candidate.missingGuest || !best.row) {
+          best = { ...candidate, strategy: query.strategy };
+        }
+        // Don't turn a direct but unverified link into additional lookups.
+        // A "with" credit still has its dedicated title/recording search.
+        if (candidate.missingGuest && !withGuest.test(artist)) break;
         // A compilation may omit the guest but link the exact same recording.
         // Require both the credited entry and its MusicBrainz recording ID.
         const recording = candidate.row?.strMusicBrainzID;
@@ -297,10 +347,12 @@
         if (candidate.rank) break;
       }
       deadline.throwIfAborted();
-      const fallback = best.id ? null : await wikidata(entry, best, deadline);
+      if (best.missingGuest && youtubeId(best.row.strMusicVid)) throw new Error('Unverified recording credit');
+      const fallback = best.id ? null : await wikidata(track, best, deadline);
       deadline.throwIfAborted();
       const { row } = best;
       const id = best.id || fallback?.id;
+      if (!id && best.missingGuest) throw new Error('Unverified recording credit');
       const match = id ? { id, artist, title } : null;
       remember(cache, key, match, 64);
       onCheck?.(entry, match, {
@@ -314,7 +366,7 @@
     };
   }
 
-  const api = Object.freeze({ create });
+  const api = Object.freeze({ create, conflictsWithRecording });
   root.PlexLyricsPipVideoCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { create } = require('../video-catalog.js');
+const { create, conflictsWithRecording } = require('../video-catalog.js');
 
 const entry = { artist: 'Paper & Pine', title: 'Déjà Vu', id: 'private occurrence' };
 const id = 'qp40OQl9lXE';
@@ -84,6 +84,19 @@ test('HTTP errors, malformed responses and rate limits are distinct from a catal
   assert.equal(calls, 3);
 });
 
+test('unsearchable track metadata remains unresolved without any requests or history', async () => {
+  const f = secondary();
+  for (const song of [
+    { ...entry, title: '...' }, { ...entry, artist: '🎶' }, { ...entry, title: '... (2011 Remaster)' },
+    { ...entry, artist: '🎶 feat. Guest' }, { ...entry, title: '... (ft. Guest)' },
+  ]) {
+    await assert.rejects(f.find(song, signal), /unsearchable/i);
+    await assert.rejects(f.find(song, signal), /unsearchable/i);
+  }
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(f.checks, []);
+});
+
 test('outstanding catalog requests observe session cancellation', async () => {
   const controller = new AbortController();
   const find = trackCatalog({ fetch: (_url, options) => new Promise((_resolve, reject) => {
@@ -148,7 +161,7 @@ test('falls back to straight punctuation and primary credits, retaining one obse
     const title = url.searchParams.get('t');
     calls.push([artist, title]);
     const track = artist === 'Paper-Pine' && title === "Where's Home"
-      ? [{ ...row, strArtist: artist, strTrack: title }] : null;
+      ? [{ ...row, strArtist: artist, strTrack: title + ' (feat. Guest)' }] : null;
     return { ok: true, json: async () => ({ track }) };
   } }, (...args) => observations.push(args));
   assert.deepEqual(await find(original, signal), { ...original, id });
@@ -169,6 +182,42 @@ test('a featured credit can move to the title but a different guest, performance
   }
   const full = { ...row, strArtist: original.artist, strMusicVid: 'https://youtu.be/NLsaJms6wBQ' };
   assert.equal((await catalog([row, full]).find(original, signal)).id, 'NLsaJms6wBQ');
+});
+
+test('a solo catalog link cannot resolve a guest recording or authorize a skip', async () => {
+  for (const song of [
+    { ...entry, artist: entry.artist + ' feat. Guest' },
+    { ...entry, artist: entry.artist + ' with Guest' },
+    { ...entry, title: entry.title + ' (ft. Guest)' },
+  ]) {
+    const f = secondary({ track: [{ ...row, strMusicBrainzArtistID: mbid }] });
+    await assert.rejects(f.find(song, signal), /recording/i);
+    assert.deepEqual(f.checks, []);
+    assert.ok(f.calls.every(({ url }) => url.hostname === 'www.theaudiodb.com'));
+  }
+});
+
+test('declines a direct bare featured-artist hit without sending it to another service', async () => {
+  const song = { ...entry, artist: entry.artist + ' feat. Guest' };
+  const f = secondary({ track: [{ ...row, strMusicBrainzArtistID: mbid }] });
+  await assert.rejects(f.find(song, signal), /recording/i);
+  assert.equal(f.calls.length, 1);
+  assert.deepEqual(f.checks, []);
+});
+
+test('equally ranked links for different recordings stay unresolved regardless of catalog order', async () => {
+  const first = { ...row, strMusicBrainzID: '3028090e-cc36-4786-92bb-b3a940db4f7e' };
+  const other = { ...row, strMusicVid: 'https://youtu.be/NLsaJms6wBQ',
+    strMusicBrainzID: '1028090e-cc36-4786-92bb-b3a940db4f7e' };
+  for (const track of [[first, other], [other, first], [row, other]]) {
+    const f = secondary({ track });
+    await assert.rejects(f.find(entry, signal), /recording/i);
+    assert.equal(f.calls.length, 1);
+    assert.deepEqual(f.checks, []);
+  }
+  const same = { ...other, strMusicBrainzID: first.strMusicBrainzID };
+  assert.equal((await catalog([first, same]).find(entry, signal)).id, id);
+  assert.equal((await catalog([row, row]).find(entry, signal)).id, id);
 });
 
 test('a failed or cancelled fallback never records a false miss', async () => {
@@ -303,6 +352,40 @@ test('a direct link wins without any fallback requests, even with a known artist
   assert.equal(f.checks[0].info.wikidata, undefined);
 });
 
+test('checks the actual upload title for contradictions without another request for a direct link', async () => {
+  const f = secondary({ track: [row] });
+  const match = await f.find(entry, signal);
+  for (const upload of [
+    'Déjà Vu (Live at the Forum)', 'Paper & Pine - Déjà Vu [Unplugged]',
+    'Paper & Pine - Déjà Vu (Night Mix)', 'Paper & Pine - Deja Vu (Official Audio)',
+    'Paper & Pine - Deja Vu (Acoustic Session)', 'Paper & Pine - Deja Vu ft. Guest',
+    'Paper & Pine - Another Song', 'Another Band - Deja Vu (Official Video)',
+  ]) assert.equal(conflictsWithRecording(match, upload), true, upload);
+  for (const upload of [metadata.title, 'Déjà Vu (Official Lyric Video)', 'Deja Vu', '', undefined]) {
+    assert.equal(conflictsWithRecording(match, upload), false, upload);
+  }
+  assert.equal(f.calls.length, 1);
+  const live = { artist: 'Live', title: 'Live Forever (Live at the Forum)' };
+  assert.equal(conflictsWithRecording(live, 'Live - Live Forever (Live at the Forum) [HD]'), false);
+  assert.equal(conflictsWithRecording(live, 'Live - Live Forever (Live at Leeds)'), true);
+  assert.equal(conflictsWithRecording(live, 'Live - Live Forever (Official Video)'), true);
+  const duet = { ...entry, artist: entry.artist + ' feat. Rose' };
+  assert.equal(conflictsWithRecording(duet, 'Rose - Déjà Vu ft. Paper & Pine'), false);
+  assert.equal(conflictsWithRecording(duet, 'Paper & Pine ft. Rose - Déjà Vu'), false);
+  assert.equal(conflictsWithRecording(duet, 'Paper & Pine - Déjà Vu ft. Someone Else'), true);
+});
+
+test('a solo edit, another guest or a named version cannot stand in for the requested duet', () => {
+  const duet = { ...entry, artist: entry.artist + ' feat. Rose' };
+  for (const title of ['Deja Vu (Solo)', 'Deja Vu with Iris', "Deja Vu (Rose’s Version)", 'Deja Vu (Recorded at Leeds)']) {
+    assert.equal(conflictsWithRecording(duet, 'Paper & Pine - ' + title), true, title);
+  }
+  for (const title of ['YouTube video player', 'Deja Vu with Rose (Official Video)',
+    'Deja Vu feat. Rose (Official Lyric Video / Visualizer)']) {
+    assert.equal(conflictsWithRecording(duet, title), false, title);
+  }
+});
+
 test('Wikidata uses only an artist UUID, matches the song locally and checks one fixed YouTube metadata URL', async () => {
   const f = secondary({ rows: [binding('Another Song'), binding('DEJA VU'), binding()] });
   const result = await f.find(entry, signal);
@@ -395,6 +478,25 @@ test('allows a reversed joint credit, band initials on VEVO and official lyric u
     const f = secondary({ track: [{ ...trackOnly, strArtist: artist.split(' feat.')[0] }], upload: { author_name, title } });
     assert.equal((await f.find({ ...entry, artist }, signal))?.id, id, title);
   }
+});
+
+test('a Wikidata candidate must confirm the requested guest before it can replace Plex', async () => {
+  const duet = { ...entry, artist: entry.artist + ' feat. Rose' };
+  const track = [{ ...trackOnly, strArtist: duet.artist }];
+  const solo = secondary({ track });
+  await assert.rejects(solo.find(duet, signal), /recording/i);
+  assert.deepEqual(solo.checks, []);
+  const other = 'abcdefghijk';
+  const both = secondary({
+    track, rows: [binding(), binding(duet.title, other)],
+    intercept(url) {
+      if (url.pathname === '/oembed' && url.searchParams.get('url').endsWith(other)) {
+        return json({ ...metadata, title: 'Paper and Pine - Déjà Vu (ft. Rose) [Official Video]' });
+      }
+    },
+  });
+  assert.equal((await both.find(duet, signal)).id, other);
+  assert.equal(both.checks.length, 1);
 });
 
 test('uses session-local artist results and prefers music videos over lyrics without repeating duplicate IDs', async () => {
