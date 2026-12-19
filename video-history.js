@@ -21,8 +21,21 @@ For each track, give me its status, TheAudioDB track page, a canonical YouTube w
     // exact insert, even if another tab looked up the same song meanwhile.
     let checkIds = new WeakMap();
     function database() {
-      if (!connection) connection = new Promise((resolve, reject) => {
+      if (!connection) connection = openDatabase();
+      return connection;
+    }
+
+    function openDatabase() {
+      let blocked = false;
+      return new Promise((resolve, reject) => {
         const request = host.indexedDB.open(databaseName, 2);
+        // An older tab can hold the upgrade indefinitely. Fail all pending
+        // operations together, including later attempts while it stays open.
+        // The browser cannot cancel an open request, so close a late result.
+        request.onblocked = () => {
+          blocked = true;
+          reject(new Error('Video history upgrade blocked'));
+        };
         request.onupgradeneeded = event => {
           if (!event.oldVersion) {
             const checks = request.result.createObjectStore('checks', { autoIncrement: true });
@@ -32,12 +45,18 @@ For each track, give me its status, TheAudioDB track page, a canonical YouTube w
         };
         request.onsuccess = () => {
           const db = request.result;
+          if (blocked) { db.close(); connection = null; return; }
           db.onversionchange = () => { db.close(); connection = null; checkIds = new WeakMap(); };
           resolve(db);
         };
-        request.onerror = () => reject(request.error);
-      }).catch(error => { connection = null; throw error; });
-      return connection;
+        request.onerror = () => {
+          if (blocked) connection = null;
+          reject(request.error);
+        };
+      }).catch(error => {
+        if (!blocked) connection = null;
+        throw error;
+      });
     }
 
     // The timestamp index lets maintenance read keys without loading songs.

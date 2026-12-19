@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
 const test = require('node:test');
 const { chromium } = require('playwright-core');
 const { openHarness } = require('./helpers/browser-harness.js');
@@ -67,6 +68,111 @@ test('clearing history in another Plex tab prevents stale playback updates or re
   assert.equal(remaining[0].playback, undefined);
 });
 
+test('a cached catalog hit updates its original playback row after a second tab checks the same recording', async t => {
+  const first = await fixture(t);
+  const second = await anotherTab(first);
+  const original = await first.evaluateHandle(async () => {
+    const history = PlexLyricsPipVideoHistory.create(window);
+    const writes = [];
+    const find = window.PlexLyricsPipVideoCatalog.create({
+      fetch: async () => Response.json({ track: [{
+        strArtist: 'Band', strTrack: 'First', strMusicVid: 'https://youtu.be/MockUpload1',
+      }] }),
+    }, (...args) => writes.push(history.record(...args)));
+    async function check(id) {
+      const match = await find({ id, artist: 'Band', title: 'First' }, new AbortController().signal);
+      await Promise.all(writes);
+      return match;
+    }
+    await check('original');
+    return { history, check };
+  });
+  await second.evaluate(() => PlexLyricsPipVideoHistory.create(window)
+    .record({ artist: 'Band', title: 'First' }, { id: 'MockUpload1' }));
+  const rows = await original.evaluate(async ({ history, check }) => {
+    await history.recordPlayback(await check('repeat'), 'completed');
+    return history.all();
+  });
+  assert.deepEqual(rows.map(row => row.playback?.status), ['completed', undefined]);
+});
+
+test('history rejects storage access when the browser denies IndexedDB', async t => {
+  // An opaque origin exercises Chromium's real SecurityError on accessing IndexedDB.
+  const context = await browser.newContext({ offline: true });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.goto('data:text/html,<title>Storage denied</title>');
+  await page.addScriptTag({ path: require.resolve('../video-history.js') });
+  const reason = await page.evaluate(() => PlexLyricsPipVideoHistory.create(window).summary().catch(error => error.name));
+  assert.equal(reason, 'SecurityError');
+});
+
+async function seedLegacyDatabase(page, options) {
+  await page.evaluate(({ keepOpen, uniqueTitles, rows = [] }) => new Promise((resolve, reject) => {
+    const request = indexedDB.open('plexLyricsPipVideoHistory', 1);
+    request.onupgradeneeded = () => {
+      const checks = request.result.createObjectStore('checks', { autoIncrement: true });
+      checks.createIndex('result', 'result');
+      if (uniqueTitles) checks.createIndex('uniqueTitle', 'title', { unique: true });
+      for (const [title, checkedAt] of rows) checks.add({ artist: 'Band', title, checkedAt, result: 'missing' });
+    };
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      if (keepOpen) window.oldConnection = request.result;
+      else request.result.close();
+      resolve();
+    };
+  }), options);
+}
+
+test('a blocked upgrade reports unavailable storage and never writes after the old tab closes', async t => {
+  const page = await fixture(t);
+  const legacy = await anotherTab(page);
+  await seedLegacyDatabase(legacy, { keepOpen: true });
+  const history = await page.evaluateHandle(() => PlexLyricsPipVideoHistory.create(window));
+  const blocked = await history.evaluate(async db => {
+    const outcome = operation => Promise.race([
+      operation.then(() => 'available', () => 'unavailable'),
+      new Promise(resolve => setTimeout(() => resolve('pending'), 2000)),
+    ]);
+    return [await outcome(db.record({ artist: 'Band', title: 'Interrupted' }, null)), await outcome(db.summary())];
+  });
+  assert.deepEqual(blocked, ['unavailable', 'unavailable']);
+  await legacy.close();
+  // Opening this connection waits for Chromium to settle the outstanding upgrade.
+  await page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('plexLyricsPipVideoHistory');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => { request.result.close(); resolve(); };
+  }));
+  const rows = await history.evaluate(async db => {
+    await db.record({ artist: 'Band', title: 'Later' }, null);
+    return db.all();
+  });
+  assert.deepEqual(rows.map(row => row.title), ['Later']);
+});
+
+test('a failed transaction rolls back maintenance and does not prevent later checks', async t => {
+  const page = await fixture(t);
+  // Force a genuine IndexedDB constraint violation without replacing browser APIs.
+  await seedLegacyDatabase(page, { uniqueTitles: true, rows: [
+    ['Expired', '2026-01-01T00:00:00.000Z'],
+    ['Existing', '2026-01-25T00:00:00.000Z'],
+  ] });
+  await page.clock.setFixedTime(new Date('2026-02-01T00:00:00Z'));
+  const history = await page.evaluateHandle(() => PlexLyricsPipVideoHistory.create(window));
+  const reason = await history.evaluate(db => db.record({ artist: 'Band', title: 'Existing' }, null)
+    .catch(error => error.name));
+  assert.equal(reason, 'ConstraintError');
+  // Rewind the clock so the expired observation becomes readable again.
+  await page.clock.setFixedTime(new Date('2026-01-26T00:00:00Z'));
+  const rows = await history.evaluate(async db => {
+    await db.record({ artist: 'Band', title: 'New' }, null);
+    return db.all();
+  });
+  assert.deepEqual(rows.map(row => row.title), ['Expired', 'Existing', 'New']);
+});
+
 test('maintenance leaves a fresh profile untouched and removes expired history from the original database', async t => {
   const page = await fixture(t);
   await page.clock.setFixedTime(new Date('2026-02-01T00:00:00Z'));
@@ -77,19 +183,10 @@ test('maintenance leaves a fresh profile untouched and removes expired history f
   assert.deepEqual(names, []);
 
   // Existing installations have version 1 with a result index only.
-  await page.evaluate(() => new Promise((resolve, reject) => {
-    const request = indexedDB.open('plexLyricsPipVideoHistory', 1);
-    request.onupgradeneeded = () => {
-      const checks = request.result.createObjectStore('checks', { autoIncrement: true });
-      checks.createIndex('result', 'result');
-      for (const [title, checkedAt] of [
-        ['Expired', '2026-01-02T00:00:00.000Z'],
-        ['Current', '2026-01-02T00:00:00.001Z'],
-      ]) checks.add({ artist: 'Band', title, checkedAt, result: 'missing' });
-    };
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => { request.result.close(); resolve(); };
-  }));
+  await seedLegacyDatabase(page, { rows: [
+    ['Expired', '2026-01-02T00:00:00.000Z'],
+    ['Current', '2026-01-02T00:00:00.001Z'],
+  ] });
   await page.evaluate(() => PlexLyricsPipVideoHistory.create(window).prune());
   // Moving the clock back proves expiry deleted the old data instead of hiding it.
   await page.clock.setFixedTime(new Date('2026-01-20T00:00:00Z'));
@@ -97,7 +194,7 @@ test('maintenance leaves a fresh profile untouched and removes expired history f
   assert.deepEqual(rows.map(check => check.title), ['Current']);
 });
 
-test('two tabs retain the latest 500 checks together, including simultaneous observations', async t => {
+test('two tabs retain and export the latest 500 checks together, including simultaneous observations', async t => {
   const first = await fixture(t);
   const second = await anotherTab(first);
   await first.evaluate(() => PlexLyricsPipVideoHistory.create(window)
@@ -117,4 +214,17 @@ test('two tabs retain the latest 500 checks together, including simultaneous obs
     .map(check => check.title));
   assert.equal(titles.length, 500);
   assert.ok(!titles.includes('Oldest'));
+
+  const pip = first.frameLocator('#pip-frame');
+  await pip.getByRole('button', { name: 'Display settings' }).click();
+  await pip.getByText('Video matches', { exact: true }).click();
+  const [download] = await Promise.all([
+    first.waitForEvent('download'),
+    pip.locator('[data-action="exportChecks"]').click(),
+  ]);
+  const exported = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
+  assert.equal(exported.checks.length, 500);
+  assert.deepEqual(exported.checks.map(row => row.title), titles);
+  assert.equal(exported.checks.filter(row => row.result === 'found').length, 250);
+  assert.equal(await pip.getByRole('button', { name: 'Display settings' }).isVisible(), true);
 });
