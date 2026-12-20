@@ -9,12 +9,20 @@
   let active;
   let gesture;
   let port;
-  const enabled = pip => Boolean(pip.document.querySelector('[data-action="queuedVideos"]:checked'));
+  let consent;
+  const enabled = pip => Boolean(consent?.checked && consent.isConnected && consent.ownerDocument === pip.document);
 
   // Capture in the isolated world, before MAIN handles this button. The token
   // is valid only during the same native click dispatch, for one matching request.
   function capture(event) {
     gesture = null;
+    // Check the native click, since script-driven checkbox changes can
+    // produce a trusted change event even when the click was synthetic.
+    if (event.target.matches?.('input[data-action="queuedVideos"]')) {
+      consent = event.isTrusted && event.target.checked ? event.target : null;
+      if (!consent) disconnect();
+      return;
+    }
     if (!event.isTrusted) return;
     const button = event.target.closest?.('button[data-action]');
     const action = button?.dataset.action;
@@ -59,6 +67,7 @@
   function observe() {
     const pip = picture.window;
     if (!pip || pip.closed || pip === active) return;
+    consent = null;
     active = pip;
     pip.addEventListener('click', capture, true);
     pip.addEventListener('change', () => {
@@ -66,7 +75,7 @@
     });
     pip.addEventListener('pagehide', () => {
       if (active !== pip) return;
-      active = gesture = null;
+      active = gesture = consent = null;
       disconnect();
     }, { once: true });
   }

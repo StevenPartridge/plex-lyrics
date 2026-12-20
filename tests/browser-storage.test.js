@@ -130,7 +130,7 @@ async function bridge(t) {
     window.replies = [];
     const frame = document.body.appendChild(document.createElement('iframe'));
     frame.contentDocument.body.innerHTML = `
-      <input type="checkbox" data-action="queuedVideos" checked>
+      <input type="checkbox" data-action="queuedVideos">
       <form data-artist="Fixture" data-title="First" data-album="Record">
         <input data-action="videoLink" value="https://youtu.be/MockUpload1">
         <input type="checkbox" data-action="albumOnly">
@@ -157,6 +157,7 @@ async function bridge(t) {
   await page.addScriptTag({ path: require.resolve('../library-background.js') });
   await page.addScriptTag({ path: require.resolve('../library-bridge.js') });
   await page.evaluate(() => documentPictureInPicture.dispatchEvent(new Event('enter')));
+  await page.frameLocator('iframe').locator('[data-action=queuedVideos]').check();
   return page;
 }
 
@@ -225,6 +226,25 @@ test('the isolated bridge blocks synthetic, replayed, mistargeted and oversized 
   });
   assert.deepEqual(await page.evaluate(() => window.messages), []);
   assert.deepEqual(await list(page), []);
+});
+
+test('changing the checkbox from a page script cannot opt back into library access', async t => {
+  const page = await bridge(t);
+  const input = page.frameLocator('iframe').locator('[data-action=queuedVideos]');
+  await input.uncheck();
+  await input.evaluate(box => {
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const read = { action: 'lookup', track: album };
+  assert.equal((await request(page, read)).ok, false);
+  await input.uncheck();
+  await input.evaluate(box => box.click());
+  assert.equal((await request(page, read)).ok, false);
+  assert.deepEqual(await page.evaluate(() => window.messages), []);
+  await input.uncheck();
+  await input.check();
+  assert.equal((await request(page, read)).ok, true);
 });
 
 test('an explicit blank album row cannot be silently replaced by a stale create', async t => {
