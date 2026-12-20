@@ -382,6 +382,7 @@
       const keepCurrent = !playNow && (visible || current?.state === 'done');
       if (playNow || !visible) finish(turn);
       retainEntries(keepCurrent ? [current] : []);
+      if (!turn) message('Watching the Plex queue');
       refresh();
     }
 

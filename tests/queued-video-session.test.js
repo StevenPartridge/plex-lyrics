@@ -646,6 +646,7 @@ test('Save for later retires just this occurrence across seeks and library or qu
   assert.deepEqual(f.cues, []);
   assert.equal(f.media.pauses, 0);
   assert.equal(f.media.currentTime, 42);
+  assert.equal(f.status.text, 'Watching the Plex queue');
   f.select({ ...B, id: 'repeat' }, []); await settle();
   assert.equal(f.player.video.id, saved.id);
   assert.equal(f.player.plays, 1);
