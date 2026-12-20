@@ -18,6 +18,7 @@
     let pipWindow = null;
     let pipView = null;
     let queuedVideoSession = null;
+    let library = null;
     let pipWindowChromeSize = null;
     let updateTimer = null;
     let pipSizeSaveTimer = null;
@@ -197,6 +198,7 @@
       if (!isPipOpen() || !pipView) {
         return;
       }
+      library?.refresh();
       if (queuedVideoSession) queuedVideoSession.refresh();
       else pipView.setNextTrack(window.PlexLyricsPipQueue.read(window)?.upcoming[0]);
       if (!browsingPlex) {
@@ -251,6 +253,8 @@
       window.clearTimeout(pipSizeSaveTimer);
       pipSizeSaveTimer = null;
       queuedVideoSession?.stop();
+      library?.close();
+      library = null;
       removePipListeners?.();
       removePipListeners = null;
       pipView?.teardown();
@@ -282,7 +286,11 @@
             width: Math.max(0, Number(openedPipWindow.outerWidth) - Number(openedPipWindow.innerWidth)) || 0,
             height: Math.max(0, Number(openedPipWindow.outerHeight) - Number(openedPipWindow.innerHeight)) || 0,
           };
-          let saveHistory = false;
+          const client = window.PlexLyricsPipLibraryClient.create(window, {
+            session: () => queuedVideoSession,
+            display: data => pipView?.setVideoTrack(data),
+          });
+          library = client;
           const history = window.PlexLyricsPipVideoHistory.create(window);
           const current = () => pipWindow === openedPipWindow && !openedPipWindow.closed;
           const permission = window.PlexLyricsPipVideoPermission;
@@ -292,33 +300,24 @@
             permissionRequest++;
             if (!current()) return;
             queuedVideoSession?.stop();
-            saveHistory = false;
             pipView?.setQueuedVideoState(false, permissionHint);
           }
-          let review = 0;
-          async function reviewHistory() {
-            if (!current()) return;
-            const request = ++review;
-            let stats;
-            try { stats = await history.summary(); } catch { stats = null; }
-            if (current() && review === request) pipView?.setVideoHistory(stats);
-          }
-          // Expire previously saved records even when video matching remains off.
-          history.prune?.().catch(() => {});
           pipView = viewModule.create(openedPipWindow, source, {
             changeFontSize,
             changeControlsMode,
             close: closePip,
             scheduleUpdate,
             toggleLyrics,
-            setSaveHistory(enabled) { saveHistory = enabled; },
+            editVideo: client.edit,
+            openLibrary: client.open,
+            queueTemplate: client.template,
+            retryLibrary() { client.refresh(true); queuedVideoSession?.libraryChanged(); },
             async setQueuedVideos(enabled) {
               if (!current()) return;
               const request = ++permissionRequest;
               if (!enabled) {
                 queuedVideoSession?.stop();
                 pipView?.setQueuedVideoState(false, '');
-                saveHistory = false;
                 return;
               }
               if (queuedVideoSession) return;
@@ -328,18 +327,9 @@
                 if (!current() || request !== permissionRequest) return;
                 if (allowed !== true) { revokeVideos(); return; }
               }
-              function updateHistory(write) {
-                write.then(reviewHistory, () => {
-                  if (queuedVideoSession === session) pipView?.setVideoHistory(null);
-                });
-              }
               const session = window.PlexLyricsPipQueuedVideo.create(window, openedPipWindow, source, {
-                findVideo: window.PlexLyricsPipVideoCatalog.create(window, (entry, match, diagnostics) => {
-                  if (saveHistory && queuedVideoSession === session) updateHistory(history.record(entry, match, diagnostics));
-                }),
-                onPlayback(match, status, reason) {
-                  if (saveHistory && queuedVideoSession === session) updateHistory(history.recordPlayback(match, status, reason));
-                },
+                findVideo: client.findVideo,
+                isDeferred: client.isDeferred,
                 onNext(entry, matched) { pipView?.setNextTrack(entry, matched); },
                 createPlayer: (callbacks) => window.PlexLyricsPipVideo.createQueuedPlayer(window, openedPipWindow, callbacks),
                 onStatus(message) {
@@ -348,28 +338,27 @@
                 onStop() {
                   if (queuedVideoSession !== session) return;
                   queuedVideoSession = null;
-                  saveHistory = false;
+                  client.refresh();
                   pipView?.setQueuedVideoState(false, '');
                   pipView?.setNextTrack(window.PlexLyricsPipQueue.read(window)?.upcoming[0]);
                 },
               });
               queuedVideoSession = session;
+              client.refresh();
               session.start();
-            },
-            setVideosOnly(enabled) {
-              queuedVideoSession?.setVideosOnly(enabled);
             },
             videoPlayback: () => queuedVideoSession?.playback(),
             videoControl: (action, value) => queuedVideoSession?.control(action, value),
-            reviewHistory,
-            exportChecks: missingOnly => current() ? history.all(missingOnly) : undefined,
-            async clearHistory() {
-              if (!current()) return;
-              await history.clear();
-              await reviewHistory();
-            },
+            exportChecks: () => current() ? history.all() : undefined,
+            clearHistory: () => current() ? history.clear() : undefined,
           }, preferences);
           pipView.mount();
+          // Retain the previous expiry policy without creating any new history.
+          history.count().then(count => {
+            if (current()) pipView?.setLegacyCount(count);
+          }, () => {
+            if (current()) pipView?.setLegacyCount(null);
+          });
           const handleResize = () => {
             if (pipWindow !== openedPipWindow) return;
             schedulePipSizeSave();

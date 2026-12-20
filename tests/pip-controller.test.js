@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const pipControllerModule = require('../pip-controller.js');
+require('../video-library.js');
+require('../library-client.js');
 const pipCore = require('../pip-core.js');
 const FakeClock = require('./helpers/fake-clock.js');
 
@@ -86,7 +88,8 @@ function createControllerHarness() {
           return 212;
         },
         setNextTrack() {},
-        setVideoHistory() {},
+        setLegacyCount() {},
+        setVideoTrack(data) { viewCalls.push(['track', data]); },
         mount() {
           viewCalls.push(['mount']);
         },
@@ -109,7 +112,9 @@ function createControllerHarness() {
   const hostWindow = {
     PlexLyricsPipCore: pipCore,
     PlexLyricsPipQueue: { read: () => null },
-    PlexLyricsPipVideoHistory: { create: () => ({ summary: async () => ({ total: 0, found: 0, recent: [] }) }) },
+    PlexLyricsPipVideoHistory: { create: () => ({ count: async () => 0 }) },
+    PlexLyricsPipVideoLibrary: globalThis.PlexLyricsPipVideoLibrary,
+    PlexLyricsPipLibraryClient: globalThis.PlexLyricsPipLibraryClient,
     PlexLyricsPipPlexAdapter: { create: () => source },
     PlexLyricsPipView: viewModule,
     addEventListener(type, listener) { hostListeners.set(type, listener); },
@@ -397,7 +402,6 @@ test('Firefox needs both a live permission and session consent, including after 
   const h = createControllerHarness();
   let decide, starts = 0, stops = 0;
   h.hostWindow.PlexLyricsPipVideoPermission = () => new Promise(resolve => { decide = resolve; });
-  h.hostWindow.PlexLyricsPipVideoCatalog = { create: () => null };
   h.hostWindow.PlexLyricsPipQueuedVideo = {
     create(_host, _pip, _source, options) {
       return { start() { starts++; }, stop() { stops++; options.onStop(); }, refresh() {} };
@@ -430,82 +434,37 @@ test('Firefox needs both a live permission and session consent, including after 
   assert.equal(h.hostListeners.has('plex-lyrics-video-permission-removed'), false);
 });
 
-test('reviewing, filtering and clearing local history never starts video matching', async () => {
+test('old checks can be recovered without enabling playback or saving new history', async () => {
   const h = createControllerHarness();
   const calls = [];
   h.hostWindow.PlexLyricsPipVideoHistory.create = () => ({
-    async prune() { calls.push('prune'); },
-    async summary() { calls.push('summary'); return {}; },
+    async count() { calls.push('count'); return 1; },
     async clear() { calls.push('clear'); },
-    async all(missingOnly) { calls.push(missingOnly); return []; },
+    async all() { calls.push('export'); return []; },
   });
   h.controller.start();
   await h.controller.open();
   const actions = h.view.handlers;
-  assert.deepEqual(calls, ['prune']);
-  await actions.reviewHistory();
-  await actions.exportChecks(true);
+  assert.deepEqual(calls, ['count']);
+  await actions.exportChecks();
   await actions.clearHistory();
-  assert.deepEqual(calls, ['prune', 'summary', true, 'clear', 'summary']);
+  assert.deepEqual(calls, ['count', 'export', 'clear']);
   h.controller.close();
-  await actions.reviewHistory();
   await actions.clearHistory();
-  assert.equal(await actions.exportChecks(false), undefined);
-  assert.equal(calls.length, 5, 'a closed PiP loses access');
+  assert.equal(await actions.exportChecks(), undefined);
+  assert.equal(calls.length, 3);
 });
 
-test('recording match history requires separate consent and stops on opt-out or session close', async () => {
-  const h = createControllerHarness();
-  const writes = [];
-  let check, playback;
-  h.hostWindow.PlexLyricsPipVideoHistory.create = () => ({
-    async record() { writes.push('check'); },
-    async recordPlayback() { writes.push('playback'); },
-    async summary() { return {}; },
-  });
-  h.hostWindow.PlexLyricsPipVideoCatalog = { create(_host, onCheck) { check = onCheck; } };
-  h.hostWindow.PlexLyricsPipQueuedVideo = {
-    create(_host, _pip, _source, options) {
-      playback = options.onPlayback;
-      return { start() {}, stop: options.onStop, refresh() {} };
-    },
-  };
-  h.controller.start();
-  await h.controller.open();
-  const actions = h.view.handlers;
-  actions.setQueuedVideos(true);
-  check(); playback();
-  assert.deepEqual(writes, []);
-  actions.setSaveHistory(true);
-  check(); playback();
-  assert.deepEqual(writes, ['check', 'playback']);
-  actions.setSaveHistory(false);
-  check(); playback();
-  actions.setSaveHistory(true);
-  const stale = check;
-  actions.setQueuedVideos(false);
-  actions.setQueuedVideos(true);
-  check(); playback();
-  actions.setSaveHistory(true);
-  stale();
-  h.controller.close();
-  check(); playback();
-  assert.deepEqual(writes, ['check', 'playback']);
-});
-
-test('queue matching starts on opt-in, keeps lyrics updating, and stops on toggle or PiP close', async () => {
+test('local playback starts on opt-in, keeps lyrics updating, and stops on toggle or PiP close', async () => {
   const h = createControllerHarness();
   const calls = [];
-  const findVideo = () => null;
-  h.hostWindow.PlexLyricsPipVideoCatalog = { create: () => findVideo };
   h.hostWindow.PlexLyricsPipQueuedVideo = {
     create(host, pip, source, options) {
       assert.equal(host, h.hostWindow);
       assert.equal(pip, h.pipWindow);
-      assert.equal(options.findVideo, findVideo);
+      assert.equal(typeof options.findVideo, 'function');
       return {
         start() { calls.push('start'); options.onStatus('Ready for Mic Check'); },
-        setVideosOnly(enabled) { calls.push(['videosOnly', enabled]); },
         refresh() { calls.push('refresh'); },
         stop() { calls.push('stop'); options.onStop(); },
       };
@@ -519,10 +478,6 @@ test('queue matching starts on opt-in, keeps lyrics updating, and stops on toggl
   h.view.handlers.setQueuedVideos(true);
   assert.deepEqual(calls, ['start']);
   assert.deepEqual(h.viewCalls.at(-1), ['setQueuedVideoState', true, 'Ready for Mic Check']);
-  h.view.handlers.setVideosOnly(true);
-  assert.deepEqual(calls.at(-1), ['videosOnly', true]);
-  h.view.handlers.setVideosOnly(false);
-  assert.deepEqual(calls.at(-1), ['videosOnly', false]);
   const renders = countCalls(h.viewCalls, 'render');
   h.clock.tick(1000);
   assert.ok(calls.includes('refresh'));
