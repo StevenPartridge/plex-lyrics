@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runtimeScripts, firefoxScripts, validateSource } from './runtime.mjs';
+import { runtimeScripts, libraryScripts, firefoxScripts, validateSource } from './runtime.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const testFiles = fs.readdirSync(path.join(root, 'tests'))
@@ -12,7 +12,7 @@ const scriptFiles = fs.readdirSync(path.join(root, 'scripts'))
   .filter((file) => file.endsWith('.mjs'))
   .map((file) => path.join('scripts', file));
 
-for (const file of [...runtimeScripts, ...firefoxScripts, ...testFiles, ...scriptFiles]) {
+for (const file of [...runtimeScripts, ...libraryScripts, ...firefoxScripts, ...testFiles, ...scriptFiles]) {
   const result = spawnSync(process.execPath, ['--check', file], {
     cwd: root,
     encoding: 'utf8',
@@ -35,7 +35,7 @@ if (bashCheck.status !== 0) {
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 validateSource(manifest);
 
-const runtimeSource = [...runtimeScripts, ...firefoxScripts]
+const runtimeSource = [...runtimeScripts, ...libraryScripts, ...firefoxScripts]
   .map((file) => fs.readFileSync(path.join(root, file), 'utf8'))
   .join('\n');
 const forbiddenDebugPatterns = [
@@ -49,4 +49,4 @@ for (const [pattern, label] of forbiddenDebugPatterns) {
   }
 }
 
-console.log(`Checked ${runtimeScripts.length + firefoxScripts.length} runtime, ${testFiles.length} test, and ${scriptFiles.length} tooling files.`);
+console.log(`Checked ${runtimeScripts.length + libraryScripts.length + firefoxScripts.length} runtime, ${testFiles.length} test, and ${scriptFiles.length} tooling files.`);

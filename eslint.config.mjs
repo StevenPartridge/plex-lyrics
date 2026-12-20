@@ -22,8 +22,8 @@ export default [
     },
   },
   {
-    files: ['firefox-*.js'],
-    languageOptions: { globals: { ...globals.webextensions, exportFunction: 'readonly' } },
+    files: ['firefox-*.js', 'library-*.js', 'library.js'],
+    languageOptions: { globals: { ...globals.webextensions, importScripts: 'readonly', exportFunction: 'readonly' } },
   },
   {
     files: ['tools/marketplace-assets.mjs'],

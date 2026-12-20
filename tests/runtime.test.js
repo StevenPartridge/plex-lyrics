@@ -7,11 +7,19 @@ test('staging projects only reviewed scripts and preserves the source manifest',
   const original = structuredClone(source);
   for (const browser of ['chrome', 'firefox']) {
     const result = projectManifest(source, browser);
-    const scripts = [...(result.background?.scripts || []), ...result.content_scripts.flatMap(entry => entry.js)];
-    const allowed = browser === 'chrome' ? runtimeScripts : [...runtimeScripts, ...firefoxScripts];
-    assert.deepEqual(scripts.sort(), [...allowed].sort());
     assert.equal(result.version, source.version);
-    assert.ok(!scripts.includes('video-match.js'));
+    assert.deepEqual(result.options_ui, { page: 'library.html', open_in_tab: true });
+    assert.deepEqual(result.content_scripts[0].js, runtimeScripts);
+    assert.deepEqual(result.content_scripts.at(-1), {
+      matches: ['https://app.plex.tv/*'], world: 'ISOLATED', run_at: 'document_start',
+      js: ['video-library.js', 'library-bridge.js'],
+    });
+    assert.equal(result.content_scripts.length, browser === 'chrome' ? 2 : 4);
+    assert.deepEqual(result.background, browser === 'chrome' ? { service_worker: 'library-background.js' }
+      : { scripts: ['video-library.js', 'library-store.js', 'library-background.js', firefoxScripts[0]] });
+    for (const file of ['video-match.js', 'video-catalog.js', 'pip-history-view.js', 'library-store.js']) {
+      assert.ok(!runtimeScripts.includes(file));
+    }
   }
   assert.deepEqual(source, original);
   assert.throws(() => projectManifest(source, 'typo'));
@@ -23,6 +31,8 @@ test('staging rejects out-of-order scripts, private paths and broader host scope
     input => input.content_scripts[0].js.reverse(),
     input => input.content_scripts[0].js.push('../debug.js'),
     input => input.content_scripts[1].js.push('video-match.js'),
+    input => { input.options_ui.page = '../private.html'; },
+    input => { input.content_scripts.at(-1).world = 'MAIN'; },
     input => input.background.scripts.push('debug.js'),
     input => input.content_scripts[0].matches.push('<all_urls>'),
     input => { input.host_permissions = ['<all_urls>']; },

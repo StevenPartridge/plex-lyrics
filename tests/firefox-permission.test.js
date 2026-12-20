@@ -28,7 +28,7 @@ test('Firefox declares no required transmission and grants video sharing only on
       async sendMessage(id, message) { assert.equal(id, plex.id); receive(message); },
     },
   };
-  run(manifest.background.scripts[0], { browser });
+  run(manifest.background.scripts.find(file => file === 'firefox-background.js'), { browser });
   const host = new EventTarget();
   const scripts = manifest.content_scripts.filter(group => group.run_at === 'document_start');
   run(scripts.find(g => g.world === 'MAIN').js[0], { window: host, setTimeout, clearTimeout });

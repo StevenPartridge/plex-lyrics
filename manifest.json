@@ -13,11 +13,12 @@
         "lyrics-status.js",
         "pip-core.js",
         "plex-adapter.js",
-        "pip-history-view.js",
+        "video-library.js",
+        "library-client.js",
+        "pip-video-editor.js",
         "pip-view.js",
         "pip-video.js",
         "plex-queue.js",
-        "video-catalog.js",
         "video-history.js",
         "queued-video-session.js",
         "pip-controller.js",
@@ -36,10 +37,17 @@
       "js": ["firefox-bridge.js"],
       "run_at": "document_start",
       "world": "ISOLATED"
+    },
+    {
+      "matches": ["https://app.plex.tv/*"],
+      "js": ["video-library.js", "library-bridge.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED"
     }
   ],
+  "options_ui": { "page": "library.html", "open_in_tab": true },
   "background": {
-    "scripts": ["firefox-background.js"]
+    "scripts": ["video-library.js", "library-store.js", "library-background.js", "firefox-background.js"]
   },
   "action": {
     "default_title": "Plex Lyrics PiP",
