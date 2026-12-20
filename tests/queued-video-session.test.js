@@ -627,6 +627,73 @@ test('the album on selection can narrow a prepared link without touching Plex fo
   assert.deepEqual(f.clicks, []);
 });
 
+test('a late album replaces a hidden cue and restores the held song before consulting its album link', async () => {
+  for (const albumLink of [null, { ...videos.get(B.title), id: 'album-video' }]) {
+    const f = fixture({ findVideo: entry => entry.album ? albumLink : videos.get(entry.title) });
+    f.select(B, []);
+    f.media.currentTime = 68;
+    f.session.start(); await settle();
+    const stale = f.player;
+    assert.equal(f.media.paused, true);
+    f.queue.current = { ...B, album: 'Another release' };
+    // A stale ready message can arrive before the next periodic refresh.
+    if (albumLink) f.session.refresh();
+    stale.signal('ready');
+    assert.equal(stale.plays, 0);
+    assert.equal(stale.clears, 1);
+    assert.equal(f.media.resumes, 1);
+    await settle();
+    stale.signal('ready'); stale.signal('playing'); stale.signal('ended');
+    if (albumLink) {
+      assert.equal(f.player.video.id, albumLink.id);
+      f.player.signal('ready');
+      assert.equal(f.player.plays, 1);
+      f.player.signal('returnToPlex');
+    } else assert.equal(f.cues.length, 1);
+    assert.equal(f.media.paused, false);
+    assert.equal(f.media.currentTime, 68);
+    assert.deepEqual(f.clicks, []);
+  }
+});
+
+test('a late album leaves an already visible video and a voluntary return to Plex intact', async () => {
+  for (const state of ['starting', 'blocked', 'playing']) {
+    const f = fixture({ findVideo: entry => entry.album ? null : videos.get(entry.title) });
+    f.select(B, []);
+    f.session.start(); await settle();
+    const active = f.player;
+    active.signal('ready');
+    if (state !== 'starting') active.signal(state);
+    f.queue.current = { ...B, album: 'Another release' };
+    f.session.refresh(); await settle();
+    assert.equal(f.player, active);
+    assert.equal(active.plays, 1);
+    assert.equal(f.media.resumes, 0);
+    active.signal('returnToPlex');
+    f.queue.current = B;
+    f.session.refresh(); await settle();
+    assert.equal(f.media.resumes, 1);
+    assert.equal(f.cues.length, 1);
+  }
+});
+
+test('pausing Plex can reveal an album that rules out a ready preload', async () => {
+  const f = fixture({ findVideo: entry => entry.album ? null : videos.get(entry.title) });
+  f.session.start(); await settle();
+  const stale = f.player;
+  stale.signal('ready');
+  const pause = f.media.pause.bind(f.media);
+  f.media.pause = () => {
+    pause();
+    f.queue.current = { ...B, album: 'Another release' };
+  };
+  f.select(B, [], true); await settle();
+  assert.equal(stale.plays, 0);
+  assert.equal(stale.clears, 1);
+  assert.equal(f.media.resumes, 1);
+  assert.equal(f.media.paused, false);
+});
+
 test('Save for later retires just this occurrence across seeks and library or queue refreshes', async () => {
   let saved;
   const f = fixture({

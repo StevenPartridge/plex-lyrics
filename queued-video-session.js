@@ -46,6 +46,10 @@
       return q?.queueId === slot.queueId && sameEntry(slot.entry, q.current);
     }
 
+    function visibleSlot() {
+      return turn?.hold && ['starting', 'playing', 'blocked'].includes(turn.phase) ? turn.slot : null;
+    }
+
     /** @param {Hold} hold */
     function stillPaused(hold) {
       const { media, src, position } = hold;
@@ -199,6 +203,11 @@
         finish(t, { resume: !q?.queueId });
         return;
       }
+      if (t.slot.entry.album !== q.current.album) {
+        finish(t, { outcome: 'new' });
+        queueMicrotask(refresh);
+        return;
+      }
       t.removeListeners = watchPlayback(t.hold, () => finish(t, { resume: false }));
     }
 
@@ -278,22 +287,24 @@
         // Selecting a song can reveal an album missing from the lookahead.
         // Recheck its link, but leave an active or retired turn alone.
         if (slot && (!index || slot !== entries[0])
-          && (slot.entry.album === entry.album || turn?.hold?.slot === slot || slot.state === 'done')) return slot;
+          && (slot.entry.album === entry.album || visibleSlot() === slot || slot.state === 'done')) return slot;
         const deferred = !index && isDeferred?.(entry, q.queueId);
         return { queueId: q.queueId, entry, lookup: new AbortController(), state: deferred ? 'done' : 'new' };
       });
       retainEntries(fresh);
       const [current, next] = entries;
       if (boundary && !(boundary.next === current || (boundary.outgoing === current && boundary.next === next))) releaseBoundary();
+      const playCurrent = current.state === 'found';
+      if (turn && turn.slot !== current) {
+        const keepPreload = !turn.hold && turn.slot === next && !playCurrent;
+        // Late album details can invalidate a hidden cue while the same
+        // recording is held. Give it back before reading the updated link.
+        if (!keepPreload) finish(turn, { resume: selected(turn.slot, q), outcome: turn.hold ? 'done' : turn.slot.state });
+      }
       if (current.state === 'new') readLink(current);
       if (next?.state === 'new' && current.state !== 'reading') readLink(next);
       onNext?.(next?.entry, next?.state === 'found');
 
-      const playCurrent = current.state === 'found';
-      if (turn && turn.slot !== current) {
-        const keepPreload = !turn.hold && turn.slot === next && !playCurrent;
-        if (!keepPreload) finish(turn, { resume: false, outcome: turn.hold ? 'done' : turn.slot.state });
-      }
       if (turn) {
         if (turn.slot === current) {
           followSelected(turn);
@@ -378,7 +389,7 @@
       const current = entries[0];
       // Discard stale reads and hidden cues. Only Play now can replace
       // a visible video or override Return to Plex for this occurrence.
-      const visible = turn?.hold && ['starting', 'playing', 'blocked'].includes(turn.phase);
+      const visible = visibleSlot();
       const keepCurrent = !playNow && (visible || current?.state === 'done');
       if (playNow || !visible) finish(turn);
       retainEntries(keepCurrent ? [current] : []);
