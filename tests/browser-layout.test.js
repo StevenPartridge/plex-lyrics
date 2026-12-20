@@ -209,3 +209,33 @@ for (const [state, message] of [['noLyrics', 'No lyrics for this song'], ['loadE
     assert.ok(await lyrics.getByText(message, { exact: true }).isVisible());
   });
 }
+
+test('the video editor stays inside narrow windows without covering transport or displacing compact controls', async t => {
+  const { context, page, pip, requests, errors } = await openHarness(browser, { origin: 'http://127.0.0.1:4173' });
+  t.after(() => context.close());
+  const menu = pip.getByRole('button', { name: 'Display settings' });
+  await menu.click();
+  await pip.getByText('Music videos', { exact: true }).click();
+  await pip.getByRole('checkbox', { name: 'Play music videos when available' }).check();
+  await menu.click();
+  const editor = pip.locator('.plc-link-editor');
+  await pip.getByText('Add music video', { exact: true }).click();
+  await pip.getByLabel('YouTube link or video ID').fill('https://youtu.be/MockUpload1?si=private');
+  for (const size of [[320, 600], [240, 180], [96, 96]]) {
+    await resize(page, size);
+    const controls = await pip.locator('.plc-controller').boundingBox();
+    const panel = await editor.boundingBox();
+    assert.ok(controls.y + controls.height <= panel.y + 1);
+    assert.ok(await editor.evaluate(node => node.scrollWidth <= node.clientWidth + 1), size.join(' × '));
+    assert.equal(await pip.getByRole('button', { name: 'Next track' }).isVisible(), true);
+  }
+  await pip.getByRole('button', { name: 'Save for later' }).click();
+  await pip.getByText('Saved for next play').waitFor();
+  await resize(page, [320, 600]);
+  await pip.getByRole('button', { name: /Hide lyrics and pin/ }).click();
+  assert.equal(await editor.isVisible(), false);
+  await pip.getByRole('button', { name: 'Show lyrics in PiP' }).click();
+  await pip.getByText('Change video', { exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, []);
+});
