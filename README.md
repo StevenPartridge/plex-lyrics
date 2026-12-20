@@ -27,6 +27,8 @@ Use the pair of packages from a single successful verification. Each timestamped
 | Chrome | Go to `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the `chrome/` directory next to the ZIP. If you only have the Chrome ZIP, extract it first. |
 | Firefox or Zen | Open `about:debugging` and choose **This Firefox → Load Temporary Add-on**. Select the Firefox ZIP. Load it again after restarting the browser. |
 
+Back up your video library before switching installations. When updating an unpacked build, keep using the same directory and reload the extension so your library stays associated with that installation.
+
 The development manifests target Chrome 116+ and Firefox 151+. Your browser must expose Document Picture-in-Picture on Plex Web. Reload any existing Plex tab after loading the extension. For a missing launcher, unavailable lyrics or remote playback issues, see the [troubleshooting guide](docs/troubleshooting.md).
 
 ## Using the window
@@ -41,17 +43,23 @@ Start at **320 × 600** for the full controller. Smaller windows reduce the cont
 | Reach settings quickly | Press **Alt+,** in PiP. Escape dismisses the menu or rating picker. |
 | See what’s next | **Up next** shows an already-loaded successor. In smaller layouts, open **⋯** to see its full title. |
 
-## Privacy and optional videos
+## Add your own music videos
 
-Ordinary playback uses the lyrics and player state already in Plex Web. Artwork can load from Plex’s image URL. The extension remembers your display preferences in Plex site data. There is no analytics service. The queue stays closed unless you open it yourself.
+Open **⋯ → Music videos**. You can use **Open video library** to add or import links with playback off. To play linked videos, review the notice and enable them for this PiP session. Firefox and Zen also need website content permission. Request it with the extension toolbar button on Plex Web.
 
-**Music videos**, saving local history and skipping all start off each PiP session. You can use all lyric features without them.
+1. Choose **Add music video** and paste a YouTube URL, short link or 11-character video ID. Select **Only this album** to distinguish a particular release.
+2. Choose **Save for later** to keep listening in Plex, or **Play now** to save the link and start the video from the beginning. **Return to Plex** resumes the held recording. Use **Change video** to replace a link or **Remove** to delete it.
+3. For a batch, choose **Export loaded tracks** in **Music videos**. The JSON template includes the current song and up to three already-loaded successors. Fill in `youtubeId` values and review the import in **Open video library**. The [video library guide](docs/video-library.md) covers spreadsheets, lists prepared by an AI assistant, conflicts and backups.
 
-- In **⋯ → Music videos**, review the notice before enabling playback. On Firefox or Zen, clicking the extension toolbar button on Plex Web requests separate permission to share website content. You can revoke it in `about:addons`.
-- Enabling matching sends the current and next artist and song title to TheAudioDB. Matching may use Wikidata and YouTube. A matched YouTube video can replace the lyrics automatically. A catalog link can be wrong or unplayable. Press **Play** or **Unmute** inside the video if prompted, or choose **Return to Plex**.
-- **Skip songs without videos** can skip the current track immediately. It checks up to three songs ahead in the order Plex has already loaded. A catalog outage or a player timeout leaves playback with Plex. Turn skipping off to resume after a run of misses.
-- Choose **Save match history locally** before starting videos if you want the first checks included. **⋯ → Video matches** lets you review, export or delete checks even with videos off. Only the latest 500 are kept. Records aged 30 days expire on PiP open or history access. All Plex accounts in this browser profile share these records.
-- JSON exports may include upcoming songs. Review them before sharing. **Advanced curation** lets you copy a research prompt. The extension never uploads the file.
+There is no automatic video search. Linked songs can play automatically while videos are enabled. Songs without links stay in Plex in their original order. Embedded playback remains experimental pending [Phase 7 review](docs/marketplace.md#release-checks).
+
+## Privacy
+
+Ordinary playback uses the lyrics and player state already in Plex Web. Artwork can load from Plex’s image URL. Display preferences stay in Plex site data. The extension leaves the queue panel alone and has no analytics.
+
+- The video library stays in extension storage in this browser profile, shared across Plex accounts. Review exports before sharing. The extension never uploads a list.
+- Videos start off each session. Once enabled, the YouTube player can load for the current or next linked song, including a video you never play. YouTube receives the video ID, Plex Web origin and browser request information. Disable videos or close PiP to stop playback.
+- This build records no new match history. If records from an earlier build remain, **Previous video checks** lets you export or delete them. Only the latest 500 checks are retained, with expiry after 30 days on PiP open or history access.
 
 Read the [full data and privacy details](docs/marketplace.md#privacy-policy). For support, [report a problem](https://github.com/StevenPartridge/plex-lyrics/issues/new?template=bug_report.yml) without tokens, server addresses or listening history.
 

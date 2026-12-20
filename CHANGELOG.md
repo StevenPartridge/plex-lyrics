@@ -4,9 +4,10 @@
 
 - Shelve DJ intros and remove the bundled speech engine and voices. The complete 2.28 experiment is preserved on `codex/dj-experiment` at `27cc0fd`.
 - Show Up next from the local queue Plex has already loaded, without opening its queue panel.
-- Offer queued YouTube music videos for the current PiP session. Matching uses TheAudioDB with a Wikidata fallback and YouTube metadata checks. Firefox requests optional website content permission for videos only. A separate option skips songs without videos.
-- Make saving video match history optional per session. Review, export and clear recent checks even when videos are off. Keep up to 500 checks for 30 days with cleanup on PiP open and history access.
-- Keep playback in Plex for uncertain queue selections, conflicting recordings and unsupported outputs. Ask for a direct gesture only when video playback needs one.
+- Pair songs with your own YouTube links in a local video library. Save a link for later, play it now or choose an album-specific version. Videos start off each PiP session. Firefox and Zen also require optional website content permission.
+- Export a blank template for the current song and up to three loaded successors. Import JSON, CSV or spreadsheet rows, preview conflicts, undo the latest import and download a backup or a list of missing videos.
+- Remove automated catalog searches, automatic skipping and new history recording. Export or delete previous video checks, or import reviewed suggestions from an older export. Existing checks expire after 30 days on PiP open or history access, with a maximum of 500.
+- Keep playback in Plex for unlinked songs, uncertain queue selections and unsupported outputs. Ask for a direct gesture only when video playback needs one.
 - Group display and video settings, enlarge half-star targets on touchscreens, improve narrow lyric readability and support arrow keys for ratings and timed lyrics.
 - Reduce redundant refresh work and add rendered browser, storage, network and packaging checks.
 

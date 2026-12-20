@@ -26,26 +26,27 @@ test('the old release packet directs readers to the current copy before any hist
   assert.doesNotMatch(html, /Use this as the base privacy-policy|Use this in the Chrome "review notes"/);
 });
 
-test('each store description discloses optional video sharing and local history on its own', () => {
+test('each store description explains optional embedded playback and the local library on its own', () => {
   for (const store of ['Chrome Web Store', 'Firefox Add-ons']) {
     const copy = section(store);
     assert.ok(copy.includes(manifest.name), store);
-    for (const disclosure of [/optional/i, /artist/i, /title/i, /TheAudioDB/, /Wikidata/, /YouTube/, /history/i]) {
+    for (const disclosure of [/optional/i, /local/i, /library/i, /YouTube/, /session/i, /automatic/i, /next/i]) {
       assert.match(copy, disclosure, store);
     }
-    assert.doesNotMatch(copy, /no network calls|no data transmission|does not (?:send|transmit) data/i);
+    assert.doesNotMatch(copy, /TheAudioDB|Wikidata|Skip songs without videos|Save match history|no network calls|no data transmission|does not (?:send|transmit) data/i);
   }
 });
 
-test('the privacy policy covers each provider, retention, account sharing and deletion', () => {
+test('the policy separates local links and previous checks from data sent to embedded players', () => {
   const policy = section('Privacy policy');
   for (const disclosure of [
-    /TheAudioDB/, /Wikidata/, /MusicBrainz artist ID/, /YouTube API Services/,
+    /video ID/i, /Plex Web origin/i, /IP address/, /YouTube API Services/,
     /https:\/\/www\.youtube\.com\/t\/terms/, /https:\/\/policies\.google\.com\/privacy/,
     /three .*ahead/, /500/, /30 days/, /IndexedDB/, /Plex accounts/,
-    /Clear history/, /missing/i, /JSON/, /downloads/i,
+    /Previous video checks/, /Export/, /Delete/, /JSON/, /downloads/i,
+    /extension.*storage/i, /Remove track/, /next song/i, /browser profile/i,
   ]) assert.match(policy, disclosure);
-  assert.doesNotMatch(policy, /stores only the last|does not (?:collect|send|transmit) (?:any )?data/i);
+  assert.doesNotMatch(policy, /TheAudioDB|Wikidata|Save match history|stores only the last|does not (?:collect|send|transmit) (?:any )?data/i);
   assert.match(section('Support'), /https:\/\/github\.com\/StevenPartridge\/plex-lyrics\/issues/);
 });
 
@@ -61,8 +62,8 @@ test('permissions, reviewer instructions and open provider checks accompany the 
   assert.match(review, /videos off/);
   assert.match(review, /Return to Plex/);
   const checks = section('Release checks');
-  assert.match(checks, /theaudiodb\.com\/docs_terms_of_use\.php/);
-  assert.match(checks, /paid subscription/);
+  assert.doesNotMatch(checks, /theaudiodb|paid subscription/i);
+  assert.match(checks, /Phase 7/);
   assert.match(checks, /youtube\/terms\/required-minimum-functionality/);
   assert.match(checks, /youtube\/terms\/developer-policies/);
   assert.match(checks, /Made for Kids/);
@@ -73,7 +74,7 @@ test('troubleshooting leads to a privacy-conscious report with the browser, play
   for (const symptom of [
     'https://app.plex.tv', 'self-hosted', 'Access your data', 'Document Picture-in-Picture',
     'No lyrics for this song', 'Auto controls', 'remote', 'Plex Web update',
-    'Music videos', 'website content', 'Local history unavailable',
+    'Music videos', 'website content', 'Open video library', 'Only this album', 'Previous video checks',
   ]) assert.ok(guide.includes(symptom), symptom);
 
   const formLink = /https:\/\/github\.com\/StevenPartridge\/plex-lyrics\/issues\/new\?template=([\w-]+\.yml)/.exec(guide);
@@ -97,9 +98,25 @@ test('install help distinguishes marketplace and development builds and keeps pa
   const installed = readFileSync(path.join(__dirname, '../docs/installed.md'), 'utf8');
   for (const help of [readme, installed]) {
     for (const text of ['Load unpacked', 'Load Temporary Add-on', 'https://app.plex.tv',
-      'Document Picture-in-Picture', 'website content', 'TheAudioDB', 'Video matches']) {
+      'Document Picture-in-Picture', 'website content', 'Open video library', 'Export loaded tracks',
+      'YouTube', 'Save for later', 'Play now', 'Previous video checks']) {
       assert.ok(help.includes(text), text);
     }
+    assert.doesNotMatch(help, /TheAudioDB|Wikidata|Skip songs without videos|Save match history|Video matches/);
   }
   assert.doesNotMatch(installed, /\]\((?!https:\/\/)/, 'no checkout-only links inside a ZIP');
+});
+
+test('the spreadsheet and JSON examples in the library guide import as the same two blank tracks', () => {
+  const library = require('../video-library.js');
+  const guide = readFileSync(path.join(__dirname, '../docs/video-library.md'), 'utf8');
+  for (const format of ['csv', 'json']) {
+    const sample = guide.split('```' + format + '\n')[1]?.split('```')[0];
+    assert.ok(sample, format);
+    const edits = library.changes(library.preview(sample, []));
+    assert.deepEqual(edits.map(edit => edit.after), [
+      { artist: 'The Example Band', title: 'First Light', album: 'Live Session', duration: 211, youtubeId: null },
+      { artist: 'The Example Band', title: 'Long Way Home', youtubeId: null },
+    ]);
+  }
 });

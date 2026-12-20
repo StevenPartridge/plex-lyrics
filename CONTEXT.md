@@ -56,6 +56,16 @@ _Avoid_: Slider thumb, rating track
 Plex's raw integer rating from 0 through 10, where each step is half a displayed star.
 _Avoid_: Star count
 
+### Video library
+
+**Video library** is the collection of tracks and optional YouTube IDs a listener saves in the extension in one browser profile. Tracks may have no link yet.
+
+A **saved link** associates an artist and title with a YouTube video ID. An album can narrow it to a particular release. A track saved for that album takes priority over a general entry.
+
+A **queue occurrence** is one position in Plex’s loaded playback order. Two copies of a song can share a saved link and still have separate turns. Queue identifiers stay on the Plex Host Page.
+
+**Previous video checks** are records from older development builds in Plex site data. They are available for export and deletion. Only a reviewed import adds them to the video library.
+
 ## Relationships
 
 - The **Launcher** opens exactly one **PiP Controller** for a **Plex Host Page**.
@@ -63,6 +73,8 @@ _Avoid_: Star count
 - A **Lyrics Snapshot** contains either **timed lyrics**, **plain lyrics**, or an empty/error state.
 - **Controller-only mode** preserves the **expanded size** for the next lyric-visible session.
 - A displayed half-star maps to one integer step of the **Plex rating value** using the **Visible Rating Surface**.
+- **Save for later** keeps the current queue occurrence with Plex. **Play now** requests a handoff to the chosen video during this occurrence.
+- **Up next** follows the immediate loaded successor, including songs without a saved link.
 
 ## Example dialogue
 

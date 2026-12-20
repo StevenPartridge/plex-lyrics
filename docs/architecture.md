@@ -1,6 +1,6 @@
 # Architecture
 
-Plex Lyrics PiP is a Manifest V3 extension made of ordered classic scripts. It has no popup, framework, runtime bundler or analytics. Firefox uses an event-driven background script solely for optional permission checks and requests. Chrome has no background script.
+Plex Lyrics PiP is a Manifest V3 extension made of ordered classic scripts. It has no popup, framework, runtime bundler or analytics. Both packages include a [video library](video-library.md) in the extension options page and a background handler for individual link requests. Firefox also handles optional sharing permission in the background.
 
 ## Runtime order
 
@@ -9,23 +9,30 @@ The first content script group in [the manifest](../manifest.json) runs in the P
 1. `lyrics-status.js` classifies Plex lyric empty/error states.
 2. `pip-core.js` provides stable pure calculations.
 3. `plex-adapter.js` creates the concrete Plex page Adapter.
-4. `pip-history-view.js` builds the Video matches panel and handles export, deletion confirmation and advanced curation.
-5. `pip-view.js` creates the PiP document and renders controller and lyric state.
-6. `pip-video.js` manages YouTube frames, player messages, controls and the playback clock.
-7. `plex-queue.js` reads the current occurrence and up to three contiguous, already-loaded successors in Plex order.
-8. `video-catalog.js` matches recordings using TheAudioDB, Wikidata and YouTube metadata.
-9. `video-history.js` stores local catalog checks and playback outcomes in IndexedDB.
-10. `queued-video-session.js` coordinates lookups, playback, skipping and cancellation.
-11. `pip-controller.js` manages the PiP lifecycle and session preferences.
-12. `pip-page.js` enforces the one-load guard and starts the controller.
+4. `video-library.js` parses YouTube IDs, normalizes tracks and defines the portable list format.
+5. `library-client.js` coordinates one-track requests, template creation, deferral and editing for the active PiP.
+6. `pip-video-editor.js` builds the link editor, library actions and recovery controls for previous checks.
+7. `pip-view.js` creates the PiP document and renders controller and lyric state.
+8. `pip-video.js` manages YouTube frames, player messages, controls and the playback clock.
+9. `plex-queue.js` reads the current occurrence and up to three contiguous, already-loaded successors in Plex order.
+10. `video-history.js` limits, reads and clears checks saved by older builds.
+11. `queued-video-session.js` coordinates saved links, playback and cancellation.
+12. `pip-controller.js` manages the PiP lifecycle and session preferences.
+13. `pip-page.js` enforces the one-load guard and starts the controller.
+
+An additional isolated content script group loads `video-library.js` and `library-bridge.js` at document start. Firefox has two more groups for permission checks. The [runtime allowlist](../scripts/runtime.mjs) validates all groups, their execution worlds and browser projections.
 
 ## Queue and video playback
 
-While PiP is open, Up next uses only the [loaded queue](adr/0006-prepare-videos-from-the-loaded-plex-queue.md). It leaves Plex's queue UI, focus and scroll position untouched. Video opt-in allows lookups for the current song and immediate successor. The separate skipping choice extends lookahead through consecutive misses up to three successors. Skipping requires a confirmed miss or an upload explicitly reported as private, removed or blocked from embedding. The session tracks skipped occurrences until video playback starts to prevent repeat-all loops.
+While PiP is open, Up next shows the immediate successor from the [loaded queue](adr/0006-prepare-videos-from-the-loaded-plex-queue.md). No step opens the queue UI, moves focus, changes scrolling or requests data from Plex to discover a successor. **Export loaded tracks** can include up to three contiguous successors after the current song. It emits a blank template without Plex identifiers. The [local library decision](adr/0008-use-a-local-video-library.md) removes external searches and automatic skipping.
+
+With videos enabled, the session checks saved links for the current song and immediate successor. Album names come from the loaded track’s parent title or, for the confirmed current song, Media Session. A newly available album can change the applicable link on selection. The session rechecks that link before handoff. Missing entries, explicit blanks and storage failures leave playback with Plex.
+
+**Save for later** defers the current queue occurrence even through seeks, refreshes and toggling videos while PiP stays open. **Play now** requests a fresh cue from the start after a successful save and selection check. A library change discards obsolete reads and hidden cues. A visible video continues unless the listener explicitly requests a replacement.
 
 Each queue occurrence has a lookup state and a cancellation signal. Each prepared video has a distinct cue object, even when two occurrences share an upload. While one video plays, an inert standby player can cue the next match with autoplay off. Only that exact cue object can promote it. A changed prediction discards the standby player. A failed preparation still allows an ordinary cue at selection.
 
-Plex owns playback until the session pauses an identified local recording. A hold records the queue occurrence, media element, source URL and pause position. It can cover a pending lookup when skipping is enabled. Starting a video requires a confirmed selection, a valid hold and a ready cue. A lost selection at readiness releases the unchanged recording. The session rejects out-of-order player events and clears ownership before teardown so a callback cannot finish the same turn twice.
+Plex owns playback until the session pauses an identified local recording. A hold records the queue occurrence, media element, source URL and pause position. Starting a video requires a confirmed selection, a valid hold and a ready cue. A lost selection at readiness releases the unchanged recording. The session rejects out-of-order player events and clears ownership before teardown so a callback cannot finish the same turn twice.
 
 At completion the session dispatches Next once. A pending advance holds the outgoing recording for up to two seconds while Plex takes over. If Plex ignores the click, the session resumes only the unchanged recording. User transport, seeking, a changed selection or a different output cancels recovery. A completed video leaves its recording paused at the confirmed end of a fully loaded, non-repeating queue. An unreadable successor alone cannot establish the end.
 
@@ -47,15 +54,19 @@ Timed lyrics require React line text that agrees with the visible rows. A local 
 
 ### PiP View Module
 
-`PlexLyricsPipView.create(pipWindow, source, handlers, preferences)` owns the PiP document, CSS, accessibility, event wiring, presentation state, rating picker, line reconciliation, compact-height measurement, and smooth lyric scrolling. Its Interface is `mount`, `render`, `applyPreferences`, `closeRatingPicker`, `setNextTrack`, `setQueuedVideoState`, `setVideoHistory`, `measureCompactControllerHeight`, `resize`, `syncVolumeRangeLength`, and `teardown`. `resize` updates the responsive layout, lyric sizing, volume geometry, and active-line position together.
+`PlexLyricsPipView.create(pipWindow, source, handlers, preferences)` owns the PiP document, CSS, accessibility, event wiring, presentation state, rating picker, line reconciliation, compact-height measurement, and smooth lyric scrolling. Its Interface is `mount`, `render`, `applyPreferences`, `closeRatingPicker`, `setNextTrack`, `setQueuedVideoState`, `setVideoTrack`, `setLegacyCount`, `measureCompactControllerHeight`, `resize`, `syncVolumeRangeLength`, and `teardown`. `resize` updates the responsive layout, lyric sizing, volume geometry, and active-line position together.
 
-The CSS stays with the document implementation. Display settings groups video options under **Music videos** and keeps **Video matches** available independently. Timed lyrics and the open half-star picker each use one Tab stop. Arrow keys, Home and End move focus without activating a line or rating. Active-line scrolling yields during keyboard exploration and resumes when focus leaves the lyrics.
+The CSS stays with the document implementation. Display settings groups playback consent, **Open video library** and **Export loaded tracks** under **Music videos**. The editor offers **Add music video** or **Change video** for the current track. Timed lyrics and the open half-star picker each use one Tab stop. Arrow keys, Home and End move focus without activating a line or rating. Active-line scrolling yields during keyboard exploration and resumes when focus leaves the lyrics.
 
-### Local history and export
+### Video library and previous checks
 
-`PlexLyricsPipHistoryView` handles presentation, JSON downloads and deletion confirmation. It asks the controller for records. `PlexLyricsPipVideoHistory` owns persistence. Saving requires separate session consent. The original match object identifies the inserted row for subsequent playback updates, including on cache hits. Playback outcomes leave catalog totals intact. Review, filtered export and confirmed deletion work with matching off.
+`PlexLyricsPipVideoLibrary` normalizes artist, title and optional album into a local key. It trims and folds whitespace, normalizes Unicode and compares case-insensitively. The video ID, duration and export row number do not affect identity. An album-specific row takes priority over a general row even when its ID is blank. Only validated YouTube IDs survive URL parsing.
 
-IndexedDB version 2 indexes check timestamps. On opening PiP and on history access, maintenance removes checks aged 30 days or more and retains at most 500. Maintenance avoids creating a database for a new profile. When another tab blocks an upgrade, pending operations report unavailable storage. The late connection closes once the block clears so a later attempt can reopen the database.
+`library.html`, `library.css` and `library.js` provide the extension options page. Bulk operations run here without Plex or YouTube access. `library-store.js` owns extension-origin IndexedDB. It performs a whole batch in a single transaction, checking every expected prior value before committing. A stale edit aborts the batch. Undo uses the reverse changes for the latest import in the open page. Change notifications carry no songs. Other library pages refresh via BroadcastChannel and open PiP sessions receive invalidations via the extension background.
+
+The bridge handles individual track lookups during an enabled PiP session. A save, removal or request to open the library must correspond to a trusted PiP click. The background checks the sending extension, tab, frame and Plex origin. It exposes no list or bulk operation to the host page. The client cancels stale reads, rejects invalid responses and bounds waits. Main-world messages are visible to page scripts, so a lookup response can reveal the link for a requested track.
+
+`PlexLyricsPipVideoHistory` supports recovery of previous checks only. Its database remains on the Plex Web origin. On PiP open or history access, maintenance removes checks aged 30 days or more and retains at most 500. A new profile needs no history database. A blocked upgrade reports storage unavailable and closes any late connection. When records exist, **Previous video checks** offers export and confirmed deletion with videos off. An import of old checks presents the latest result for each song as a suggestion, with explicit approval before saving. No code records new checks or playback outcomes.
 
 ### Lifecycle/controller Module
 
@@ -75,37 +86,35 @@ IndexedDB version 2 indexes check timestamps. On opening PiP and on history acce
 
 ## Data and permission scope
 
-The [Firefox consent decision](adr/0007-optional-video-consent-and-history.md) describes the three Firefox-only scripts. On Firefox, the shared controller checks the current optional website content grant before each video opt-in. The isolated bridge reads a boolean from the extension background and forwards revocation. Only a toolbar action can request a grant. The Chrome projection omits the permission scripts, background and Gecko fields.
+The extension runs on `https://app.plex.tv/*`. It reads playback and lyrics from the Plex Host Page, operates Plex’s existing controls and stores window size, lyric font size, lyric visibility and media-control mode in the site’s local storage. The video library uses extension storage shared across Plex accounts in one browser profile. See the [data and privacy details](marketplace.md#privacy-policy).
 
-TheAudioDB has a page-local rolling budget of 30 requests per minute across track, retry and artist lookups. Provider cooldowns survive toggling videos, but contain no song information. A limit leaves playback with Plex. Rate limiting does not grant publication rights. See [provider release checks](marketplace.md#release-checks).
+The [Firefox consent decision](adr/0007-optional-video-consent-and-history.md) still governs permission checks. The shared controller requires the optional website content grant before enabling embedded playback on Firefox. The isolated Firefox bridge reads a boolean from the background and forwards revocation. Only a toolbar action requests a grant. Revocation stops the session. Chrome omits the three Firefox permission scripts.
 
-Disabling skipping immediately cancels searches and preparation beyond the immediate successor, even while Plex reloads its queue. Reordering cancels lookups beyond the first match or unresolved candidate. Unsearchable metadata, ambiguous recordings and unverified guest credits cannot authorize a skip. The player checks the current upload's own title and live flag for conflicting performance details using existing iframe messages. A mismatch returns control to Plex and records a playback failure separately from the catalog result.
+Preparing a linked video loads a privacy-enhanced YouTube player with a video ID and the Plex Web origin. No external search or metadata service is called. Player messages must come from the expected iframe and origin. An unexpected upload playing or a live stream releases playback. An alternate title for the chosen ID is allowed. At a known transition to a linked song the session can mute the player output for up to 650 ms while Plex confirms its selection. Handoff, cancellation and timeout release the mute. The video occupies the lyrics grid cell and supplies playback state to the existing controls.
 
-The video catalog uses one request helper with fixed endpoints. TheAudioDB receives artist and title for up to three track searches or artist alone to recover an absent artist ID. When a guest credit moves to the title, an alternate release must match the primary artist, title and MusicBrainz recording ID. If no usable link remains, Wikidata receives only the validated MusicBrainz artist ID in a fixed query for the performer’s English song labels and YouTube IDs. The catalog caches the artist results for the session and compares titles locally. It checks up to three distinct candidates through YouTube oEmbed, requiring a matching title and uploader name. A matching music video takes priority over a lyric video. Requests for a lookup share a six-second deadline and cancellation signal. Each service backs off independently after rate limiting. Aborts and service errors leave the lookup unresolved so the queue cannot skip the song on that basis.
-
-The extension reads playback and lyrics from the Plex Host Page and operates Plex's existing controls. It stores the expanded PiP size, lyric font size, lyric visibility, and media-control mode in Plex Web origin local storage. While PiP is open, Up next reads the local playback queue already in Plex’s memory. All catalog requests require the session opt-in and omit credentials and referrer. Queue occurrence IDs stay in the page. The session discards stale search results when the queue changes or PiP closes. Preparing a matched video loads a privacy-enhanced YouTube embed with the video ID and browser origin. Player messages must come from the expected iframe and YouTube origin. The session can mute the player output for up to 650 ms at a known boundary while Plex publishes its selection. Confirmed playback pauses the native track and releases the mute. Cancellation and timeout also release it. The video occupies the lyrics grid cell and supplies playback state to the existing controls.
+[Phase 7](marketplace.md#release-checks) remains open. Retaining the existing embedded player in development leaves its custom messaging, player behavior, permissions and publication review unresolved.
 
 ## Packaging and verification
 
-The source manifest matches only `https://app.plex.tv/*` and defines the extension version. [The runtime allowlist](../scripts/runtime.mjs) independently checks script order, execution worlds, host scope and permissions. Staging copies the scripts from the validated browser projection. Chrome excludes the Firefox permission scripts, background and Gecko fields. Firefox excludes the Chrome minimum version. The harness checks shared script order against the manifest.
+The source manifest matches only `https://app.plex.tv/*` and defines the extension version. [The runtime allowlist](../scripts/runtime.mjs) independently checks script order, execution worlds, host scope and permissions. Staging copies the scripts from the validated browser projection. Chrome uses `library-background.js` as a service worker and excludes the Firefox permission scripts and Gecko fields. Firefox loads the library, store, background handler and permission handler as classic background scripts and excludes the Chrome minimum version. The harness checks shared script order against the manifest.
 
 Development uses Node 22.18 or later in the 22 series, or Node 24+. Install with `npm ci` and `npx playwright-core install --only-shell chromium`. CI installs with strict engine checks and runs `npm run verify` on the minimum supported version and Node 24.
 
 | Command | Coverage |
 | --- | --- |
 | `npm run lint` | ESLint, JavaScript and shell syntax, runtime allowlist and prohibited debug code |
-| `npm test` | Unit tests for runtime behavior, provider responses, player messages, permissions and delivery tooling |
+| `npm test` | Unit tests for runtime behavior, library parsing, player messages, permissions and delivery tooling |
 | `npm run harness` | Simulated Plex interactions, scheduling regressions and harness contracts |
 | `npm run test:browser` | Offline Chromium layout, pointer and keyboard interaction, network boundaries, player handoff and real IndexedDB transactions |
 | `npm run verify` | All checks above, package contents, browser manifests, network and debug restrictions, archive integrity, Firefox lint and byte reproducibility |
+
+For an additional native Chrome extension test, install full Chromium with `npx playwright-core install chromium` and run `npm run test:extension`. It stages the unpacked extension in a temporary browser profile and exercises the two script worlds, Document PiP, the service worker, the options page and the shared library using an offline Plex fixture. CI uses the smaller headless shell, so this check runs separately.
 
 Verification checks both marketplace and self-hosted Firefox lint with zero errors, warnings and notices. Packaging normalizes file modes, timestamps and archive order. Verification compares the SHA-256 digests of builds made under file creation masks 022 and 077. The successful run writes `SHA256SUMS` beside the two development ZIPs in `build/marketplace/<UTC timestamp>/`. [Submission records](submissions.md) track actual store uploads separately.
 
 ### Interpreting test results
 
-The [production matching fixture](../tests/queued-player.test.js) runs `video-catalog.js` and `pip-video.js` against 18 fictional examples with simulated provider responses and player messages. Seven correct matches reached a simulated start. Nine wrong candidates were rejected, zero wrong candidates were accepted, one upload was unavailable and one song was missing. This regression score measures only those examples. Live accuracy and playback reliability remain unmeasured. The separate `video-match.js` experiment is excluded from both packages.
-
-Browser tests intercept navigation, artwork, provider requests and embeds in isolated contexts. [Native browser smoke tests](browser-smoke.md) cover real Plex Web, Document Picture-in-Picture, permissions and playback. Record the browser, OS, Plex Web version, source commit and package digest for each manual run. See the [release checklist](release-checklist.md) before distribution.
+The [player tests](../tests/queued-player.test.js) simulate iframe messages for chosen uploads. The [session tests](../tests/queued-video-session.test.js) check consented handoff, cancellation, saved-link updates and recovery. The old matching experiment and its catalog scoring fixtures have been removed. Browser tests use isolated contexts, local data and intercepted navigation, artwork and embeds. They cannot establish live playback reliability. [Native browser smoke tests](browser-smoke.md) cover real Plex Web, Document Picture-in-Picture, permissions and playback. Record the browser, OS, Plex Web version, source commit and package digest for each manual run. See the [release checklist](release-checklist.md) before distribution.
 
 ## Visual development
 
@@ -117,6 +126,6 @@ The View measures lyric text at a common font size and weight, then uses the 95t
 
 `npm run preview` serves only the [visual harness](http://127.0.0.1:4173/tests/pip-harness.html?reset), shared runtime scripts and test queue fixture on loopback with caching disabled. The harness supplies a Plex DOM fixture with transformed rating geometry and timed lyrics. Its Browse Plex control closes the fixture's Lyrics Surface through a trusted browser interaction. Focusing the PiP frame resumes lyrics through the same controller listener used in production.
 
-The [offline queue demo](http://127.0.0.1:4173/tests/pip-harness.html?reset&queue) substitutes a loaded queue, provider responses and a simulated player. The real session still coordinates opt-in, selection, skipping and cancellation. The fixture runs only on loopback with the queue parameter and ships in neither browser package. Compare expanded, compact, rating-open and track-change scenarios before and after View changes.
+On loopback the harness uses an in-memory library and simulated player. The [offline queue demo](http://127.0.0.1:4173/tests/pip-harness.html?reset&queue) also seeds three links and one unlinked song. The real session coordinates opt-in, selection and cancellation. The fixture ships in neither package. Compare expanded, compact, rating-open and track-change scenarios before and after View changes.
 
 See [the project refresh review](project-refresh-review.md) for the changes, evidence, and remaining limitations.

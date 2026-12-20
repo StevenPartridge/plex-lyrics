@@ -2,14 +2,14 @@
 
 ## Video and marketplace review before distribution
 
-- [ ] Use the [maintained listings and privacy policy](marketplace.md) and confirm the public policy URL works. Check every item in [Release checks](marketplace.md#release-checks), including TheAudioDB production access and YouTube player integration and Made for Kids requirements.
+- [ ] Use the [maintained listings and privacy policy](marketplace.md) and confirm the public policy URL works. Check every item in [Release checks](marketplace.md#release-checks), including the Phase 7 decision on YouTube integration, consent, visibility and Made for Kids checks. If embedded playback is removed, update the packages and disclosures together.
 - [ ] Test optional website content permission on Firefox and Zen. Verify denial leaves lyrics working. Grant through the toolbar button, then enable videos in PiP. Revoke in `about:addons` and confirm playback returns to Plex and pending requests stop.
 - [ ] Check Display settings while video plays, including Minimal and Hide controls. Nothing may cover the iframe. Check the video privacy policy and external terms links before opting in.
 
 ## Open polish before the next release
 
 - [ ] Shorten wordy control labels and instructions, especially in the small display menu. Keep the video opt-in and data sharing clear.
-- [ ] Review music video matches and transitions on real Plex playback in Chrome and Firefox/Zen. Check wrong recordings, audible starts before handoff, slow buffering, blocked autoplay and **Return to Plex**.
+- [ ] Review saved links and transitions on real Plex playback in Chrome and Firefox/Zen. Check album-specific entries, audible starts before handoff, slow buffering, blocked autoplay and **Return to Plex**.
 
 ## Preflight
 
@@ -44,6 +44,7 @@
 - [ ] Exercise track reset and continuing active-line scroll.
 - [ ] Use the harness Browse Plex control, wait at least ten seconds, then focus PiP and confirm lyrics resume.
 - [ ] Check keyboard focus, half-star selection, seek keys, and readable empty states.
+- [ ] Compare the empty video library and the offline queue demo. Check the link editor at narrow widths. Save a link for later, then try Play now. Confirm the unlinked song in the demo stays in Plex.
 
 ## Manual Plex smoke test
 
@@ -54,9 +55,10 @@ Keep a [native compatibility record](browser-smoke.md) for each tested browser a
 - [ ] On real Plex playback, test open/focus/close, song changes, timed/plain/no/error lyrics, lyric seeking, transport, progress, volume/mute, rating, compact/expanded sizing, and persisted preferences.
 - [ ] Return to Plex and browse its queue or playlists without lyrics reopening, including in controller-only mode. Switch tabs, focus another application, and return to PiP to check all resume paths in each browser.
 - [ ] Confirm ordinary lyrics playback makes no catalog or video requests and leaves Plex’s queue UI alone.
-- [ ] Enable local history and queued music videos. Confirm TheAudioDB receives only artist and title or artist alone. A direct hit bypasses Wikidata. For a miss, check Wikidata receives only a public artist ID and YouTube oEmbed receives only a video URL. Check a fallback match plays, shows once in history with its source, and exports with the original search attempts. With skipping on, a failed fallback request must leave Plex playing. Disable the option and confirm catalog requests stop.
-- [ ] Check **Skip songs without videos** with two misses between matches. Verify Up next, forward progress in Plex order, and cancellation during a lookup.
-- [ ] Confirm history starts off. Enable saving and make an uncached search. Disable videos and open Video matches. Export all and missing-only JSON in Zen and Chrome, check the selected rows and prompt, and verify PiP stays open. Cancel clearing, then clear test records and verify that reopening shows none.
+- [ ] Open the video library with playback off. Add, search, edit and remove a test track. Export a backup, a blank template and a missing-video list. Verify **Export loaded tracks** includes only the current entry and up to three loaded successors, without Plex identifiers.
+- [ ] Preview JSON and spreadsheet imports, including invalid rows, duplicates and a replacement. Apply changes, undo them and check stale writes across tabs. Verify no service receives a list or search request.
+- [ ] Enable videos. Check **Add music video**, **Save for later**, **Play now**, **Only this album**, **Change video** and **Remove**. Check the player only loads saved IDs for the selected song or immediate successor. Reorder or remove a prepared link and verify stale cues cannot play. Unlinked songs and embed failures must keep their place in Plex.
+- [ ] Verify previous checks are absent on a new profile. With older test records, export and delete them in Zen and Chrome. Check only approved suggestions import. Confirm saved library links survive deleting old checks and new playback never writes history.
 
 ## Git handoff
 

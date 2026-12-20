@@ -1,6 +1,6 @@
 # Native browser smoke test
 
-Make one private copy of the record below per browser and build. Use an isolated browser profile, a test Plex account and tracks you can rate or skip. Keep the completed copy beside the verified ZIPs under ignored `build/`. Leave a row **Unrun** if the browser, account, test data or consent is unavailable.
+Make one private copy of the record below per browser and build. Use an isolated browser profile, a test Plex account and tracks you can rate and change. Keep the completed copy beside the verified ZIPs under ignored `build/`. Leave a row **Unrun** if the browser, account, test data or consent is unavailable.
 
 ## Before testing
 
@@ -8,7 +8,7 @@ Make one private copy of the record below per browser and build. Use an isolated
 2. In Chrome, open `chrome://extensions`, enable Developer mode and load the unpacked `chrome/` directory. For Firefox or Zen, use **Load Temporary Add-on** in `about:debugging` with the Firefox ZIP. Check site access to `https://app.plex.tv` and reload Plex Web. Keep optional video permissions off initially.
 3. Start local music playback on [Plex Web](https://app.plex.tv/). Choose a short queue with timed, plain and missing lyrics. Open the browser's network monitor before clicking **Lyrics PiP**. Distinguish ordinary Plex traffic and artwork from extension-initiated requests.
 
-For offline practice, run `npm run preview`. The [visual harness](http://127.0.0.1:4173/tests/pip-harness.html?reset) uses an iframe. Its [queue demo](http://127.0.0.1:4173/tests/pip-harness.html?reset&queue) simulates the queue, provider responses and video. Only record a native pass from real Plex Web and Document Picture-in-Picture.
+For offline practice, run `npm run preview`. The [visual harness](http://127.0.0.1:4173/tests/pip-harness.html?reset) uses an iframe. Its [queue demo](http://127.0.0.1:4173/tests/pip-harness.html?reset&queue) simulates the queue, saved links and video. Only record a native pass from real Plex Web and Document Picture-in-Picture.
 
 ## Compatibility record
 
@@ -35,17 +35,28 @@ Use **Pass**, **Fail**, **Blocked** or **Unrun** for each row. Record reproducib
 | Rating | Use a test track. Set 0.5, 2.5, 4.5 and 5 stars. Revisit the track to confirm persistence. Select the same rating to clear it. Restore the original rating. | Unrun |
 | Queue and network | Confirm Up next follows loaded shuffle order. Verify the queue panel, focus and scroll stay untouched. Record destinations with videos off. Expect no catalog or embed loads. | Unrun |
 
+## Library checks with playback off
+
+Use only test data. The library is shared across Plex accounts using this extension in one browser profile. Keep exports private.
+
+| Check | Expected behavior | Result and notes |
+| --- | --- | --- |
+| Library access | In **Display settings → Music videos**, open the library without enabling playback. Add a track with a link, another with a blank ID, reload and find each by artist or title. No player loads. | Unrun |
+| Loaded tracks | Choose **Export loaded tracks**. Inspect the JSON for the current song and at most three loaded successors, blank IDs and no Plex identifiers. The queue panel stays untouched. | Unrun |
+| Import | Fill one link, include a conflict and an invalid ID. Preview JSON and spreadsheet rows. Check only approved replacements apply. Undo the latest import. Check a full backup and a missing-video template. | Unrun |
+| Previous checks | A new profile has no previous checks. With an older test profile, export previous checks, import only approved suggestions, cancel deletion, then confirm deletion of the test records. Saved links remain. | Unrun |
+
 ## Optional video checks
 
-Proceed only with permission to share test metadata and load third-party content. Check destinations against the [privacy policy](marketplace.md#privacy-policy). Start each run with matching, saving and skipping off.
+Proceed only with permission to load third-party content. Check destinations against the [privacy policy](marketplace.md#privacy-policy). Start each run with playback off in PiP.
 
 | Check | Expected behavior | Result and notes |
 | --- | --- | --- |
 | Firefox and Zen permission | Deny sharing and verify lyrics still work. Grant with the toolbar button. Confirm granting alone sends nothing. Revoke during a later video test and check Plex resumes. | Unrun |
-| Matching and network | Enable videos in Display settings. Record destinations for direct matches, fallback and misses. Confirm no overlapping audio or playback of an unselected prediction. | Unrun |
-| Handoff | Test a match, a miss and the end of a queue. Check sound, controls, attribution and a blocked autoplay gesture. Verify **Return to Plex** and small-window fallback. | Unrun |
-| Cancellation | Change selection, disable videos and close PiP during separate lookups. Check requests stop, the local output is restored and no late player appears. | Unrun |
-| Skipping | Enable separately on a test queue with two misses followed by a match. Confirm order and single advances. Service failures must leave playback with Plex. Disable skipping and check normal order. | Unrun |
-| History | Verify saving starts off. Enable it for fresh checks, disable videos, then review and export all and missing checks. Confirm PiP stays open. Cancel clearing, then clear only the test profile's records and reopen. | Unrun |
+| Link and network | Enable videos on a queue of unlinked songs. No search or player loads. Save a link for later, seek, then turn videos off and back on. The song stays with Plex. Select a new occurrence and verify the linked video plays. | Unrun |
+| Play now | During local playback, paste a short link or ID and choose **Play now**. The video starts from the beginning. Test blocked autoplay, sound, controls and attribution. **Return to Plex** restores the held position. | Unrun |
+| Editing | Use **Change video**, **Only this album** and **Remove**. Confirm a general link still applies to other albums. Change an upcoming link from the library while a video is visible. Current playback continues and only the new link can take over on selection. | Unrun |
+| Queue order | Play two linked tracks separated by an unlinked song. Only the immediate successor can preload. The gap plays in Plex. Confirm a denied embed leaves playback in Plex and a completed video advances at most once. | Unrun |
+| Cancellation | Test a small window, a reordered queue, a user seek, disabling videos and closing PiP during separate handoffs. Check output ownership and ensure no late player appears. Reopen PiP with videos off. | Unrun |
 
 Remove the temporary extension and discard private test downloads when finished. Use the [release checklist](release-checklist.md) for additional distribution checks.

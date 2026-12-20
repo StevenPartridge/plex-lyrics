@@ -24,20 +24,24 @@ If a Plex Web update changed the player controls, reload the tab and check again
 
 ## Optional videos won’t start
 
-Play locally with Plex unmuted, show lyrics and make room for the video. Open **Display settings → Music videos**. Read the sharing notice before choosing **Play music videos when available** for this PiP session.
+Play locally with Plex unmuted, show lyrics and make room for the video. Open **Display settings → Music videos**. Review the notice and enable videos for this session. In Firefox or Zen, click the toolbar button on Plex Web to grant website content permission first. Ordinary lyrics and the video library work without this grant.
 
-In Firefox or Zen, video matching also needs permission to share website content. If you want to grant it, click the extension’s toolbar button while on Plex Web, allow sharing and then enable videos in PiP. Ordinary lyrics work without this permission.
+- **No link yet.** Choose **Add music video**, paste a YouTube link or 11-character ID and select **Play now**. **Save for later** leaves this play with Plex even after a seek. A video starts at its beginning.
+- **A saved link doesn’t play.** Check the exact artist and title under **Open video library**. An album-specific entry takes priority, even if its video field is blank. Use **Only this album** for a specific release. If the track or queue is still loading, wait until Plex confirms the selection. Repeat-one mode can prevent a handoff.
+- **The video is silent or unavailable.** Press **Play** or **Unmute** inside the video when prompted. Try enlarging PiP. Live streams, embedding restrictions and timeouts can leave playback in Plex. Use **Return to Plex** to resume the held recording, then **Change video** to try another link.
 
-If autoplay is blocked, press **Play** inside the video or choose **Return to Plex**. A missing match, unavailable catalog or unsuitable player size can leave playback in Plex. If playback stopped after skipped songs, turn off **Skip songs without videos**.
+## I can’t import or find my links
 
-## Video matches are empty or unavailable
+The library belongs to this extension in this browser profile. Check the profile and installation before importing a backup. **Export loaded tracks** only includes the current song and up to three loaded successors. Use **Export** inside the library for a backup. A blank `youtubeId` in an import leaves an existing link alone. If another tab changed a row, reopen the preview before applying it. See the [video library guide](video-library.md).
 
-Open **Display settings → Video matches** to review saved checks. Saving starts off each session. To save the first checks, choose **Save match history locally** under **Music videos** before enabling videos.
+## What happened to my old video checks?
 
-**Local history unavailable** can mean another Plex tab is blocking a storage upgrade or the browser restricts site storage. Close other Plex tabs when convenient and reopen PiP in the same profile. Check the site’s storage settings if it persists. Clearing site data can erase saved history and preferences.
+If **Previous video checks** appears, export or delete those records even with playback off. They are separate from your library. You can import an old export and review suggestions before saving. No new checks are recorded. Opening PiP or accessing previous checks removes records aged 30 days or more and keeps at most 500.
+
+If site storage is unavailable, try closing other Plex tabs and reopening PiP in the original profile. Clearing Plex site data can erase previous video checks and display preferences.
 
 ## Report a problem
 
 [Open a bug report](https://github.com/StevenPartridge/plex-lyrics/issues/new?template=bug_report.yml) with the browser, extension and Plex Web versions, playback type, symptoms and steps to reproduce. Use generic song names.
 
-Reports are public. Leave out account details, server addresses, tokens, network captures, listening history and video match exports.
+Reports are public. Leave out account details, server addresses, tokens, network captures, listening history and library exports.

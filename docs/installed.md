@@ -13,8 +13,14 @@ Reload Plex Web, start playing a song in this tab and click **Lyrics PiP**. Plex
 
 Lyrics and the loaded queue work without video services. The extension remembers window and display preferences in the Plex Web site data. It has no analytics.
 
-**Music videos** is optional. Enabling it sends artists and titles to TheAudioDB and can involve Wikidata and YouTube. Firefox and Zen also need permission to share website content. Use the extension toolbar button on Plex Web if you want to grant it. Skipping and local match history are separate choices. All three start off each session. Choose **Return to Plex** to resume the recording.
+## Music videos
 
-Open **⋯ → Video matches** to review, download or clear saved checks. Saved checks are shared by Plex accounts in the same browser profile. Exports can include listening history and upcoming songs.
+Open **⋯ → Music videos → Open video library** to add links or import a list. **Export loaded tracks** downloads a JSON template for the current song and up to three loaded successors. Fill in `youtubeId` values, then use **Import** in the library and review the preview. The extension keeps your library in this browser profile, shared across Plex accounts. Back it up with **Export** before changing installations.
+
+Videos start off each session. In Firefox or Zen, use the toolbar button on Plex Web to grant website content permission. Read the notice in PiP before enabling videos. The extension can load an embedded YouTube player for a linked song or its immediate successor. YouTube receives the video ID, Plex Web origin and browser request information. Linked videos can play automatically. Unlinked songs continue in Plex.
+
+Choose **Add music video** and paste a YouTube link or video ID. **Only this album** limits the link to one release. Choose **Save for later** to keep listening or **Play now** to start the video from the beginning. **Return to Plex** resumes the recording. Use **Change video** to edit a link or **Remove** to delete it.
+
+No new playback history is recorded. **Previous video checks** appears for records left by older builds. Export or delete them there. All downloads can contain listening data. Review them before sharing.
 
 For help, visit the [project](https://github.com/StevenPartridge/plex-lyrics) or [report a problem](https://github.com/StevenPartridge/plex-lyrics/issues). Include browser, extension and Plex Web versions. Keep tokens, server addresses and listening data private.
