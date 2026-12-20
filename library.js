@@ -164,7 +164,7 @@
 
   function showMore() {
     const start = reviewList.childElementCount;
-    for (const { after, before, kind, number, reason } of entries.slice(start, start + 100)) {
+    for (const { after, before, kind, number, reason, inherited } of entries.slice(start, start + 100)) {
       const item = element('li', '');
       const name = element('div', '');
       name.append(element('strong', '#' + number + ' · ' + kinds[kind]));
@@ -179,8 +179,13 @@
           else selected.delete(number);
           updateCount();
         };
-        const action = kind === 'conflict' ? 'Replace ' + before.youtubeId + ' with ' : 'Accept ';
-        label.append(box, action + (after.youtubeId || 'unlinked track'));
+        let choice;
+        if (inherited) {
+          choice = after.youtubeId ? 'Use ' + after.youtubeId + ' instead of ' + inherited + ' on this album'
+            : 'Hide ' + inherited + ' on this album';
+        } else if (kind === 'conflict') choice = 'Replace ' + before.youtubeId + ' with ' + after.youtubeId;
+        else choice = 'Accept ' + (after.youtubeId || 'unlinked track');
+        label.append(box, choice);
         item.append(label);
       } else {
         item.append(element('small', reason || after.youtubeId || before?.youtubeId || 'Missing video'));

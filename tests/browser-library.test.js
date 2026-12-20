@@ -181,3 +181,22 @@ test('a stale undo preserves a newer edit and the rest of the imported batch at 
   await page.getByRole('status').filter({ hasText: /has changed/i }).waitFor();
   assert.deepEqual(await list(page), [edited, second]);
 });
+
+test('an album exception requires an explicit choice and undo restores the general link', async t => {
+  const page = await manager(t, '#import');
+  const input = page.getByRole('textbox', { name: 'Track list' });
+  await input.fill(JSON.stringify([track]));
+  await button(page, 'Preview').click();
+  await button(page, 'Apply 1 change').click();
+  await button(page, 'Import').click();
+  const specific = { ...track, album: 'Acoustic', youtubeId: null };
+  await input.fill(JSON.stringify([specific]));
+  await button(page, 'Preview').click();
+  assert.equal(await button(page, 'Apply 0 changes').isDisabled(), true);
+  await page.getByRole('checkbox', { name: 'Hide ' + id + ' on this album' }).check();
+  await button(page, 'Apply 1 change').click();
+  await page.locator('main').getByText('Acoustic', { exact: true }).waitFor();
+  await button(page, 'Undo import').click();
+  await page.locator('main').getByText('Acoustic', { exact: true }).waitFor({ state: 'detached' });
+  assert.deepEqual(await list(page), [track]);
+});

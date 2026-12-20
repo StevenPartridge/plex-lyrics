@@ -148,3 +148,13 @@ test('linking a saved track preserves local metadata and spelling', () => {
   const changes = library.changes(library.preview(JSON.stringify(input), [before]));
   assert.deepEqual(changes, [{ before, after: { ...specific, youtubeId: id } }]);
 });
+
+test('album imports cannot quietly hide a link saved for all albums', () => {
+  for (const youtubeId of [null, specific.youtubeId]) {
+    const row = { ...specific, youtubeId };
+    const entries = library.preview(JSON.stringify([row]), [generic]);
+    assert.deepEqual(library.changes(entries), []);
+    assert.equal(entries[0].kind, 'conflict');
+    assert.deepEqual(library.changes(entries, new Set([1])), [{ before: null, after: row }]);
+  }
+});

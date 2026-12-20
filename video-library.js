@@ -213,6 +213,15 @@
       }
       if (history && (kind === 'add' || kind === 'link')) kind = 'suggestion';
       const entry = { number, kind, before, after, history };
+      // An album row takes precedence even if its link is blank. A newly
+      // imported row must not silently suppress the listener's existing video.
+      if (!before && track.album) {
+        const fallback = saved.get(key({ ...track, album: '' }));
+        if (fallback?.youtubeId && fallback.youtubeId !== id) {
+          entry.kind = 'conflict';
+          entry.inherited = fallback.youtubeId;
+        }
+      }
       seen.set(identity, entry);
       return entry;
     });
