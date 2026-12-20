@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Video library · Plex Lyrics PiP</title>
+  <link rel="icon" href="icons/icon-48.png">
+  <link rel="stylesheet" href="library.css">
+  <script src="video-library.js" defer></script>
+  <script src="library-store.js" defer></script>
+  <script src="library.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><img src="icons/icon-48.png" alt="" width="32" height="32"> Plex Lyrics PiP</header>
+    <div class="hero">
+      <div>
+        <h1>Video library</h1>
+        <p>Pair songs with YouTube videos. Links stay in this browser profile.</p>
+      </div>
+      <div class="actions">
+        <button id="open-import">Import</button>
+        <button id="export" disabled>Export</button>
+        <button class="primary" id="add"><span aria-hidden="true">＋</span> Add track</button>
+      </div>
+    </div>
+    <div class="filters">
+      <input type="search" id="search" aria-label="Search library" placeholder="Search by artist, title, album or video ID">
+      <select id="filter" aria-label="Video status">
+        <option value="all">All tracks</option>
+        <option value="linked">Linked</option>
+        <option value="missing">Missing video</option>
+      </select>
+    </div>
+    <div class="notice">
+      <span id="status" role="status"></span>
+      <button id="undo" hidden>Undo import</button>
+    </div>
+    <section class="panel" aria-label="Track list">
+      <div id="empty" hidden>
+        <svg width="68" height="56" viewBox="0 0 68 56" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M19 3h30M12 10h44" stroke-linecap="round" opacity=".6"/>
+          <rect x="5" y="17" width="58" height="36" rx="7"/>
+          <path fill="currentColor" stroke-linejoin="round" d="M29 27l13 8-13 8z"/>
+        </svg>
+        <h2 id="empty-title">No tracks yet</h2>
+        <p id="empty-hint">Add a track here, paste a link in PiP or import a list.</p>
+      </div>
+      <ul id="rows"></ul>
+    </section>
+    <div class="actions" id="paging" hidden>
+      <button id="previous">Previous</button>
+      <small id="count"></small>
+      <button id="next">Next</button>
+    </div>
+  </main>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="edit">
+      <h2 id="editor-title">Add track</h2>
+      <label>Artist<input required maxlength="512" id="artist" autofocus></label>
+      <label>Title<input required maxlength="512" id="title"></label>
+      <label>Album (optional)<input maxlength="512" id="album" placeholder="Any album"></label>
+      <label>YouTube link or ID (optional)<input id="video" autocomplete="off" spellcheck="false" placeholder="https://youtu.be/…"></label>
+      <p>Leave the link blank to keep a track on your missing videos list.</p>
+      <p role="alert"></p>
+      <div class="actions">
+        <button type="button" id="remove">Remove track</button>
+        <button type="button" data-close>Cancel</button>
+        <button class="primary" type="submit">Save track</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="exporter" class="wide" aria-labelledby="export-title">
+    <h2 id="export-title">Export tracks</h2>
+    <label>Export type
+      <select id="type">
+        <option value="backup">Full backup with video IDs</option>
+        <option value="template">Blank template for all tracks</option>
+        <option value="missing">Template for missing videos</option>
+      </select>
+    </label>
+    <label id="parts" hidden>Download each part separately to save the full list
+      <select id="part"></select>
+    </label>
+    <textarea aria-label="Export JSON" id="output" rows="8" spellcheck="false" readonly></textarea>
+    <p>To ask an AI for links, copy the prompt and attach your JSON. Review song details before sharing and check suggested videos before importing.</p>
+    <p role="status" id="copied"></p>
+    <p role="alert"></p>
+    <textarea aria-label="Prompt for manual copy" id="fallback" hidden rows="4" readonly></textarea>
+    <div class="actions">
+      <button data-close>Close</button>
+      <button id="prompt">Copy AI prompt</button>
+      <button id="copy">Copy JSON</button>
+      <button id="download" class="primary">Download JSON</button>
+    </div>
+  </dialog>
+
+  <dialog id="importer" class="wide" aria-labelledby="import-title">
+    <h2 id="import-title">Import tracks</h2>
+    <div id="entry">
+      <p>Paste JSON or copy rows from a spreadsheet. Include artist and title headers. Album, duration in seconds and youtubeId are optional.</p>
+      <label>Track list
+        <textarea id="source" autofocus rows="7" spellcheck="false" placeholder="artist,title,album,duration,youtubeId"></textarea>
+      </label>
+      <label>Or choose a JSON, CSV or TSV file<input type="file" id="file" accept=".json,.csv,.tsv"></label>
+      <p>Preview up to 10,000 tracks. Blank links leave existing videos in place.</p>
+    </div>
+    <div id="review" hidden>
+      <p id="summary"></p>
+      <p id="warning" hidden>Old matches may be incorrect. Review the latest check for each track and accept only the ones you want.</p>
+      <ul id="preview-rows" tabindex="0" aria-label="Preview changes"></ul>
+      <button id="more" hidden>Show more</button>
+    </div>
+    <p role="alert"></p>
+    <div class="actions">
+      <button data-close>Cancel</button>
+      <button id="back" hidden>Back</button>
+      <button id="preview" class="primary">Preview</button>
+      <button id="apply" class="primary" hidden>Apply changes</button>
+    </div>
+  </dialog>
+</body>
+</html>
