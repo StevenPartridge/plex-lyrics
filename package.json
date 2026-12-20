@@ -14,7 +14,7 @@
     "test:extension": "node --test tests/extension-smoke.test.js",
     "test:browser": "node --test tests/browser-*.test.js",
     "lint": "node scripts/check-source.mjs && eslint '*.js' eslint.config.mjs scripts tests tools/marketplace-assets.mjs",
-    "test": "node --test tests/lyrics-status.test.js tests/pip-core.test.js tests/pip-controller.test.js tests/plex-queue.test.js tests/video-library.test.js tests/queued-player.test.js tests/queued-video-session.test.js tests/release.test.js tests/firefox-permission.test.js tests/marketplace.test.js tests/lint.test.js tests/runtime.test.js tests/preview.test.js",
+    "test": "node --test tests/lyrics-status.test.js tests/pip-core.test.js tests/pip-controller.test.js tests/plex-queue.test.js tests/video-library.test.js tests/library-client.test.js tests/queued-player.test.js tests/queued-video-session.test.js tests/release.test.js tests/firefox-permission.test.js tests/marketplace.test.js tests/lint.test.js tests/runtime.test.js tests/preview.test.js",
     "verify": "node scripts/verify.mjs"
   },
   "devDependencies": {

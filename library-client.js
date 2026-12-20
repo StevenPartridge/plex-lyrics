@@ -9,6 +9,7 @@
     let closed = false;
     let editing = null;
     let deferred = null;
+    let lastKnown = null;
 
     function receive(event) {
       if (typeof event.detail !== 'string') return;
@@ -62,9 +63,13 @@
     }
 
     function refresh(force = false, notice = '') {
+      if (!session() && !editing && !deferred) return;
       const current = selection();
-      if (current && !samePlay(deferred, current)) deferred = null;
-      if (deferred && current?.occurrence) deferred = current;
+      // A transient loss of the queue cannot prove a different selection.
+      if (current?.occurrence) {
+        if (deferred) deferred = samePlay(deferred, current) ? current : null;
+        lastKnown = current;
+      } else if (current && !lastKnown) lastKnown = current;
       if (!session() || !current) {
         if (editing) display(null);
         editing = null;
@@ -84,7 +89,7 @@
 
     function changed() {
       if (closed || !session()) return;
-      deferred = selection() || deferred;
+      deferred = selection() || lastKnown || deferred;
       refresh(true);
       session().libraryChanged();
     }
@@ -101,14 +106,17 @@
       const prior = library.key(target.row) === library.key(track) ? target.row : null;
       if (remove && !prior) throw new Error('No link to remove');
       if (playNow && !target.occurrence) throw new Error('Plex queue unavailable');
+      // A second lookup can observe the committed row before the response
+      // arrives. Only a successful, still-current Play now may lift this hold.
+      deferred = target;
       const saved = await request(remove ? 'remove' : 'save', {
         track, youtubeId: remove ? null : youtubeId, beforeExists: Boolean(prior), beforeYoutubeId: prior?.youtubeId || null,
       });
       if (saved !== true) throw new Error('Could not save video');
       if (closed) return;
-      const stillCurrent = samePlay(target, selection());
+      const stillCurrent = selection()?.identity === identity;
       const start = Boolean(playNow && playback === session() && stillCurrent && editing === target);
-      if (stillCurrent) deferred = start ? null : target;
+      if (start) deferred = null;
       refresh(true, stillCurrent ? (remove ? 'Removed' : start ? 'Saved' : 'Saved for next play') : '');
       session()?.libraryChanged({ playNow: start });
     }
