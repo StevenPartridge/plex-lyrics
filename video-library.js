@@ -120,26 +120,47 @@
     return tracks;
   }
 
+  // Legacy exports contain repeated checks. Only the latest check for each
+  // recording is a candidate, and it still needs an explicit decision.
+  function suggestions(checks) {
+    if (checks.length > rowLimit) throw new Error(tooMany);
+    const latest = new Map();
+    for (const check of checks) {
+      const track = { artist: check?.artist, title: check?.title };
+      const identity = key(track);
+      if (identity && latest.get(identity)?.checkedAt >= check.checkedAt) continue;
+      latest.set(identity || latest.size, {
+        ...track, checkedAt: check?.checkedAt,
+        youtubeId: check?.result === 'missing' ? null : check?.videoUrl || false,
+      });
+    }
+    return [...latest.values()];
+  }
+
   function parse(text) {
     if (typeof text !== 'string' || !text.trim()) throw new Error('Paste a track list or choose a file.');
     if (text.length > maxSize) throw new Error('Split this list into smaller files.');
     text = text.trimStart();
-    if (!text.startsWith('[') && !text.startsWith('{')) return parseTable(text);
+    if (!text.startsWith('[') && !text.startsWith('{')) return { tracks: parseTable(text) };
     let data;
     try {
       data = JSON.parse(text);
     } catch {
       throw new Error('Check the JSON syntax and try again.');
     }
-    if (Array.isArray(data)) return data;
+    if (Array.isArray(data)) return { tracks: data };
+    if (Array.isArray(data?.checks) && !data.format) {
+      if (data.version !== 1) throw new Error('Unsupported history version.');
+      return { tracks: suggestions(data.checks), history: true };
+    }
     if (!Array.isArray(data?.tracks)) throw new Error('Expected a tracks array.');
     if (data.format !== format) throw new Error('Unknown library format.');
     if (data.version !== 1) throw new Error('Unsupported library version.');
-    return data.tracks;
+    return { tracks: data.tracks };
   }
 
   function preview(text, rows) {
-    const tracks = parse(text);
+    const { tracks, history } = parse(text);
     if (!tracks.length) throw new Error('The track list is empty.');
     if (tracks.length > rowLimit) throw new Error(tooMany);
     const saved = new Map(rows.map(row => [key(row), row]));
@@ -173,7 +194,8 @@
         if (!id || before.youtubeId === id) kind = 'unchanged';
         else kind = before.youtubeId ? 'conflict' : 'link';
       }
-      const entry = { number, kind, before, after };
+      if (history && (kind === 'add' || kind === 'link')) kind = 'suggestion';
+      const entry = { number, kind, before, after, history };
       seen.set(identity, entry);
       return entry;
     });
@@ -181,7 +203,7 @@
 
   function changes(entries, replacements = new Set()) {
     return entries.filter(entry => entry.kind === 'add' || entry.kind === 'link'
-      || (entry.kind === 'conflict' && replacements.has(entry.number)))
+      || (['conflict', 'suggestion'].includes(entry.kind) && replacements.has(entry.number)))
       .map(({ before, after }) => ({ before, after }));
   }
 

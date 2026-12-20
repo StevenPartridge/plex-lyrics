@@ -114,3 +114,22 @@ test('conflicting duplicate inputs never silently choose a video, and oversized 
   assert.throws(() => library.preview(JSON.stringify(Array(10001).fill(generic)), []), /10,000/);
   assert.throws(() => library.preview('[]', []), /empty/i);
 });
+
+test('legacy history suggestions require individual review and never store diagnostics or replace links by default', () => {
+  const checks = [
+    { ...track, result: 'found', videoUrl: 'https://youtu.be/' + id, checkedAt: '2024-02-01', catalog: 'private' },
+    { ...track, result: 'found', videoUrl: 'https://youtu.be/' + specific.youtubeId, checkedAt: '2024-01-01' },
+    { artist: 'B', title: 'Untitled', result: 'missing', videoUrl: null },
+  ];
+  const history = JSON.stringify({ version: 1, checks });
+  const entries = library.preview(history, []);
+  assert.deepEqual(entries.map(entry => entry.kind), ['suggestion', 'suggestion']);
+  assert.deepEqual(library.changes(entries), []);
+  assert.deepEqual(library.changes(entries, new Set([1])), [{ before: null, after: generic }]);
+  assert.deepEqual(library.changes(entries, new Set([2])), [
+    { before: null, after: { artist: 'B', title: 'Untitled', youtubeId: null } },
+  ]);
+  const saved = { ...generic, youtubeId: specific.youtubeId };
+  assert.deepEqual(library.changes(library.preview(history, [saved])), []);
+  assert.throws(() => library.preview(JSON.stringify({ version: 2, checks }), []), /version/i);
+});
