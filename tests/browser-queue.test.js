@@ -3,7 +3,7 @@ const test = require('node:test');
 const { chromium } = require('playwright-core');
 const { openHarness } = require('./helpers/browser-harness.js');
 
-test('the loopback queue shows Up next, hands playback to a video and returns to Plex offline', async t => {
+test('the offline queue plays saved links, leaves gaps in Plex and waits for a manual Next', async t => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const { page, pip, requests, errors } = await openHarness(browser, {
@@ -17,7 +17,7 @@ test('the loopback queue shows Up next, hands playback to a video and returns to
   const videos = pip.locator('[data-action="queuedVideos"]');
   await pip.getByText('Music videos', { exact: true }).click();
   await videos.check();
-  await pip.locator('[data-action="videosOnly"]').check();
+  assert.equal(await pip.locator('[data-action="videosOnly"]').count(), 0);
   await menu.click();
   const panel = pip.getByRole('region', { name: 'Offline video' });
   await panel.getByText('First', { exact: true }).waitFor();
@@ -25,8 +25,13 @@ test('the loopback queue shows Up next, hands playback to a video and returns to
   await panel.getByRole('button', { name: 'Finish video' }).click();
   await panel.getByText('Second', { exact: true }).waitFor();
   assert.equal(await paused(), true);
-  await pip.getByText('Sunrise', { exact: true }).waitFor();
+  await pip.getByText('Interlude', { exact: true }).waitFor();
   await panel.getByRole('button', { name: 'Finish video' }).click();
+  await panel.waitFor({ state: 'hidden' });
+  await pip.getByText('Sunrise', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.mediaSession.metadata.title), 'Interlude');
+  assert.equal(await paused(), false);
+  await pip.getByRole('button', { name: 'Next track' }).click();
   await panel.getByText('Sunrise', { exact: true }).waitFor();
   await panel.getByRole('button', { name: 'Return to Plex' }).click();
   await panel.waitFor({ state: 'hidden' });

@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const fs = require('node:fs/promises');
 const { chromium } = require('playwright-core');
 const { openHarness } = require('./helpers/browser-harness.js');
 
@@ -8,19 +9,9 @@ test.before(async () => { browser = await chromium.launch(); });
 test.after(async () => browser?.close());
 
 const artwork = 'https://app.plex.tv/local-artwork.svg';
-const catalog = 'https://www.theaudiodb.com/api/v1/json/123/';
-const artistSearch = catalog + 'search.php?s=Fixture';
-const songSearch = title => catalog + 'searchtrack.php?s=Fixture&t=' + title;
-const artistId = 'abcdefff-2345-4000-9000-111111111111';
 const videoId = 'MockUpload1';
-const wikidata = 'https://query.wikidata.org/sparql';
-const metadata = 'https://www.youtube.com/oembed';
 const embed = 'https://www.youtube-nocookie.com/embed/' + videoId;
 const player = { contentType: 'text/html', body: '<title>Fake player</title>' };
-
-function json(data) {
-  return { json: data, headers: { 'access-control-allow-origin': '*' } };
-}
 
 async function fixture(t, options) {
   const harness = await openHarness(browser, options);
@@ -79,143 +70,135 @@ async function enable(pip, action, enabled = true) {
   await pip.locator('[data-action="' + action + '"]').setChecked(enabled);
 }
 
-test('session opt-in limits catalog and player requests to public matching data', async t => {
-  const { context, page, pip, requests } = await fixture(t, {
-    onRequest(request) {
-      const url = new URL(request.url());
-      const endpoint = url.origin + url.pathname;
-      if (url.href === songSearch('First')) return json({ track: [{
-        strArtist: 'Fixture', strTrack: 'First', strMusicBrainzArtistID: artistId,
-      }] });
-      if (endpoint === wikidata) return json({ results: { bindings: [{
-        song: { value: 'https://www.wikidata.org/entity/Q1' },
-        label: { value: 'First' }, video: { value: videoId },
-      }] } });
-      if (endpoint === metadata) return json({ title: 'Fixture - First (Official Video)', author_name: 'Fixture' });
-      if (endpoint === embed) return player;
-      if (url.href === songSearch('Second')) return json({ track: null });
-      if (url.href === artistSearch) return json({ artists: null });
-    },
+async function setupLibrary(page, saved = null) {
+  await page.evaluate(initial => {
+    let row = initial;
+    window.actions = [];
+    window.addEventListener('plex-lyrics-library-request', event => {
+      const { id, action, track, youtubeId } = JSON.parse(event.detail);
+      window.actions.push({ action, track, youtubeId });
+      let result = true;
+      if (action === 'lookup') result = row && row.title === track.title ? row : null;
+      if (action === 'save') row = { ...track, youtubeId };
+      if (action === 'remove') row = null;
+      window.dispatchEvent(new CustomEvent('plex-lyrics-library-response', {
+        detail: JSON.stringify({ id, ok: true, result }),
+      }));
+    });
+  }, saved);
+}
+
+async function toggle(pip, enabled = true) {
+  await enable(pip, 'queuedVideos', enabled);
+  await pip.getByRole('button', { name: 'Display settings' }).click();
+}
+
+test('a template contains only the current and three loaded songs, even with videos off', async t => {
+  const { page, pip, requests } = await fixture(t);
+  await setQueue(page, ['Second', 'Third', 'Fourth', 'Fifth']);
+  await setupLibrary(page);
+  await pip.getByRole('button', { name: 'Display settings' }).click();
+  await pip.getByText('Music videos', { exact: true }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    pip.getByText('Export loaded tracks', { exact: true }).click(),
+  ]);
+  const json = await fs.readFile(await download.path(), 'utf8');
+  const data = JSON.parse(json);
+  assert.equal(data.version, 1);
+  assert.equal(data.format, 'plex-lyrics-video-library');
+  assert.deepEqual(data.tracks.map(row => row.title), ['First', 'Second', 'Third', 'Fourth']);
+  assert.ok(data.tracks.every(row => row.youtubeId === null && row.artist === 'Fixture'));
+  assert.doesNotMatch(json, /private-id|private-queue|https:|artwork/);
+  assert.deepEqual(await page.evaluate(() => window.actions), []);
+  assert.deepEqual(requests, []);
+});
+
+test('saving a link never fetches metadata or interrupts Plex, including after a seek and re-enable', async t => {
+  const { page, pip, requests } = await fixture(t, { onRequest: () => player });
+  await setQueue(page, ['Second', 'Third']);
+  await setupLibrary(page);
+  const add = pip.getByText('Add music video', { exact: true });
+  assert.equal(await add.isVisible(), false);
+  await toggle(pip);
+  await add.click();
+  const input = pip.getByLabel('YouTube link or video ID');
+  await input.fill('https://youtube.com.evil.test/watch?v=' + videoId);
+  await pip.getByText('Save for later').click();
+  await pip.getByText(/11-character ID/).waitFor();
+  await input.fill('https://youtu.be/' + videoId + '?si=private-tracker&t=15');
+  await pip.getByText('Save for later').click();
+  await pip.getByText('Saved for next play').waitFor();
+  await page.locator('audio').evaluate(audio => {
+    audio.currentTime = 100;
+    audio.dispatchEvent(new Event('seeked'));
   });
-  await context.addCookies([catalog, wikidata, metadata].map(url => ({
-    name: 'synthetic', value: 'private', url, sameSite: 'None', secure: true,
-  })));
-  await setQueue(page, ['Second', 'Third', 'Fourth']);
-  await pip.getByText('Second', { exact: true }).waitFor();
-  assert.deepEqual(requests.map(r => r.url()), []);
-  await Promise.all([
-    page.waitForResponse(embed + '?*'), page.waitForResponse(artistSearch), enable(pip, 'queuedVideos'),
+  await toggle(pip, false);
+  await toggle(pip);
+  await pip.getByText('Change video', { exact: true }).waitFor();
+  const actions = await page.evaluate(() => window.actions);
+  assert.deepEqual(actions.filter(item => item.action === 'save'), [
+    { action: 'save', track: { artist: 'Fixture', title: 'First' }, youtubeId: videoId },
   ]);
-  const urls = requests.map(r => new URL(r.url()));
-  assert.deepEqual(urls.map(url => url.href.startsWith(catalog) ? url.href : url.origin + url.pathname).sort(), [
-    songSearch('First'), songSearch('Second'), artistSearch, wikidata, metadata, embed,
-  ].sort());
-  const params = endpoint => urls.find(u => u.origin + u.pathname === endpoint).searchParams;
-  const query = params(wikidata);
-  assert.deepEqual([...query.keys()].sort(), ['format', 'query']);
-  assert.equal(query.get('format'), 'json');
-  assert.ok(query.get('query').includes(artistId));
-  assert.doesNotMatch(query.get('query'), /private|fixture|first|second/i);
-  assert.deepEqual([...params(metadata).entries()].sort(), [
-    ['format', 'json'], ['url', 'https://www.youtube.com/watch?v=' + videoId],
-  ]);
-  assert.deepEqual([...params(embed).entries()].sort(), [
+  assert.doesNotMatch(JSON.stringify(actions), /private-id|private-queue|private-tracker|Third/);
+  assert.deepEqual(requests, []);
+  assert.equal(await page.locator('audio').evaluate(audio => audio.paused), false);
+
+  // A new queue occurrence of the very same song should play its saved video.
+  const response = page.waitForResponse(embed + '?*');
+  await page.evaluate(() => {
+    const controls = document.querySelector('[data-testid="playerControlsContainer"]');
+    const state = controls.__reactFiber$fixture.memoizedProps.store.getState();
+    state.ui.audioVideoPlayer.playQueue.playQueueID = 'another-queue';
+  });
+  await response;
+  assert.equal(requests.length, 1);
+  const [request] = requests;
+  assert.equal(request.method(), 'GET');
+  assert.equal(request.resourceType(), 'document');
+  assert.equal((await request.allHeaders()).referer, 'https://app.plex.tv/');
+  assert.deepEqual([...new URL(request.url()).searchParams.entries()].sort(), [
     ['autoplay', '0'], ['controls', '1'], ['enablejsapi', '1'], ['origin', 'https://app.plex.tv'], ['playsinline', '1'],
   ]);
-  for (const request of requests) {
-    assert.equal(request.method(), 'GET');
-    assert.equal(request.postData(), null);
-    const headers = await request.allHeaders();
-    if (request.url().startsWith(embed + '?')) {
-      assert.equal(request.resourceType(), 'document');
-      assert.equal(headers.referer, 'https://app.plex.tv/');
-    } else {
-      assert.equal(request.resourceType(), 'fetch');
-      assert.equal(headers.cookie, undefined);
-      assert.equal(headers.authorization, undefined);
-      assert.equal(headers.referer, undefined);
-    }
-  }
+  await toggle(pip, false);
+  assert.equal(await pip.locator('.plc-video-stage iframe').count(), 0);
 });
 
-// Stall a real fetch at the browser boundary. A late response would trigger
-// Wikidata if the old lookup still had permission to proceed.
-async function holdLookup(t, { skipping = false } = {}) {
-  const pending = songSearch(skipping ? 'Fourth' : 'Second');
-  const delayed = Promise.withResolvers();
-  t.after(() => delayed.resolve());
-  const { page, pip, requests } = await fixture(t, {
-    async onRequest(request) {
-      const url = new URL(request.url());
-      const row = { strArtist: 'Fixture', strTrack: url.searchParams.get('t') };
-      if (url.href === pending) {
-        await delayed.promise;
-        return json({ track: [{ ...row, strMusicBrainzArtistID: artistId }] });
-      }
-      if (url.href === songSearch('First') || url.href === songSearch('Replacement')) {
-        return json({ track: [{ ...row, strMusicVid: 'https://youtu.be/' + videoId }] });
-      }
-      if (url.href === songSearch('Second') || url.href === songSearch('Third')) return json({ track: null });
-      if (url.href === artistSearch) return json({ artists: null });
-      if (url.origin + url.pathname === embed) return player;
-    },
-  });
-  await setQueue(page, ['Second', 'Third', 'Fourth', 'Fifth']);
-  await Promise.all([
-    page.waitForResponse(embed + '?*'),
-    skipping ? page.waitForResponse(artistSearch) : page.waitForRequest(pending),
-    enable(pip, 'queuedVideos'),
-  ]);
-  const allowed = [songSearch('First'), songSearch('Second')];
-  if (skipping) {
-    allowed.push(artistSearch);
-    assert.deepEqual(requests.filter(r => r.resourceType() === 'fetch').map(r => r.url()), allowed);
-    await Promise.all([page.waitForRequest(pending), enable(pip, 'videosOnly')]);
-    allowed.push(songSearch('Third'), songSearch('Fourth'));
-  }
-  async function checkCancellation(action, additional = []) {
-    const [aborted] = await Promise.all([
-      page.waitForEvent('requestfailed', r => r.url() === pending),
-      action().then(delayed.resolve),
-    ]);
-    assert.match(aborted.failure().errorText, /ABORTED/);
-    const observed = requests.map(r => r.url().startsWith(embed + '?') ? embed : r.url());
-    assert.deepEqual(observed.sort(), [...allowed, embed, ...additional].sort());
-  }
-  return { page, pip, checkCancellation };
-}
-
-for (const close of [false, true]) {
-  const action = close ? 'closing PiP' : 'disabling videos';
-  test(action + ' cancels matching, removes the embed and leaves Up next local', async t => {
-    const { page, pip, checkCancellation } = await holdLookup(t);
-    await checkCancellation(async () => {
-      if (close) await pip.getByRole('button', { name: 'Close Lyrics PiP' }).click();
-      else await enable(pip, 'queuedVideos', false);
-      assert.equal(await pip.locator('iframe').count(), 0);
-      await setQueue(page, ['Unshared']);
-      if (close) await page.getByRole('button', { name: 'Open lyrics Picture-in-Picture' }).press('Enter');
-      await pip.getByText('Unshared', { exact: true }).waitFor();
-      assert.equal(await pip.locator('[data-action="queuedVideos"]').isChecked(), false);
-    });
-  });
-}
-
-test('revoking skipping aborts the third successor lookup and restores the immediate one', async t => {
-  const { pip, checkCancellation } = await holdLookup(t, { skipping: true });
-  await checkCancellation(async () => {
-    await enable(pip, 'videosOnly', false);
-    await pip.getByText('Second', { exact: true }).waitFor();
-  });
+test('Play now holds Plex only after the save and Return to Plex permits changing or removing the link', async t => {
+  const { page, pip, requests } = await fixture(t, { origin: 'http://127.0.0.1:4173' });
+  await toggle(pip);
+  await pip.getByText('Add music video', { exact: true }).click();
+  const input = pip.getByLabel('YouTube link or video ID');
+  await input.fill(videoId);
+  await pip.getByText('Only this album').click();
+  await pip.getByRole('button', { name: 'Play now' }).click();
+  const back = pip.getByRole('button', { name: 'Return to Plex' });
+  await back.waitFor();
+  const paused = () => page.locator('audio').evaluate(audio => audio.paused);
+  assert.equal(await paused(), true);
+  await back.click();
+  await pip.getByText('Change video', { exact: true }).click();
+  assert.equal(await input.inputValue(), videoId);
+  assert.equal(await pip.getByLabel('Only this album').isChecked(), true);
+  await pip.getByText('Remove', { exact: true }).click();
+  await pip.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await pip.getByText('Remove', { exact: true }).click();
+  await pip.getByText('Remove video', { exact: true }).click();
+  await pip.getByText('Add music video', { exact: true }).waitFor();
+  assert.equal(await paused(), false);
+  assert.deepEqual(requests, []);
 });
 
-test('a new earlier match cancels a pending search even inside the allowed window', async t => {
-  const { page, pip, checkCancellation } = await holdLookup(t, { skipping: true });
-  await checkCancellation(async () => {
-    await Promise.all([
-      page.waitForResponse(songSearch('Replacement')),
-      setQueue(page, ['Replacement', 'Second', 'Fourth', 'Third']),
-    ]);
-    await pip.getByText('Replacement', { exact: true }).waitFor();
-  }, [songSearch('Replacement')]);
+test('when the queue is unavailable a link can still be saved without an embed', async t => {
+  const { page, pip, requests } = await fixture(t);
+  await setupLibrary(page);
+  await toggle(pip);
+  await pip.getByText('Add music video', { exact: true }).click();
+  assert.equal(await pip.getByRole('button', { name: 'Play now' }).isDisabled(), true);
+  await pip.getByLabel('YouTube link or video ID').fill(videoId);
+  await pip.getByText('Save for later').click();
+  await pip.getByText('Saved for next play').waitFor();
+  await setQueue(page, ['Second']);
+  await pip.getByText('Second', { exact: true }).waitFor();
+  assert.deepEqual(requests, []);
 });

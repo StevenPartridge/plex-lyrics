@@ -1,11 +1,12 @@
 /* global harnessParams, trackTitle, trackArtist, trackAlbum, nextTrackTitle, nextTrackArtist, nextTrackAlbum, audio */
 // The local preview cannot read Plex's private queue. Substitute only the
-// loaded queue, network and embed, leaving the session and controls intact.
+// loaded queue, extension storage and embed, leaving the session and controls intact.
 (() => {
-  if (!['127.0.0.1', 'localhost'].includes(location.hostname) || !harnessParams.has('queue')) return;
+  if (!['127.0.0.1', 'localhost'].includes(location.hostname)) return;
 
-  document.getElementById('queue-demo').textContent =
-    'Offline demo. Enable music videos in Display settings. Finish a video to advance. The third song has no match.';
+  const library = window.PlexLyricsPipVideoLibrary;
+  const rows = new Map();
+  const demo = harnessParams.has('queue');
   const songs = [
     { title: trackTitle, artist: trackArtist, album: trackAlbum },
     { title: nextTrackTitle, artist: nextTrackArtist, album: nextTrackAlbum },
@@ -13,14 +14,28 @@
     { title: 'Sunrise', artist: 'Fixture', album: 'Preview' },
   ].map((song, index) => ({ ...song, id: String(index) }));
   let index = 0;
-  window.nextFixtureTrack = () => {
-    index = (index + 1) % songs.length;
-    return songs[index];
-  };
+  if (demo) {
+    document.getElementById('queue-demo').textContent =
+      'Offline demo. Enable music videos in Display settings. Finish a video to advance. The third song has no saved video.';
+    for (const song of songs) {
+      if (song === songs[2]) continue;
+      rows.set(library.key(song), { ...library.normalizeTrack(song), youtubeId: 'MockUpload' + song.id });
+    }
+    window.nextFixtureTrack = () => {
+      index = (index + 1) % songs.length;
+      return songs[index];
+    };
+  }
+
+  // The normal preview has no Up next and starts with an empty library.
   window.PlexLyricsPipQueue = {
     read: () => ({
-      queueId: 'preview', current: songs[index], upcoming: songs.slice(index + 1, index + 4),
-      atEnd: index === songs.length - 1,
+      queueId: 'preview',
+      current: demo ? songs[index] : {
+        ...library.normalizeTrack(navigator.mediaSession.metadata), id: library.key(navigator.mediaSession.metadata),
+      },
+      upcoming: demo ? songs.slice(index + 1, index + 4) : [],
+      atEnd: demo && index === songs.length - 1,
     }),
   };
   Object.defineProperties(audio, {
@@ -28,17 +43,23 @@
     currentSrc: { get: () => 'blob:preview-' + index },
   });
 
-  const catalog = window.PlexLyricsPipVideoCatalog;
-  const offline = {
-    async fetch(url) {
-      const song = songs.find(item => item.title === url.searchParams.get('t'));
-      if (!song || song === songs[2]) return Response.json({ track: null, artists: null });
-      return Response.json({ track: [{
-        strTrack: song.title, strArtist: song.artist, strMusicVid: 'https://youtu.be/MockUpload' + song.id,
-      }] });
-    },
-  };
-  window.PlexLyricsPipVideoCatalog = { ...catalog, create: (_, record) => catalog.create(offline, record) };
+  window.addEventListener('plex-lyrics-library-request', event => {
+    const { id, action, track, youtubeId } = JSON.parse(event.detail);
+    const key = library.key(track);
+    let result;
+    if (action === 'lookup') result = library.find(rows.values(), track);
+    else if (action === 'save') {
+      rows.set(key, { ...library.normalizeTrack(track), youtubeId });
+      result = true;
+    } else if (action === 'remove') {
+      rows.delete(key);
+      result = true;
+    } else if (action === 'open') result = true;
+    else return;
+    window.dispatchEvent(new CustomEvent('plex-lyrics-library-response', {
+      detail: JSON.stringify({ id, ok: true, result }),
+    }));
+  });
 
   function createQueuedPlayer(host, pip, events) {
     const doc = pip.document;
