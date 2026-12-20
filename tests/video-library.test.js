@@ -133,3 +133,18 @@ test('legacy history suggestions require individual review and never store diagn
   assert.deepEqual(library.changes(library.preview(history, [saved])), []);
   assert.throws(() => library.preview(JSON.stringify({ version: 2, checks }), []), /version/i);
 });
+
+test('large backups split into independently restorable parts within import limits', () => {
+  const input = Array.from({ length: 10001 }, (_, i) => ({ ...generic, title: 'Song ' + i }));
+  const parts = library.exportParts(input);
+  assert.equal(parts.length, 2);
+  const restored = parts.flatMap(text => library.changes(library.preview(text, [])).map(change => change.after));
+  assert.deepEqual(restored, input);
+});
+
+test('linking a saved track preserves local metadata and spelling', () => {
+  const input = [{ ...generic, artist: 'THE ISLES', album: track.album }];
+  const before = { ...specific, youtubeId: null };
+  const changes = library.changes(library.preview(JSON.stringify(input), [before]));
+  assert.deepEqual(changes, [{ before, after: { ...specific, youtubeId: id } }]);
+});

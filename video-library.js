@@ -76,6 +76,23 @@
     return JSON.stringify({ format, version: 1, tracks }, null, 2);
   }
 
+  // A library can grow across many imports. Every export part must still be
+  // small enough to restore through the same file picker.
+  function exportParts(rows, options) {
+    const parts = [];
+    for (let start = 0; start < rows.length;) {
+      let count = Math.min(rowLimit, rows.length - start);
+      let text = serialize(rows.slice(start, start + count), options);
+      while (count > 1 && new Blob([text]).size > maxSize) {
+        count = Math.ceil(count / 2);
+        text = serialize(rows.slice(start, start + count), options);
+      }
+      parts.push(text);
+      start += count;
+    }
+    return parts;
+  }
+
   // Accept a CSV file or the tab-separated text copied from a spreadsheet.
   function parseTable(text) {
     const separator = text.split(/\r?\n/, 1)[0].includes('\t') ? '\t' : ',';
@@ -204,10 +221,10 @@
   function changes(entries, replacements = new Set()) {
     return entries.filter(entry => entry.kind === 'add' || entry.kind === 'link'
       || (['conflict', 'suggestion'].includes(entry.kind) && replacements.has(entry.number)))
-      .map(({ before, after }) => ({ before, after }));
+      .map(({ before, after }) => ({ before, after: before ? { ...before, youtubeId: after.youtubeId } : after }));
   }
 
-  const api = Object.freeze({ youtubeId, normalizeTrack, key, find, serialize, preview, changes, maxSize });
+  const api = Object.freeze({ youtubeId, normalizeTrack, key, find, serialize, exportParts, preview, changes, maxSize });
   root.PlexLyricsPipVideoLibrary = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);
