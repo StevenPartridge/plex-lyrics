@@ -1,7 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const FakeClock = require('./helpers/fake-clock.js');
-const videoCatalog = require('../video-catalog.js');
 require('../pip-video.js');
 
 const origin = 'https://www.youtube-nocookie.com';
@@ -43,7 +42,6 @@ function fixture(width = 320) {
   doc.querySelector = sel => sel === '.plc-pip-shell' ? doc.body : lyrics;
   const pip = Object.assign(new EventTarget(), { document: doc, innerWidth: width, innerHeight: 600 });
   const host = Object.assign(new EventTarget(), {
-    PlexLyricsPipVideoCatalog: videoCatalog,
     location: { origin: 'https://app.plex.tv' },
     setInterval: clock.setInterval.bind(clock), clearInterval: clock.clearTimeout.bind(clock),
     setTimeout: clock.setTimeout.bind(clock), clearTimeout: clock.clearTimeout.bind(clock),
@@ -196,49 +194,32 @@ test('preparation needs CUED for the exact upload and never starts playback or t
   assert.equal(h.clock.timers.size, 0);
 });
 
-test('a direct catalog link cannot cue an upload identified as a conflicting recording or livestream', async () => {
-  const entry = { artist: 'Example Artist', title: first.title };
-  const requests = [];
-  const findVideo = videoCatalog.create({ async fetch(url) {
-    requests.push(url.hostname);
-    const row = { strArtist: entry.artist, strTrack: entry.title, strMusicVid: 'https://youtu.be/' + first.id };
-    return { ok: true, json: async () => ({ track: [row] }) };
-  } });
-  const match = await findVideo(entry, new AbortController().signal);
-  assert.equal(match.id, first.id);
-  for (const metadata of [{ title: 'Example Artist - First (Live at Wembley)' }, { isLive: true }]) {
-    const h = fixture();
-    const failures = [];
-    h.callbacks.error = (video, reason) => failures.push([video, reason]);
-    h.player.cue(match); h.message('onReady');
-    h.message('initialDelivery', { playerState: 5, videoData: { video_id: match.id, ...metadata } });
-    h.player.play();
-    assert.deepEqual(failures, [[match, 'recording_mismatch']]);
-    assert.deepEqual(h.events, []);
-    assert.ok(!h.frames[0].commands.some(c => c.func === 'playVideo'));
-    assert.equal(h.frames[0].node.removed, true);
-    assert.equal(h.clock.timers.size, 0);
-  }
-  assert.deepEqual(requests, ['www.theaudiodb.com']);
+test('a chosen upload can be a live recording or remix even if its title differs from Plex', () => {
+  const h = fixture();
+  h.player.cue(first); h.message('onReady');
+  const videoData = { video_id: first.id, title: 'First (Live at Wembley)' };
+  h.message('initialDelivery', { playerState: 5, videoData });
+  h.player.play(); h.state(first, 1, 0.01); h.state(first, 1, 0.3);
+  h.message('infoDelivery', { videoData: { ...videoData, title: 'First (Remix)' } });
+  assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing']);
+  h.player.destroy();
 });
 
-test('music and lyric videos accept matching metadata and reject only conflicts tied to the current upload', () => {
-  for (const label of ['Official Music Video', 'Official Lyric Video']) {
-    const h = fixture();
-    const match = { ...first, artist: 'Example Artist' };
-    h.player.cue(match); h.message('onReady');
-    const title = 'Example Artist - First (' + label + ')';
-    h.message('infoDelivery', { playerState: 5, videoData: { video_id: match.id, title } });
-    h.player.play(); h.state(match, 1, 0.01); h.state(match, 1, 0.3);
-    const conflict = 'Example Artist - First (Remix)';
-    h.message('infoDelivery', { videoData: { video_id: second.id, title: conflict } });
-    h.message('infoDelivery', { videoData: { title: conflict } });
-    assert.deepEqual(h.events.map(e => e.key), ['ready', 'playing']);
-    h.message('infoDelivery', { videoData: { video_id: match.id, title: conflict } });
-    assert.equal(h.events.at(-1).key, 'error');
-    assert.equal(h.player.playback(), null);
-    assert.equal(h.lyrics.inert, false);
-  }
+test('a live stream cannot take over the song and a different upload cannot play in its place', () => {
+  const h = fixture();
+  h.player.cue(first); h.message('onReady');
+  h.message('initialDelivery', { playerState: 5, videoData: { video_id: first.id, isLive: true } });
+  h.player.play();
+  assert.deepEqual(h.events, [{ key: 'error', video: first }]);
+  assert.ok(!h.frames[0].commands.some(c => c.func === 'playVideo'));
+  assert.equal(h.frames[0].node.removed, true);
+  assert.equal(h.clock.timers.size, 0);
+
+  const active = playingFirst();
+  active.state(second, 1);
+  assert.deepEqual(active.events.at(-1), { key: 'error', video: first });
+  assert.equal(active.player.playback(), null);
+  assert.equal(active.lyrics.inert, false);
 });
 
 test('a native click after a block arms the visible player, and a natural end retains it for a new cue', () => {
@@ -672,65 +653,4 @@ test('the shared controller reads the video clock and targets the active embed f
   h.player.clear();
   assert.equal(h.player.playback(), null);
   h.player.destroy();
-});
-
-test('production catalog and embed discriminate recording matches from playback outcomes', async t => {
-  // Fictional, independently labelled examples. This is a regression score,
-  // not a prediction of accuracy on any particular library.
-  const examples = [
-    // Requested artist, title, catalog artist and title, upload title, ground truth.
-    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion (Official Music Video)', 'correct'],
-    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion (Lyric Video)', 'correct'],
-    ['Vale', 'Motion (2009 Remaster)', 'Vale', 'Motion', 'Vale - Motion', 'correct'],
-    ['North & Sun', 'Été', 'North and Sun', 'Ete', 'North & Sun - Été', 'correct'],
-    ['유리', '밤', '유리', '밤', '유리 - 밤', 'correct'],
-    ['Vale feat. Rui', 'Motion', 'Vale', 'Motion (feat. Rui)', 'Vale feat. Rui - Motion', 'correct'],
-    ['Vale', 'Motion (Acoustic)', 'Vale', 'Motion (Acoustic)', 'Vale - Motion (Acoustic)', 'correct'],
-    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion', 'unavailable'],
-    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion (Live)', 'wrong'],
-    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion (En concert)', 'wrong'],
-    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion (Acústico)', 'wrong'],
-    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motion (Remix)', 'wrong'],
-    ['Vale', 'Motion', 'Vale', 'Motion', 'Vale - Motions', 'wrong'],
-    ['Vale', 'Motion', 'Vale', 'Motion', 'Kite - Motion', 'wrong'],
-    ['Vale', 'Motion', 'Vale', 'Motion (Live)', 'Vale - Motion (Live)', 'wrong'],
-    ['Vale feat. Rui', 'Motion', 'Vale', 'Motion', 'Vale - Motion', 'wrong'],
-    ['Vale', 'Motion', 'Kite', 'Motion', 'Kite - Motion', 'wrong'],
-    ['Vale', 'Motion', null, null, null, 'missing'],
-  ];
-  const score = { correct: 0, wrongAccepted: 0, rejected: 0, unavailable: 0, falseMiss: 0, started: 0, missing: 0 };
-  for (const [artist, title, strArtist, strTrack, upload, label] of examples) {
-    const find = videoCatalog.create({ async fetch(url) {
-      const track = strArtist ? [{ strArtist, strTrack, strMusicVid: 'https://youtu.be/' + first.id }] : null;
-      return { ok: true, json: async () => url.pathname.endsWith('/search.php') ? { artists: null } : { track } };
-    } });
-    const match = await find({ artist, title }, new AbortController().signal).catch(error => {
-      assert.match(error.message, /Unverified recording credit/);
-      return null;
-    });
-    const h = fixture();
-    let failure;
-    h.callbacks.error = (_, reason) => { failure = reason; };
-    if (match) {
-      h.player.cue(match);
-      h.message('onReady');
-      if (label === 'unavailable') h.message('onError', 150);
-      else h.message('initialDelivery', { playerState: 5, videoData: { video_id: match.id, title: upload } });
-    }
-    const ready = h.events.some(event => event.key === 'ready');
-    if (ready) {
-      h.player.play();
-      h.state(match, 1, 0.01);
-      h.message('infoDelivery', { currentTime: 0.4 });
-      if (h.events.some(event => event.key === 'playing')) score.started++;
-    }
-    h.player.destroy();
-    if (label === 'correct') score[ready ? 'correct' : 'falseMiss']++;
-    else if (label === 'unavailable' && failure === 'unplayable') score.unavailable++;
-    else if (ready) { score.wrongAccepted++; t.diagnostic('Unexpected cue for ' + upload); }
-    else if (label === 'wrong') score.rejected++;
-    else if (label === 'missing') score.missing++;
-  }
-  t.diagnostic('Offline production fixtures ' + JSON.stringify(score));
-  assert.deepEqual(score, { correct: 7, wrongAccepted: 0, rejected: 9, unavailable: 1, falseMiss: 0, started: 7, missing: 1 });
 });

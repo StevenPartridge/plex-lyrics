@@ -48,7 +48,11 @@
     if (track?.type !== 'track') return null;
     const title = cleanText(track.title);
     const artist = cleanText(track.originalTitle || track.grandparentTitle);
-    return title && artist ? { id, artist, title } : null;
+    if (!title || !artist) return null;
+    const entry = { id, artist, title };
+    const album = cleanText(track.parentTitle);
+    if (album) entry.album = album;
+    return entry;
   }
 
   function read(hostWindow) {
@@ -70,6 +74,8 @@
       const current = entryAt(ids, index, entities, identifier(queue.playQueueSelectedItemID));
       const playing = hostWindow.navigator.mediaSession?.metadata;
       if (!current || !matchesName(current.title, playing?.title) || !matchesName(current.artist, playing?.artist)) return null;
+      const album = cleanText(playing.album);
+      if (!current.album && album) current.album = album;
 
       const upcoming = [];
       const canWrap = queue.repeat === true && queue.length === ids.length;

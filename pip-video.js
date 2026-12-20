@@ -209,7 +209,7 @@
         return;
       }
       if (event === 'onError') {
-        // Only private, removed and embedding-disabled videos are definite misses.
+        // Preserve the distinction between embedding restrictions and transient errors.
         exit('error', [100, 101, 150].includes(info) ? 'unplayable' : undefined);
         return;
       }
@@ -231,18 +231,16 @@
         return;
       }
       if (!video || !['initialDelivery', 'infoDelivery'].includes(event) || !info) return;
-      const { video_id: id, title, isLive } = info.videoData || {};
+      const { video_id: id, isLive } = info.videoData || {};
       if (id && id !== video.id) {
         // A delayed end from a previous cue has no authority over this turn.
         // Actual playback of another upload must release the held recording.
         if (state === 1) exit('error');
         return;
       }
-      // The linked upload can contradict the catalog record. Check only
-      // metadata already delivered for this cue, without a separate lookup.
-      if (id === video.id && (isLive === true ||
-          (title && host.PlexLyricsPipVideoCatalog.conflictsWithRecording(video, title)))) {
-        exit('error', 'recording_mismatch');
+      // A user can choose any recording, but a live stream has no reliable end.
+      if (id === video.id && isLive === true) {
+        exit('error', 'livestream');
         return;
       }
       if (typeof info.muted === 'boolean') muted = info.muted;

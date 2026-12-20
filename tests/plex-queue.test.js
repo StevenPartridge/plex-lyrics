@@ -66,6 +66,17 @@ test('returns the current occurrence and at most three contiguous loaded occurre
   assert.equal(snapshot.upcoming[0].title, 'Song 3', 'results must be copies');
 });
 
+test('album-specific links use loaded album names and fall back to Media Session only for the confirmed selection', () => {
+  const f = fixture();
+  f.metadata.album = ' Current   Album ';
+  f.entities.metadataItems['metadata--3'].parentTitle = ' Guest   Album ';
+  const snapshot = queueReader.read(f.host);
+  assert.equal(snapshot.current.album, 'Current Album');
+  assert.deepEqual(snapshot.upcoming.map(entry => entry.album), ['Guest Album', 'Guest Album', undefined]);
+  f.entities.metadataItems['metadata--7'].parentTitle = 'Queue Album';
+  assert.equal(queueReader.read(f.host).current.album, 'Queue Album');
+});
+
 test('an empty lookahead confirms the end only at the final occurrence of a complete queue', () => {
   const f = fixture();
   delete f.entities.playQueueItems[key(3)];
