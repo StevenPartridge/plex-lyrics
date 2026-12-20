@@ -4,7 +4,8 @@ const test = require('node:test');
 const pipCore = require('../pip-core.js');
 const plexAdapterModule = require('../plex-adapter.js');
 globalThis.PlexLyricsPipCore = pipCore;
-require('../pip-history-view.js');
+require('../video-library.js');
+require('../pip-video-editor.js');
 const pipViewModule = require('../pip-view.js');
 
 class FakeClock {
@@ -582,24 +583,6 @@ test('browsing Plex suppresses stale hidden lyrics without misreporting missing 
     'visible lyrics should continue updating while Plex is focused');
 });
 
-test('history distinguishes startup buffering from a later stall and keeps old timeouts readable', () => {
-  const list = createElement();
-  const history = createElement();
-  history.ownerDocument = { createElement: () => createElement() };
-  history.querySelector = selector => selector === 'ul' ? list : createElement();
-  const view = pipViewModule.create({ document: { querySelector: () => history } }, {});
-  const recent = ['buffering_timeout', 'playback_timeout', 'timeout', 'player_error', 'recording_mismatch'].map(reason => ({
-    result: 'found', artist: 'Artist', title: 'Song', checkedAt: '2026-12-07T22:45:15.123Z',
-    playback: { status: 'failed', reason },
-  }));
-  view.setVideoHistory({ total: recent.length, found: recent.length, recent });
-  assert.deepEqual(list.children.map(row => row.textContent), [
-    'Artist — Song · Buffering timed out', 'Artist — Song · Playback stalled',
-    'Artist — Song · Video timed out', 'Artist — Song · Playback failed',
-    'Artist — Song · Recording mismatch',
-  ]);
-});
-
 function mountVideoMenu(t, handlers = {}, makeElement = () => createElement()) {
   const { pipDocument } = createPipDocument();
   const elements = [];
@@ -624,104 +607,40 @@ function mountVideoMenu(t, handlers = {}, makeElement = () => createElement()) {
   return { view, elements };
 }
 
-test('video and skip decisions have visible, linked disclosures before consent', t => {
+test('videos require a trusted opt-in with a visible disclosure and no automatic skipping', t => {
   const calls = [];
-  const { view, elements } = mountVideoMenu(t, {
-    setQueuedVideos: value => calls.push(['videos', value]),
-    setVideosOnly: value => calls.push(['skip', value]),
-  });
-  const videos = elements.find(e => e.dataset.action === 'queuedVideos');
-  const skip = elements.find(e => e.dataset.action === 'videosOnly');
+  const { view, elements } = mountVideoMenu(t, { setQueuedVideos: value => calls.push(value) });
+  const action = name => elements.find(e => e.dataset.action === name);
+  const videos = action('queuedVideos');
   assert.equal(videos.parentElement.children[1].trim(), 'Play music videos when available');
-  const description = input => elements.find(e => e.id === input.getAttribute('aria-describedby'));
-  const disclosure = description(videos);
-  assert.equal(disclosure?.hidden, false);
-  assert.match(disclosure.textContent, /session/i);
-  assert.match(disclosure.textContent, /artist.*title.*TheAudioDB.*Wikidata.*YouTube/s);
-  assert.match(disclosure.textContent, /automatically/);
-  assert.match(disclosure.textContent, /history/i);
-  assert.match(description(skip).textContent, /current song.*three/i);
-  for (const input of [videos, skip]) input.dispatchEvent({ type: 'change', isTrusted: false });
+  const disclosure = elements.find(e => e.id === videos.getAttribute('aria-describedby'));
+  assert.match(disclosure.textContent, /YouTube/);
+  assert.match(disclosure.textContent, /session/);
+  assert.match(disclosure.textContent, /next/);
+  assert.equal(disclosure.hidden, false);
+  assert.equal(action('videosOnly'), undefined);
+  assert.equal(action('saveHistory'), undefined);
+  videos.dispatchEvent({ type: 'change', isTrusted: false });
   assert.deepEqual(calls, []);
-  assert.equal(skip.parentElement.hidden, true);
-
   view.setQueuedVideoState(true, '');
-  assert.equal(videos.checked, true);
-  assert.equal(skip.parentElement.hidden, false);
-  skip.checked = true;
+  videos.dispatchEvent({ type: 'change', isTrusted: true });
+  assert.deepEqual(calls, [true]);
   view.setQueuedVideoState(false, '');
   assert.equal(videos.checked, false);
-  assert.equal(skip.parentElement.hidden, true);
-  view.setQueuedVideoState(true, '');
-  assert.equal(skip.checked, false);
 });
 
-test('history has its own visible review, export warning, and cancellable clear action without videos', async t => {
-  let reviews = 0, clears = 0;
-  const { view, elements } = mountVideoMenu(t, {
-    reviewHistory() { reviews++; }, async clearHistory() { clears++; },
-  });
-  const control = action => elements.find(e => e.dataset.action === action);
-  view.setQueuedVideoState(false, '');
-  const history = elements.find(e => e.className === 'plc-video-history');
-  assert.equal(history.hidden, false);
-  history.open = true;
-  history.dispatchEvent({ type: 'toggle' });
-  assert.equal(reviews, 1);
-  assert.match(elements.find(e => e.id === control('exportChecks').getAttribute('aria-describedby')).textContent,
-    /artists.*titles.*upcoming.*sharing/i);
-  const click = action => control(action).dispatchEvent({ type: 'click', isTrusted: true });
-  click('clearHistory');
-  assert.equal(clears, 0);
-  assert.equal(control('confirmClear').hidden, false);
-  click('cancelClear');
-  assert.equal(control('confirmClear').hidden, true);
-  click('clearHistory');
-  click('confirmClear');
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(clears, 1);
-  assert.equal(control('confirmClear').hidden, true);
-});
-
-test('a history download never navigates the PiP window and includes every check and the prompt', async t => {
-  require('../video-history.js');
-  const downloads = [];
-  const timers = [];
-  const checks = [{ title: 'First', result: 'missing' }, { title: 'Second', result: 'found', source: 'Wikidata' }];
-  t.mock.method(globalThis, 'setTimeout', callback => timers.push(callback));
-  const { elements } = mountVideoMenu(t, {
-    exportChecks: async missingOnly => missingOnly ? [checks[0]] : checks,
-  }, name => {
-    const element = createElement();
-    if (name === 'a') element.click = () => downloads.push({ topLevel: true });
-    if (name === 'iframe') {
-      element.contentDocument = { createElement: () => ({
-        click() { downloads.push({ topLevel: false, url: this.href, filename: this.download }); },
-      }) };
-      element.remove = () => { element.isConnected = false; };
-    }
-    return element;
-  });
-  elements.find(e => e.className === 'plc-video-history').hidden = false;
-  const button = elements.find(e => e.dataset.action === 'exportChecks');
-  button.dispatchEvent({ type: 'click', isTrusted: true });
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(downloads.length, 1);
-  assert.equal(downloads[0].topLevel, false, 'Zen closes PiP on top-level downloads');
-  assert.match(downloads[0].filename, /^plex-video-checks-.*\.json$/);
-  const data = await (await fetch(downloads[0].url)).json();
-  assert.deepEqual(data.checks, checks);
-  assert.equal(data.catalog, 'TheAudioDB');
-  assert.equal(data.fallbackCatalog, 'Wikidata');
-  assert.match(data.curationPrompt, /Wikidata/);
-  assert.equal(data.curationPrompt, globalThis.PlexLyricsPipVideoHistory.curationPrompt);
-  elements.find(e => e.dataset.action === 'missingOnly').checked = true;
-  button.dispatchEvent({ type: 'click', isTrusted: true });
-  await new Promise(resolve => setImmediate(resolve));
-  const missing = await (await fetch(downloads[1].url)).json();
-  assert.deepEqual(missing.checks, [checks[0]]);
-  timers.forEach(callback => callback());
-  assert.equal(elements.find(e => e.contentDocument).isConnected, false);
+test('a new selection clears any unfinished link and album scope', t => {
+  const { view, elements } = mountVideoMenu(t);
+  const input = elements.find(e => e.dataset.action === 'videoLink');
+  const album = elements.find(e => e.dataset.action === 'albumOnly');
+  const track = { artist: 'Band', title: 'One', album: 'A' };
+  view.setVideoTrack({ track, row: { ...track, youtubeId: 'MockUpload0' } });
+  assert.equal(album.checked, true);
+  input.value = 'unsaved';
+  view.setVideoTrack({ track: { artist: 'Band', title: 'Two' }, row: null });
+  assert.equal(input.value, '');
+  assert.equal(album.checked, false);
+  assert.equal(album.parentElement.hidden, true);
 });
 
 test('seek slider ignores keyboard-generated clicks and preserves pointer seeking', () => {
