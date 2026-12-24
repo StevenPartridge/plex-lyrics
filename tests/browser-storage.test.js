@@ -38,6 +38,30 @@ const apply = (page, changes) => page.evaluate(batch => window.PlexLyricsPipLibr
 const list = page => page.evaluate(() => window.PlexLyricsPipLibraryStore.list());
 const lookup = (page, track) => page.evaluate(row => window.PlexLyricsPipLibraryStore.lookup(row), track);
 
+test('the video setting starts off, survives reopening and stays out of an existing video library', async t => {
+  const open = await fixture(t);
+  const first = await open();
+  // A previous build must still be able to open its original version 1 library.
+  await first.evaluate(track => new Promise((resolve, reject) => {
+    const request = indexedDB.open('plexLyricsPipVideoLibrary', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('tracks')
+      .put(track, window.PlexLyricsPipVideoLibrary.key(track));
+    request.onsuccess = () => { request.result.close(); resolve(); };
+    request.onerror = () => reject(request.error);
+  }), generic);
+  const enabled = page => page.evaluate(() => window.PlexLyricsPipLibraryStore.videosEnabled());
+  assert.equal(await enabled(first), false);
+  await first.evaluate(() => window.PlexLyricsPipLibraryStore.setVideosEnabled(true));
+  await first.close();
+  const second = await open();
+  assert.equal(await enabled(second), true);
+  assert.deepEqual(await list(second), [generic]);
+  const databases = await second.evaluate(() => indexedDB.databases());
+  assert.equal(databases.find(db => db.name === 'plexLyricsPipVideoLibrary').version, 1);
+  await second.evaluate(() => window.PlexLyricsPipLibraryStore.setVideosEnabled(false));
+  assert.equal(await enabled(await open()), false);
+});
+
 test('a reopened library reads only canonical rows, preferring an explicit unlinked album to a generic ID', async t => {
   const open = await fixture(t);
   const first = await open();
@@ -97,10 +121,10 @@ test('simultaneous editors cannot clobber one another and a subscribed manager l
 
 // The CI browser has no extension loader. Exercise the actual request handlers
 // with a local runtime transport, browser-generated clicks and a separate PiP DOM.
-async function bridge(t) {
+async function bridge(t, enable = true, firefox = false) {
   const open = await fixture(t);
   const page = await open('https://app.plex.tv');
-  await page.evaluate(({ generic, album }) => {
+  await page.evaluate(({ generic, album, firefox }) => {
     const sender = { id: 'fixture', frameId: 0, tab: { id: 12 }, url: location.href };
     const listener = () => ({ addListener(callback) { this.callback = callback; } });
     const runtime = {
@@ -125,12 +149,18 @@ async function bridge(t) {
       },
     };
     window.browser = { runtime };
+    if (firefox) {
+      window.grants = [];
+      window.browser.permissions = {
+        onRemoved: listener(), getAll: async () => ({ data_collection: window.grants }),
+      };
+    }
     window.opened = window.changes = 0;
     window.messages = [];
     window.replies = [];
     const frame = document.body.appendChild(document.createElement('iframe'));
     frame.contentDocument.body.innerHTML = `
-      <input type="checkbox" data-action="queuedVideos">
+      <div id="plc-layout-menu"><input type="checkbox" data-action="queuedVideos"></div>
       <form data-artist="Fixture" data-title="First" data-album="Record">
         <input data-action="videoLink" value="https://youtu.be/MockUpload1">
         <input type="checkbox" data-action="albumOnly">
@@ -153,13 +183,129 @@ async function bridge(t) {
     });
     window.addEventListener('plex-lyrics-library-response', event => window.replies.push(JSON.parse(event.detail)));
     window.addEventListener('plex-lyrics-library-changed', () => window.changes++);
-  }, { generic, album });
+  }, { generic, album, firefox });
   await page.addScriptTag({ path: require.resolve('../library-background.js') });
   await page.addScriptTag({ path: require.resolve('../library-bridge.js') });
   await page.evaluate(() => documentPictureInPicture.dispatchEvent(new Event('enter')));
-  await page.frameLocator('iframe').locator('[data-action=queuedVideos]').check();
+  if (enable) await page.frameLocator('iframe').locator('[data-action=queuedVideos]').check();
   return page;
 }
+
+async function reopen(page) {
+  const input = page.frameLocator('iframe').locator('[data-action=queuedVideos]');
+  await page.evaluate(() => {
+    const picture = documentPictureInPicture;
+    picture.window.dispatchEvent(new Event('pagehide'));
+    const frame = document.querySelector('iframe');
+    const next = document.createElement('iframe');
+    frame.replaceWith(next);
+    next.contentDocument.body.innerHTML =
+      '<div id="plc-layout-menu"><input type="checkbox" data-action="queuedVideos"></div>';
+    picture.window = next.contentWindow;
+    picture.dispatchEvent(new Event('enter'));
+  });
+  const restored = await request(page, { action: 'videosEnabled' });
+  if (restored.result === true) await input.evaluate(box => { box.checked = true; });
+  return restored.result;
+}
+
+test('only a native checkbox click remembers playback and a new PiP can restore authorized lookups', async t => {
+  const page = await bridge(t, false);
+  const input = page.frameLocator('iframe').locator('[data-action=queuedVideos]');
+  assert.equal((await request(page, { action: 'videosEnabled' })).result, false);
+  assert.equal((await request(page, { action: 'setVideosEnabled', enabled: true })).ok, false);
+  await input.evaluate(box => box.click());
+  assert.equal(await reopen(page), false);
+  await input.check();
+  assert.equal(await reopen(page), true);
+  assert.equal((await request(page, { action: 'lookup', track: generic })).ok, true);
+  await input.uncheck();
+  assert.equal(await reopen(page), false);
+  assert.equal((await request(page, { action: 'lookup', track: generic })).ok, false);
+});
+
+test('a matching checkbox outside PiP settings cannot change the remembered choice', async t => {
+  const page = await bridge(t, false);
+  const input = page.frameLocator('iframe').locator('[data-action=queuedVideos]');
+  await input.evaluate(box => box.ownerDocument.body.appendChild(box));
+  await input.check();
+  assert.deepEqual(await page.evaluate(() => window.messages), []);
+  assert.equal(await reopen(page), false);
+});
+
+test('Firefox ignores a denied opt-in and forgets playback even if permission is revoked with PiP closed', async t => {
+  const page = await bridge(t, false, true);
+  const input = page.frameLocator('iframe').locator('[data-action=queuedVideos]');
+  await input.check();
+  await page.evaluate(() => { window.grants.push('websiteContent'); });
+  assert.equal(await reopen(page), false, 'a permission grant cannot resurrect a denied click');
+  await input.check();
+  assert.equal(await reopen(page), true);
+  await page.evaluate(() => {
+    documentPictureInPicture.window.dispatchEvent(new Event('pagehide'));
+    window.grants = [];
+    window.browser.permissions.onRemoved.callback({ data_collection: ['websiteContent'] });
+    window.grants = ['websiteContent'];
+  });
+  assert.equal(await reopen(page), false);
+});
+
+test('Firefox revocation immediately ends restored access, even with the checkbox still checked', async t => {
+  const page = await bridge(t, false, true);
+  await page.evaluate(() => { window.grants = ['websiteContent']; });
+  await page.frameLocator('iframe').locator('[data-action=queuedVideos]').check();
+  assert.equal(await reopen(page), true);
+  await page.evaluate(() => {
+    window.grants = [];
+    window.browser.permissions.onRemoved.callback({ data_collection: ['websiteContent'] });
+    window.dispatchEvent(new Event('plex-lyrics-video-permission-removed'));
+  });
+  assert.equal((await request(page, { action: 'lookup', track: generic })).ok, false);
+  assert.equal(await reopen(page), false);
+});
+
+test('a delayed saved choice cannot undo a newer native opt-out or authorize a lookup', async t => {
+  const page = await bridge(t);
+  await page.evaluate(() => {
+    const runtime = window.browser.runtime;
+    const send = runtime.sendMessage;
+    runtime.sendMessage = async message => {
+      const result = await send(message);
+      if (message.action === 'videosEnabled') {
+        runtime.sendMessage = send;
+        await new Promise(resolve => { window.releaseSetting = resolve; });
+      }
+      return result;
+    };
+  });
+  const restoring = reopen(page);
+  await page.waitForFunction(() => window.releaseSetting);
+  const input = page.frameLocator('iframe').locator('[data-action=queuedVideos]');
+  await input.check();
+  await input.uncheck();
+  await page.evaluate(() => window.releaseSetting());
+  assert.equal(await restoring, false);
+  await input.evaluate(box => { box.checked = true; });
+  assert.equal((await request(page, { action: 'lookup', track: generic })).ok, false);
+  assert.equal(await reopen(page), false);
+});
+
+test('a failed opt-out write warns the listener and retries before restoring a stale choice', async t => {
+  const page = await bridge(t);
+  assert.equal(await reopen(page), true);
+  await page.evaluate(() => {
+    const pip = documentPictureInPicture.window;
+    pip.addEventListener('plex-lyrics-video-setting-failed', event => { window.warned = event.detail; });
+    indexedDB.open = () => {
+      delete indexedDB.open;
+      throw new DOMException('Storage unavailable');
+    };
+  });
+  await page.frameLocator('iframe').locator('[data-action=queuedVideos]').uncheck();
+  assert.equal(await page.evaluate(() => window.warned), 'off');
+  assert.equal(await reopen(page), false);
+  assert.equal(await reopen(page), false);
+});
 
 async function request(page, data, click) {
   await page.evaluate(({ data, click }) => {
@@ -224,7 +370,9 @@ test('the isolated bridge blocks synthetic, replayed, mistargeted and oversized 
     pip.window = null;
     window.request({ action: 'lookup', track: window.album });
   });
-  assert.deepEqual(await page.evaluate(() => window.messages), []);
+  assert.deepEqual(await page.evaluate(() => window.messages), [
+    { type: 'plex-lyrics-library', action: 'setVideosEnabled', enabled: true },
+  ]);
   assert.deepEqual(await list(page), []);
 });
 
@@ -241,7 +389,8 @@ test('changing the checkbox from a page script cannot opt back into library acce
   await input.uncheck();
   await input.evaluate(box => box.click());
   assert.equal((await request(page, read)).ok, false);
-  assert.deepEqual(await page.evaluate(() => window.messages), []);
+  assert.deepEqual(await page.evaluate(() => window.messages), [true, false, false].map(enabled =>
+    ({ type: 'plex-lyrics-library', action: 'setVideosEnabled', enabled })));
   await input.uncheck();
   await input.check();
   assert.equal((await request(page, read)).ok, true);

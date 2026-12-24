@@ -7,6 +7,10 @@
   const { runtime } = api;
   const library = root.PlexLyricsPipVideoLibrary;
   const store = root.PlexLyricsPipLibraryStore;
+  // Only Firefox packages have the optional website content grant.
+  const permissions = !worker && api.permissions;
+  let preference = Promise.resolve();
+  let forgetPending = false;
 
   if (worker) {
     api.action.onClicked.addListener(() => runtime.openOptionsPage().catch(() => {}));
@@ -30,8 +34,37 @@
     }
   }
 
+  // Reopening PiP can race the last click. Finish each change before reading
+  // it back, even when the permissions check or opening IndexedDB takes time.
+  function videoSetting(enabled) {
+    const next = preference.then(async () => {
+      // If storage was unavailable during opt-out, retry the deletion before
+      // a later open can use the old value. A newer trusted opt-in supersedes it.
+      if (enabled === undefined && forgetPending) enabled = false;
+      if (enabled === undefined && !await store.videosEnabled()) return false;
+      if (enabled !== false && permissions) {
+        const grants = await permissions.getAll();
+        if (!grants.data_collection?.includes('websiteContent')) enabled = false;
+      }
+      if (enabled === undefined) return true;
+      if (!enabled) forgetPending = true;
+      await store.setVideosEnabled(enabled);
+      forgetPending = false;
+      return enabled;
+    });
+    preference = next.catch(() => {});
+    return next;
+  }
+
+  // Clear even with no Plex tab open. Regranting is not a new opt-in.
+  if (permissions) permissions.onRemoved.addListener(removed => {
+    if (removed.data_collection?.includes('websiteContent')) return videoSetting(false);
+  });
+
   async function handle(message, tabId) {
     const { action, youtubeId, beforeYoutubeId, beforeExists } = message;
+    if (action === 'videosEnabled') return videoSetting();
+    if (action === 'setVideosEnabled' && typeof message.enabled === 'boolean') return videoSetting(message.enabled);
     if (action === 'open') {
       await runtime.openOptionsPage();
       return true;

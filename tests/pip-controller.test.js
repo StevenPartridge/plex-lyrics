@@ -67,7 +67,9 @@ function createControllerHarness() {
     requestLyricsPanelVisible(options) {
       sourceCalls.push(['requestLyricsPanelVisible', options]);
     },
-    showToast() {},
+    showToast(title, message) {
+      sourceCalls.push(['showToast', title, message]);
+    },
     supportsDocumentPip() {
       return true;
     },
@@ -118,6 +120,7 @@ function createControllerHarness() {
     PlexLyricsPipPlexAdapter: { create: () => source },
     PlexLyricsPipView: viewModule,
     addEventListener(type, listener) { hostListeners.set(type, listener); },
+    dispatchEvent(event) { hostListeners.get(event.type)?.(event); },
     removeEventListener(type) { hostListeners.delete(type); },
     clearInterval: clock.clearTimeout.bind(clock),
     clearTimeout: clock.clearTimeout.bind(clock),
@@ -398,7 +401,55 @@ test('old PiP pagehide callbacks cannot clear a replacement session', async () =
   assert.equal(replacement.closed, true);
 });
 
-test('Firefox needs both a live permission and session consent, including after revocation', async () => {
+test('a failed opt-out tells the listener how to keep videos off next time', async () => {
+  const h = createControllerHarness();
+  h.controller.start();
+  await h.controller.open();
+  h.pipListeners.get('plex-lyrics-video-setting-failed')({ detail: 'off' });
+  const [, title, detail] = h.sourceCalls.find(([name]) => name === 'showToast');
+  assert.match(title, /not saved/i);
+  assert.match(detail, /turn .* off again/i);
+  h.controller.stop();
+});
+
+test('opening PiP restores a saved choice only after a fresh Firefox grant and ignores late responses', async () => {
+  for (const scenario of ['enabled', 'off', 'close', 'toggle', 'revoked', 'denied']) {
+    const h = createControllerHarness();
+    let restore, decide, starts = 0;
+    h.hostWindow.addEventListener('plex-lyrics-library-request', event => {
+      const { id, action } = JSON.parse(event.detail);
+      if (action !== 'videosEnabled') return;
+      restore = result => h.hostWindow.dispatchEvent(new CustomEvent('plex-lyrics-library-response', {
+        detail: JSON.stringify({ id, ok: true, result }),
+      }));
+    });
+    h.hostWindow.PlexLyricsPipVideoPermission = () => new Promise(resolve => { decide = resolve; });
+    h.hostWindow.PlexLyricsPipQueuedVideo = {
+      create(_host, _pip, _source, options) {
+        return { start() { starts++; }, stop: options.onStop, refresh() {} };
+      },
+    };
+    h.controller.start();
+    await h.controller.open();
+    if (scenario === 'close') h.controller.close();
+    if (scenario === 'toggle') await h.view.handlers.setQueuedVideos(false);
+    restore(scenario !== 'off');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(starts, 0);
+    if (['off', 'close', 'toggle'].includes(scenario)) assert.equal(decide, undefined);
+    else {
+      if (scenario === 'revoked') h.hostListeners.get('plex-lyrics-video-permission-removed')();
+      decide(scenario !== 'denied');
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.equal(starts, scenario === 'enabled' ? 1 : 0, scenario);
+    assert.equal(h.viewCalls.some(([name, enabled]) => name === 'setQueuedVideoState' && enabled),
+      scenario === 'enabled', scenario);
+    h.controller.stop();
+  }
+});
+
+test('Firefox needs both a live permission and video consent, including after revocation', async () => {
   const h = createControllerHarness();
   let decide, starts = 0, stops = 0;
   h.hostWindow.PlexLyricsPipVideoPermission = () => new Promise(resolve => { decide = resolve; });

@@ -302,7 +302,7 @@
             queuedVideoSession?.stop();
             pipView?.setQueuedVideoState(false, permissionHint);
           }
-          pipView = viewModule.create(openedPipWindow, source, {
+          const handlers = {
             changeFontSize,
             changeControlsMode,
             close: closePip,
@@ -344,6 +344,9 @@
                 },
               });
               queuedVideoSession = session;
+              // During restoration the isolated bridge has authorized this
+              // checkbox, but it must also be checked before the first lookup.
+              pipView.setQueuedVideoState(true, '');
               client.refresh();
               session.start();
             },
@@ -351,7 +354,8 @@
             videoControl: (action, value) => queuedVideoSession?.control(action, value),
             exportChecks: () => current() ? history.all() : undefined,
             clearHistory: () => current() ? history.clear() : undefined,
-          }, preferences);
+          };
+          pipView = viewModule.create(openedPipWindow, source, handlers, preferences);
           pipView.mount();
           // Retain the previous expiry policy without creating any new history.
           history.count().then(count => {
@@ -373,9 +377,15 @@
             savePipSize(openedPipWindow);
             clearPipState(openedPipWindow);
           };
+          const settingFailed = event => {
+            if (current()) source.showToast('Video setting not saved', event.detail === 'off'
+              ? 'Videos may resume next time. If they do, turn “Play saved videos” off again.'
+              : 'Turn “Play saved videos” on again next time you open PiP.');
+          };
           openedPipWindow.addEventListener('focus', resumeLyrics);
           openedPipWindow.addEventListener('resize', handleResize);
           openedPipWindow.addEventListener('pagehide', handlePageHide, { once: true });
+          openedPipWindow.addEventListener('plex-lyrics-video-setting-failed', settingFailed);
           if (permission) window.addEventListener('plex-lyrics-video-permission-removed', revokeVideos);
           removePipListeners = () => {
             permissionRequest++;
@@ -383,7 +393,13 @@
             openedPipWindow.removeEventListener?.('focus', resumeLyrics);
             openedPipWindow.removeEventListener?.('resize', handleResize);
             openedPipWindow.removeEventListener?.('pagehide', handlePageHide);
+            openedPipWindow.removeEventListener?.('plex-lyrics-video-setting-failed', settingFailed);
           };
+          // A manual choice, permission removal or window change always wins
+          // over a delayed preference read. Recheck Firefox before any lookup.
+          client.videosEnabled().then(enabled => {
+            if (current() && permissionRequest === 0 && enabled === true) return handlers.setQueuedVideos(true);
+          }, () => { /* Without extension storage the initial choice stays off. */ });
         } else {
           pipWindow.focus();
         }

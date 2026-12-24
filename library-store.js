@@ -2,25 +2,27 @@
 ((root) => {
   'use strict';
   const library = root.PlexLyricsPipVideoLibrary;
+  // Keep the track database readable by builds that predate remembered playback.
+  const databases = { tracks: 'plexLyricsPipVideoLibrary', preferences: 'plexLyricsPipVideoSettings' };
 
-  function transaction(mode, run) {
+  function transaction(mode, run, name = 'tracks') {
     return new Promise((resolve, reject) => {
-      const request = root.indexedDB.open('plexLyricsPipVideoLibrary', 1);
+      const request = root.indexedDB.open(databases[name], 1);
       let blocked = false;
       request.onblocked = () => {
         blocked = true;
         reject(new Error('Library upgrade blocked'));
       };
       request.onerror = () => reject(request.error);
-      request.onupgradeneeded = () => request.result.createObjectStore('tracks');
+      request.onupgradeneeded = () => request.result.createObjectStore(name);
       request.onsuccess = () => {
         const db = request.result;
         try {
           if (blocked) return;
-          const tx = db.transaction('tracks', mode);
+          const tx = db.transaction(name, mode);
           let conflict;
           tx.onabort = () => reject(conflict || tx.error || new Error('Library unavailable'));
-          const result = run(tx.objectStore('tracks'), () => {
+          const result = run(tx.objectStore(name), () => {
             conflict = new DOMException('Library entry changed', 'ConflictError');
             tx.abort();
           });
@@ -34,6 +36,20 @@
         }
       };
     });
+  }
+
+  function videosEnabled() {
+    return transaction('readonly', store => {
+      const saved = store.get('playSavedVideos');
+      return () => saved.result === true;
+    }, 'preferences');
+  }
+
+  function setVideosEnabled(enabled) {
+    return transaction('readwrite', store => {
+      if (enabled === true) store.put(true, 'playSavedVideos');
+      else store.delete('playSavedVideos');
+    }, 'preferences');
   }
 
   function list() {
@@ -120,7 +136,7 @@
     }
   }
 
-  const api = Object.freeze({ list, lookup, apply, subscribe });
+  const api = Object.freeze({ list, lookup, apply, subscribe, videosEnabled, setVideosEnabled });
   root.PlexLyricsPipLibraryStore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);

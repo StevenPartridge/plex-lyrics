@@ -125,6 +125,7 @@
     host.addEventListener('plex-lyrics-library-changed', changed);
     return {
       refresh, edit,
+      videosEnabled: () => request('videosEnabled'),
       open: () => request('open'),
       async findVideo(entry, signal) {
         const row = await lookup(entry, signal);

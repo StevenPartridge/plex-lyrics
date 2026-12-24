@@ -47,7 +47,8 @@
     const { id, action, track, youtubeId } = JSON.parse(event.detail);
     const key = library.key(track);
     let result;
-    if (action === 'lookup') result = library.find(rows.values(), track);
+    if (action === 'videosEnabled') result = false;
+    else if (action === 'lookup') result = library.find(rows.values(), track);
     else if (action === 'save') {
       rows.set(key, { ...library.normalizeTrack(track), youtubeId });
       result = true;
