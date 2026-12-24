@@ -26,11 +26,10 @@
     const read = () => host.PlexLyricsPipQueue.read(host);
     let player;
     // Plex owns playback unless a selected turn has a hold. Only a valid
-    // Next transfers that hold to pending recovery. The next cue may load
-    // while we wait, but cannot acquire the output until Plex takes over.
+    // Next transfers that hold to pending recovery. Wait for Plex to
+    // confirm its new selection before sending another link to the player.
     let turn;
     let advancing;
-    let prepared;
     let entries = [];
     let boundary;
     let closed = false;
@@ -253,8 +252,7 @@
 
     function cue(t) {
       // The cue object identifies this occurrence even across duplicate uploads.
-      t.video = prepared?.slot === t.slot ? prepared.video : { ...t.slot.match };
-      prepared = null;
+      t.video = { ...t.slot.match };
       t.phase = 'loading';
       message('Preparing ' + t.video.title);
       try { player.cue(t.video); } catch { playerEvent('error', t.video); }
@@ -263,10 +261,6 @@
     function retainEntries(fresh) {
       for (const old of entries) if (!fresh.includes(old)) old.lookup.abort();
       entries = fresh;
-      if (prepared && !fresh.includes(prepared.slot)) {
-        prepared = null;
-        player.prepare(null);
-      }
     }
 
     function refresh() {
@@ -294,33 +288,26 @@
       retainEntries(fresh);
       const [current, next] = entries;
       if (boundary && !(boundary.next === current || (boundary.outgoing === current && boundary.next === next))) releaseBoundary();
-      const playCurrent = current.state === 'found';
       if (turn && turn.slot !== current) {
-        const keepPreload = !turn.hold && turn.slot === next && !playCurrent;
         // Late album details can invalidate a hidden cue while the same
         // recording is held. Give it back before reading the updated link.
-        if (!keepPreload) finish(turn, { resume: selected(turn.slot, q), outcome: turn.hold ? 'done' : turn.slot.state });
+        finish(turn, { resume: selected(turn.slot, q) });
       }
       if (current.state === 'new') readLink(current);
+      // Look ahead in the local library for Up next and the transition mute.
+      // Only the confirmed selection can reach the embedded player.
       if (next?.state === 'new' && current.state !== 'reading') readLink(next);
       onNext?.(next?.entry, next?.state === 'found');
 
       if (turn) {
-        if (turn.slot === current) {
-          followSelected(turn);
-          if (turn?.phase === 'playing' && next?.state === 'found' && prepared?.slot !== next) {
-            prepared = { slot: next, video: { ...next.match } };
-            player.prepare(prepared.video);
-          }
-        }
+        followSelected(turn);
         return;
       }
-      const slot = playCurrent ? current : next;
-      if (slot?.state === 'found' && current.state !== 'reading') {
-        const t = { slot };
+      if (current.state === 'found') {
+        const t = { slot: current };
         turn = t;
         cue(t);
-        if (turn === t && slot === current) followSelected(t);
+        if (turn === t) followSelected(t);
       } else if (current.state === 'reading') message('Checking saved videos');
       else if (current.state === 'unavailable') message('Saved videos unavailable · continuing in Plex');
       else if (current.state === 'missing') message('No saved video for ' + current.entry.title);

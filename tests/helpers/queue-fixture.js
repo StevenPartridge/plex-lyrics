@@ -85,7 +85,6 @@
     }
     return {
       cue(match) { video = match; queueMicrotask(() => events.ready(match)); },
-      prepare() {},
       play(volume) {
         panel.querySelector('strong').textContent = video.title;
         doc.querySelector('main').append(panel);

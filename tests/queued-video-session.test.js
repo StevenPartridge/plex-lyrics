@@ -25,7 +25,6 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
   const status = [];
   const clicks = [];
   const cues = [];
-  const preparations = [];
   let active, callbacks, stops = 0, destroys = 0;
   const container = { querySelectorAll: () => outputs };
   const controls = {
@@ -54,7 +53,6 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
     createPlayer(events) {
       callbacks = events;
       return {
-        prepare(video) { preparations.push(video); },
         cue(video) {
           active = { video, plays: 0, clears: 0, signal(event, reason) { callbacks[event](video, reason); } };
           cues.push(active);
@@ -78,10 +76,10 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
     session.refresh();
   }
   async function handoff() {
-    session.start(); await settle(); active.signal('ready'); select(B, [C, D]); active.signal('playing');
+    session.start(); await settle(); select(B, [C, D]); active.signal('ready'); active.signal('playing');
   }
   return {
-    session, cues, preparations, clicks, source, doc, pip, select, handoff, clock, nextTracks, playback,
+    session, cues, clicks, source, doc, pip, select, handoff, clock, nextTracks, playback,
     emit(type) { captures.get(type)({ target: media, type }); },
     clickTransport(name = 'nextButton', inPlayer = true) {
       const button = { parentElement: inPlayer ? controls : null };
@@ -97,9 +95,9 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
 test('a blocked start, recovery, failure and late player events never publish playback history', async () => {
   const f = fixture();
   f.session.start(); await settle();
+  f.select(B, [C]);
   const first = f.player;
-  first.signal('ready'); f.select(B, [C]);
-  for (const event of ['blocked', 'playing', 'error', 'ended']) first.signal(event);
+  for (const event of ['ready', 'blocked', 'playing', 'error', 'ended']) first.signal(event);
   assert.equal(f.media.resumes, 1);
   assert.deepEqual(f.clicks, []);
   f.session.refresh(); await settle();
@@ -126,15 +124,17 @@ test('only a requested video can claim playback and duplicate player events cann
   assert.deepEqual(f.clicks, ['next']);
 });
 
-test('local blob and direct recordings yield to a cued video on Plex selection without a native ended event', async () => {
+test('local blob and direct recordings yield to a video on Plex selection without a native ended event', async () => {
   for (const scheme of ['blob:https://app.plex.tv/', 'https://media.example/']) {
     for (const reuse of [true, false]) {
       const f = fixture({ scheme }); f.session.start(); await settle();
-      const opening = f.media, cue = f.player;
-      assert.equal(cue.video.title, B.title); cue.signal('ready');
-      assert.equal(opening.paused, false); assert.equal(opening.muted, false);
-      assert.equal(cue.plays, 0); assert.deepEqual(f.status, { text: 'Ready for ' + B.title, prompts: [] });
+      assert.equal(f.media.paused, false); assert.equal(f.media.muted, false);
+      assert.deepEqual(f.cues, []);
       f.select(B, [C, D], reuse);
+      const cue = f.player;
+      assert.equal(cue.video.title, B.title);
+      assert.equal(cue.plays, 0);
+      cue.signal('ready');
       assert.equal(f.media.pauses, 1); assert.equal(f.media.muted, false);
       assert.ok(f.media.currentTime > 0, 'preserve the song position without rewinding');
       assert.equal(cue.plays, 1);
@@ -147,13 +147,15 @@ test('local blob and direct recordings yield to a cued video on Plex selection w
 
 test('Mic Check then Cha Cha advance once each with delayed Plex selections and late old callbacks', async () => {
   const f = fixture({ synchronous: true }); f.session.start(); await settle();
-  const first = f.player; f.select(B, [C, D]);
+  f.select(B, [C, D]);
+  const first = f.player;
   first.signal('ended'); first.signal('ended'); f.session.refresh(); await settle();
+  f.queue = null; f.session.refresh();
+  assert.deepEqual(f.cues, [first]);
+  f.select(C, [D]); first.signal('playing'); first.signal('ended');
   const second = f.player;
   assert.notEqual(second.video, first.video);
-  assert.equal(second.video.title, 'Cha Cha'); assert.equal(second.plays, 0);
-  f.queue = null; f.session.refresh();
-  f.select(C, [D]); first.signal('playing'); first.signal('ended');
+  assert.equal(second.video.title, 'Cha Cha');
   assert.equal(second.plays, 1); assert.equal(f.media.pauses, 1);
   second.signal('ended'); second.signal('ended'); f.session.refresh();
   assert.deepEqual(f.clicks, ['next', 'next']);
@@ -193,14 +195,13 @@ test('a ready cue gives back its held song when the queue is no longer readable'
   }
 });
 
-test('a preloaded video survives a queue reload but needs a fresh selection after pausing Plex', async () => {
+test('a saved link survives a queue reload but needs a fresh selection after pausing Plex', async () => {
   for (const loss of ['none', 'loading', 'selection changed']) {
     const f = fixture();
     f.session.start(); await settle();
-    const cue = f.player;
     f.queue = null;
-    cue.signal('ready');
-    assert.equal(cue.clears, 0);
+    f.session.refresh();
+    assert.deepEqual(f.cues, []);
     assert.equal(f.media.pauses, 0);
     const pause = f.media.pause.bind(f.media);
     f.media.pause = () => {
@@ -209,6 +210,8 @@ test('a preloaded video survives a queue reload but needs a fresh selection afte
       if (loss === 'selection changed') f.queue.current = D;
     };
     f.select(B, [D], true);
+    const [cue] = f.cues;
+    cue.signal('ready');
     assert.equal(cue.plays, loss === 'none' ? 1 : 0, loss);
     assert.equal(f.media.resumes, loss === 'loading' ? 1 : 0, loss);
     assert.deepEqual(f.clicks, []);
@@ -237,7 +240,8 @@ test('the Plex output is used even when an unrelated preview appears first in th
 
 test('a blocked video remains available for a click or a return to the held Plex song', async () => {
   for (const play of [true, false]) {
-    const f = fixture(); f.session.start(); await settle(); const p = f.player; p.signal('ready'); f.select(B, [D]);
+    const f = fixture(); f.session.start(); await settle(); f.select(B, [D]);
+    const p = f.player; p.signal('ready');
     p.signal('blocked'); f.session.refresh(); assert.equal(p.clears, 0); assert.equal(f.media.paused, true);
     assert.match(f.status.text, /Press Play/);
     if (play) { p.signal('playing'); p.signal('ended'); assert.deepEqual(f.clicks, ['next']); }
@@ -303,18 +307,25 @@ test('only transport clicks inside the Plex player cancel a video, including ski
 });
 
 test('an unfinished load can be reordered or skipped without pausing the wrong song', async () => {
-  const f = fixture(); f.session.start(); await settle(); const first = f.player;
-  f.queue.upcoming = [C, B, D]; f.session.refresh(); await settle();
+  const f = fixture(); f.session.start(); await settle();
+  f.select(B, [C, D]); await settle();
+  const first = f.player;
+  f.select(C, [B, D]); await settle();
   const second = f.player; first.signal('ready'); first.signal('playing'); first.signal('ended');
   assert.equal(second.video.title, C.title);
+  assert.equal(first.clears, 1);
+  assert.equal(first.plays, 0);
   f.select(D, []); second.signal('ready'); second.signal('ended');
+  assert.equal(second.clears, 1);
+  assert.equal(second.plays, 0);
   assert.equal(f.media.pauses, 0); assert.deepEqual(f.clicks, []);
 });
 
-test('an unconfirmed selection cannot advance, and disabling during preload leaves Plex playing', async () => {
+test('an unconfirmed selection cannot advance, and disabling during lookahead leaves Plex playing', async () => {
   const f = fixture(); await f.handoff(); const p = f.player;
   f.queue = null; p.signal('ended'); assert.deepEqual(f.clicks, []); assert.equal(f.media.resumes, 1);
-  const g = fixture(); g.session.start(); await settle(); g.player.signal('ready'); g.session.stop();
+  const g = fixture(); g.session.start(); await settle(); g.session.stop();
+  assert.deepEqual(g.cues, []);
   assert.equal(g.media.pauses, 0); assert.equal(g.media.resumes, 0);
 });
 
@@ -468,14 +479,16 @@ test('a failed local library read keeps Plex playing and does not repeat on each
 });
 
 test('a matched successor is quiet through a late identity update and a failed video returns to its start', async () => {
-  const f = fixture(); f.session.start(); await settle(); f.player.signal('ready');
+  const f = fixture(); f.session.start(); await settle();
   f.media.ended = true; f.emit('ended');
   assert.equal(f.media.muted, true);
   f.queue = null; f.media.currentSrc += '-next'; f.media.ended = false;
   f.media.currentTime = 0.08; f.emit('playing');
   assert.equal(f.media.muted, true); assert.equal(f.media.pauses, 0);
+  assert.deepEqual(f.cues, []);
   f.queue = { queueId: 'q', current: B, upcoming: [C] }; f.session.refresh();
   assert.equal(f.media.muted, false); assert.equal(f.media.paused, true);
+  f.player.signal('ready');
   f.player.signal('error');
   assert.equal(f.media.paused, false); assert.equal(f.media.currentTime, 0);
   assert.deepEqual(f.clicks, []);
@@ -483,43 +496,47 @@ test('a matched successor is quiet through a late identity update and a failed v
 
 test('boundary silence ends on timeout, user action, reorder or disable, and respects an existing mute', async () => {
   for (const action of ['timeout', 'skip', 'off', 'seek', 'user', 'already muted']) {
-    const f = fixture(); f.session.start(); await settle(); f.player.signal('ready');
+    const f = fixture(); f.session.start(); await settle();
     if (action === 'already muted') f.media.muted = true;
     f.media.ended = true; f.emit('ended');
     assert.equal(f.media.muted, true);
-    if (action === 'timeout') f.clock.tick(651);
+    if (action === 'timeout') {
+      f.clock.tick(649);
+      assert.equal(f.media.muted, true);
+      f.clock.tick(1);
+    }
     if (action === 'skip') { f.queue.upcoming = [D]; f.session.refresh(); }
     if (action === 'off' || action === 'already muted') f.session.stop();
     if (action === 'seek') f.emit('seeking');
     if (action === 'user') f.doc.dispatchEvent(new Event('pointerdown'));
     assert.equal(f.media.muted, action === 'already muted');
+    assert.deepEqual(f.cues, []);
     assert.equal(f.media.pauses, 0);
     f.session.stop();
   }
 });
 
-test('the next video is prepared only once during playback and waits for Plex to select its occurrence', async () => {
+test('during video playback and a pending Next, only the selected link reaches the player', async () => {
   const f = fixture();
   f.session.start(); await settle();
+  f.select(B, [C, D]); await settle();
   const first = f.player;
   first.signal('ready');
-  f.select(B, [C, D]); await settle();
-  assert.deepEqual(f.preparations, []);
   first.signal('playing');
   f.session.refresh(); f.session.refresh();
-  assert.equal(f.preparations.length, 1);
-  const [prepared] = f.preparations;
-  assert.equal(prepared.title, C.title);
-  assert.notEqual(prepared, videos.get(C.title));
+  assert.deepEqual(f.nextTracks.at(-1), { entry: C, matched: true });
+  assert.deepEqual(f.cues, [first]);
   assert.equal(f.player, first);
   assert.equal(f.status.text, 'Playing ' + B.title);
   assert.deepEqual(f.clicks, []);
   first.signal('ended'); await settle();
-  const second = f.player;
-  assert.equal(second.video, prepared);
-  second.signal('ready');
-  assert.equal(second.plays, 0);
+  assert.deepEqual(f.cues, [first]);
+  assert.deepEqual(f.clicks, ['next']);
   f.select(C, [D]);
+  const second = f.player;
+  assert.equal(second.video.title, C.title);
+  assert.equal(second.plays, 0);
+  second.signal('ready');
   assert.equal(second.plays, 1);
   assert.deepEqual(f.clicks, ['next']);
 });
@@ -531,46 +548,48 @@ test('Up next resolves during the active video and ignores a lookup reordered ou
   assert.deepEqual(f.nextTracks.at(-1), { entry: C, matched: false });
   finishLookup(videos.get(C.title)); await settle();
   assert.deepEqual(f.nextTracks.at(-1), { entry: C, matched: true });
-  assert.equal(f.preparations[0].title, C.title);
+  assert.deepEqual(f.cues.map(cue => cue.video.title), [B.title]);
   f.queue.upcoming = [D]; f.session.refresh(); await settle();
   assert.deepEqual(f.nextTracks.at(-1), { entry: D, matched: false });
-  assert.deepEqual(f.preparations.slice(1), [null]);
   assert.equal(f.cues.length, 1);
 });
 
-test('a different occurrence of the same upload replaces the prepared player without disturbing playback', async () => {
-  const f = fixture({ synchronous: true });
+test('a different occurrence of the same upload refreshes Up next without disturbing playback', async () => {
+  const checked = [];
+  const f = fixture({ synchronous: true, findVideo(entry) { checked.push(entry); return videos.get(entry.title); } });
   f.select(B, [C]); f.session.start(); await settle();
   const first = f.player;
   const again = { ...C, id: 'new occurrence' };
   f.queue.upcoming = [again]; f.session.refresh(); await settle();
-  const [old, cancelled, replacement] = f.preparations;
-  assert.equal(cancelled, null);
-  assert.equal(old.id, replacement.id);
-  assert.notEqual(old, replacement);
+  assert.deepEqual(checked, [B, C, again]);
+  assert.deepEqual(f.nextTracks.at(-1), { entry: again, matched: true });
+  assert.deepEqual(f.cues, [first]);
   assert.equal(f.player, first);
   assert.equal(first.clears, 0);
   first.signal('ended'); f.select(again, []);
-  assert.equal(f.player.video, replacement);
+  assert.equal(f.player.video.id, videos.get(C.title).id);
   assert.equal(f.player.plays, 1);
 });
 
-test('enlarging the PiP can rearm a matched successor that did not fit without looking it up again', async () => {
+test('enlarging the PiP can retry a selected video that did not fit without looking it up again', async () => {
   const searches = [];
   const f = fixture({ findVideo(entry) { searches.push(entry); return videos.get(entry.title); } });
+  f.select(B, []);
+  f.media.paused = true;
   f.session.start(); await settle();
   const first = f.player; first.signal('error', 'size');
   f.session.refresh();
-  assert.equal(f.nextTracks.at(-1).matched, false);
+  assert.equal(f.cues.length, 1);
+  assert.match(f.status.text, /More room needed/);
   f.pip.dispatchEvent(new Event('resize'));
-  assert.equal(f.nextTracks.at(-1).matched, true);
+  assert.equal(f.player.video.id, first.video.id);
   assert.notEqual(f.player.video, first.video);
-  assert.deepEqual(searches, [A, B]);
+  assert.deepEqual(searches, [B]);
   assert.equal(f.media.pauses, 0);
   f.session.stop();
 });
 
-test('unlinked songs stay in Plex, without looking past the immediate successor or enabling skipping', async () => {
+test('unlinked songs stay in Plex and a saved Up next link stays local until Plex selects it', async () => {
   const checked = [];
   const f = fixture({ synchronous: true, findVideo(entry) { checked.push(entry); return videos.get(entry.title); } });
   f.select(A, [D, C, B]);
@@ -584,9 +603,14 @@ test('unlinked songs stay in Plex, without looking past the immediate successor 
   f.media.ended = true; f.emit('ended');
   assert.equal(f.media.muted, false);
   f.select(D, [C, B]); await settle();
+  assert.deepEqual(checked, [A, D, C]);
+  assert.deepEqual(f.nextTracks.at(-1), { entry: C, matched: true });
   assert.equal(f.media.pauses, 0);
+  assert.deepEqual(f.cues, []);
+  f.select(C, []);
   assert.equal(f.player.video.title, C.title);
-  assert.equal(f.player.plays, 0);
+  assert.equal(f.player.plays, 1);
+  assert.deepEqual(checked, [A, D, C]);
   assert.deepEqual(f.clicks, []);
 });
 
@@ -603,26 +627,25 @@ test('an embedding denial, manual return or playback failure leaves the current 
   }
 });
 
-test('an unavailable preload is never cued twice or skipped when Plex selects it', async () => {
-  const f = fixture({ synchronous: true });
+test('a denied video returns to Plex without retrying it or loading the linked successor', async () => {
+  const f = fixture();
   f.session.start(); await settle();
+  f.select(B, [C]); await settle();
   f.player.signal('error', 'unplayable');
   f.session.refresh();
-  assert.deepEqual(f.nextTracks.at(-1), { entry: B, matched: false });
-  f.select(B, [C]); await settle();
+  assert.deepEqual(f.nextTracks.at(-1), { entry: C, matched: true });
   assert.deepEqual(f.clicks, []);
-  assert.equal(f.media.pauses, 0);
-  assert.deepEqual(f.cues.map(c => c.video.title), [B.title, C.title]);
+  assert.equal(f.media.resumes, 1);
+  assert.deepEqual(f.cues.map(c => c.video.title), [B.title]);
 });
 
-test('the album on selection can narrow a prepared link without touching Plex for the stale cue', async () => {
+test('the album on selection can rule out a general link before any cue or pause', async () => {
   const f = fixture({ synchronous: true, findVideo: entry => entry.album ? null : videos.get(entry.title) });
   f.session.start(); await settle();
-  const stale = f.player;
+  assert.deepEqual(f.nextTracks.at(-1), { entry: B, matched: true });
   f.select({ ...B, album: 'Another release' }, []);
   await settle();
-  assert.equal(stale.clears, 1);
-  assert.equal(stale.plays, 0);
+  assert.deepEqual(f.cues, []);
   assert.equal(f.media.pauses, 0);
   assert.deepEqual(f.clicks, []);
 });
@@ -677,17 +700,16 @@ test('a late album leaves an already visible video and a voluntary return to Ple
   }
 });
 
-test('pausing Plex can reveal an album that rules out a ready preload', async () => {
-  const f = fixture({ findVideo: entry => entry.album ? null : videos.get(entry.title) });
+test('pausing Plex can reveal an album that rules out the selected video', async () => {
+  const f = fixture({ synchronous: true, findVideo: entry => entry.album ? null : videos.get(entry.title) });
   f.session.start(); await settle();
-  const stale = f.player;
-  stale.signal('ready');
   const pause = f.media.pause.bind(f.media);
   f.media.pause = () => {
     pause();
     f.queue.current = { ...B, album: 'Another release' };
   };
   f.select(B, [], true); await settle();
+  const [stale] = f.cues;
   assert.equal(stale.plays, 0);
   assert.equal(stale.clears, 1);
   assert.equal(f.media.resumes, 1);
@@ -757,7 +779,25 @@ test('removing a link during an unfinished cue returns the hold and rejects late
   assert.deepEqual(f.clicks, []);
 });
 
-test('library edits replace the standby cue while visible playback continues until an explicit Play now', async () => {
+test('editing a saved successor updates its link locally until Plex selects it', async () => {
+  let next = videos.get(C.title);
+  const f = fixture({ synchronous: true, findVideo: entry => entry === C ? next : videos.get(entry.title) });
+  f.select(B, [C]);
+  f.session.start(); await settle();
+  const original = f.player;
+  assert.deepEqual(f.nextTracks.at(-1), { entry: C, matched: true });
+  next = { ...next, id: 'new-next' };
+  f.session.libraryChanged(); await settle();
+  assert.deepEqual(f.cues, [original]);
+  assert.equal(original.clears, 0);
+  original.signal('ended'); await settle();
+  assert.deepEqual(f.cues, [original]);
+  f.select(C, []);
+  assert.equal(f.player.video.id, 'new-next');
+  assert.equal(f.player.plays, 1);
+});
+
+test('library edits leave visible playback running until an explicit Play now', async () => {
   const library = new Map(videos);
   const f = fixture({ synchronous: true, findVideo: entry => library.get(entry.title) });
   f.select(B, [C]);
@@ -765,11 +805,10 @@ test('library edits replace the standby cue while visible playback continues unt
   const original = f.player;
   const position = f.media.currentTime;
   library.set(B.title, { ...videos.get(B.title), id: 'new-current' });
-  library.set(C.title, { ...videos.get(C.title), id: 'new-next' });
   f.session.libraryChanged(); await settle();
   assert.equal(f.player, original);
   assert.equal(f.media.resumes, 0);
-  assert.deepEqual(f.preparations.map(video => video?.id), [videos.get(C.title).id, undefined, 'new-next']);
+  assert.deepEqual(f.cues, [original]);
   f.session.libraryChanged({ playNow: true }); await settle();
   original.signal('ended');
   assert.equal(original.clears, 1);
