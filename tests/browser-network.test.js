@@ -285,6 +285,37 @@ test('a linked successor stays local until selected, then plays in an isolated f
   assert.deepEqual(requests.map(r => r.url().split('?')[0]).sort(), [embed, iframeApi].sort());
 });
 
+test('a linked song starts automatically when Plex publishes its title before starting its audio', async t => {
+  const api = Promise.withResolvers();
+  const { page, pip, requests } = await fixture(t, { async onRequest(request) {
+    if (request.url() === iframeApi) await api.promise;
+    return youtubeResponse(request);
+  } });
+  await setQueue(page, ['Second']);
+  await setupLibrary(page, { artist: 'Fixture', title: 'Second', youtubeId: videoId });
+  await toggle(pip);
+  await pip.locator('.plc-up-next[data-video=true]').waitFor();
+  try {
+    const loading = page.waitForRequest(iframeApi);
+    await page.evaluate(() => {
+      const controls = document.querySelector('[data-testid="playerControlsContainer"]');
+      const { playQueue } = controls.__reactFiber$fixture.memoizedProps.store.getState().ui.audioVideoPlayer;
+      playQueue.currentIndex = 1;
+      playQueue.playQueueSelectedItemID = playQueue.playQueueItems[1];
+      navigator.mediaSession.metadata.title = 'Second';
+      document.querySelector('audio').currentTime = 0.02;
+    });
+    await loading;
+    await page.locator('audio').evaluate(audio => audio.play());
+  } finally {
+    api.resolve();
+  }
+  await pip.getByText('Playing Second', { exact: true }).waitFor({ state: 'attached' });
+  assert.equal(await pip.locator('.plc-lyrics-viewport').isVisible(), false);
+  assert.equal(await page.locator('audio').evaluate(audio => audio.paused && !audio.muted), true);
+  assert.equal(requests.filter(r => r.url() === iframeApi).length, 1);
+});
+
 test('a late end from the previous upload does not stop clock sampling on a reused player', async t => {
   const { page, pip, requests } = await fixture(t, { onRequest: youtubeResponse });
   await setQueue(page, ['Second']);

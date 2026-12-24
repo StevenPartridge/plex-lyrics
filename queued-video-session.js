@@ -2,6 +2,7 @@
   const mediaEvents = ['ended', 'loadstart', 'loadeddata', 'play', 'playing', 'seeking', 'volumechange'];
   const advanceFailed = 'Could not advance · continuing in Plex';
   const boundaryMs = 650;
+  const freshOutputSeconds = 0.25;
   const handoffMs = 1500;
   const nextDeadlineMs = 2000;
 
@@ -20,7 +21,7 @@
 
   // A completed turn stays retired until Plex selects it again.
   /** @typedef {'new'|'reading'|'retryOnSelection'|'unavailable'|'missing'|'found'|'needsRoom'|'done'} SlotState */
-  /** @typedef {{ queueId: string, entry: {id: string, artist: string, title: string, album?: string}, state: SlotState, playNow: boolean, lookup: AbortController, match?: object }} QueueSlot */
+  /** @typedef {{ queueId: string, entry: {id: string, artist: string, title: string, album?: string}, state: SlotState, playNow: boolean, started?: boolean, lookup: AbortController, match?: object }} QueueSlot */
   /** @typedef {{ slot: QueueSlot, media: HTMLMediaElement, src: string, position: number, silentStart: boolean }} Hold */
 
   function create(host, pip, source, { findVideo, isDeferred, createPlayer, onStatus, onNext, onStop }) {
@@ -71,13 +72,18 @@
       const [outgoing, next] = entries;
       if (next?.state !== 'found' || !selected(outgoing, q)
         || !sameEntry(q.upcoming[0], next.entry) || q.upcoming[0].album !== next.entry.album) return;
+      muteTransition(outgoing, next, media);
+    }
+
+    function muteTransition(outgoing, next, media) {
       const mute = source.mutePlayerOutput(media);
       if (!mute) return;
       releaseBoundary();
-      const transition = { outgoing, next, mute };
+      const transition = { outgoing, next, mute, settled: false };
       boundary = transition;
       transition.timer = host.setTimeout(() => {
         // Media Session changes need not fire another DOM event.
+        transition.settled = true;
         refresh();
         if (boundary === transition) releaseBoundary();
       }, boundaryMs);
@@ -85,7 +91,10 @@
 
     function mediaEvent(event) {
       if (event.target !== source.getPrimaryMediaElement()) return;
+      if (event.type === 'playing' && boundary) boundary.settled = true;
       if (event.type === 'seeking' || event.type === 'volumechange') {
+        // Pointer input can release the mute before the seek event arrives.
+        if (event.type === 'seeking' && turn?.waitedForStart && !turn.hold) finish(turn);
         if (event.type === 'seeking' || (boundary?.mute.ownsMute(event.target) && !event.target.muted)) releaseBoundary();
         return;
       }
@@ -94,7 +103,7 @@
       } else {
         if (boundary?.mute.ownsMute(event.target) && !event.target.muted) releaseBoundary();
         boundary?.mute.refresh();
-        refresh();
+        refresh({ started: event.type === 'playing' });
       }
     }
 
@@ -162,6 +171,7 @@
       t.phase = 'finishing';
       t.slot.state = outcome;
       try {
+        if (boundary?.next === t.slot) releaseBoundary();
         endHandoffWindow(t);
         t.removeListeners?.();
         player.clear();
@@ -214,6 +224,7 @@
         queueMicrotask(refresh);
         return;
       }
+      t.removeListeners?.();
       t.removeListeners = watchPlayback(t.hold, () => finish(t, { resume: false }), refresh);
     }
 
@@ -255,7 +266,11 @@
 
     function followSelected(t) {
       if (!checkHold(t)) return;
-      if (!t.hold) holdSelected(t);
+      if (!t.hold) {
+        if (!t.waitedForStart && !t.slot.started && !t.slot.playNow) waitForStart(t);
+        if (t.waitedForStart && boundary && !boundary.settled) return;
+        holdSelected(t);
+      }
       if (turn !== t || !t.hold || t.phase !== 'ready') return;
       endHandoffWindow(t);
       t.phase = 'starting';
@@ -285,6 +300,19 @@
       refresh();
     }
 
+    // A newly attached output can report paused=false before Plex's own
+    // Play arrives. Keep it quiet until playing or the existing mute limit.
+    function waitForStart(t) {
+      // A playing event or timeout may already have settled this transition.
+      if (boundary?.settled) return;
+      const media = source.getPrimaryMediaElement();
+      if (!media?.currentSrc || media.paused || media.ended || media.seeking || media.currentTime >= freshOutputSeconds) return;
+      if (!boundary) muteTransition(null, t.slot, media);
+      if (!boundary?.mute.ownsMute(media)) return;
+      t.waitedForStart = true;
+      t.removeListeners = source.observeTransportClicks(() => finish(t));
+    }
+
     function cue(t) {
       // The cue object identifies this occurrence even across duplicate uploads.
       t.video = { ...t.slot.match };
@@ -304,7 +332,7 @@
       entries = fresh;
     }
 
-    function refresh({ playNow = false } = {}) {
+    function refresh({ playNow = false, started = false } = {}) {
       if (!player || closed || turn?.phase === 'finishing') return;
       const q = read();
       if (advancing && !ownsHold(advancing.hold, q)) settleAdvance(advancing);
@@ -331,6 +359,7 @@
       });
       retainEntries(fresh);
       const [current, next] = entries;
+      if (started) current.started = true;
       if (boundary && !(boundary.next === current || (boundary.outgoing === current && boundary.next === next))) releaseBoundary();
       if (turn && turn.slot !== current) {
         // Late album details can invalidate a hidden cue while the same

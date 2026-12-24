@@ -166,6 +166,45 @@ test('Mic Check then Cha Cha advance once each with delayed Plex selections and 
   f.select(D, []); assert.equal(f.media.paused, false); assert.equal(f.cues.length, 2);
 });
 
+test('a just-attached recording can finish starting before yielding to its linked video', async () => {
+  for (const start of ['playing', 'late album', 'late play', 'deadline', 'skip', 'seek', 'close']) {
+    const f = fixture();
+    f.session.start(); await settle();
+    f.media.currentSrc = 'blob:next';
+    f.media.currentTime = 0.02;
+    if (start === 'late play') f.media.paused = true;
+    const current = start === 'late album' ? { ...B, album: 'New release' } : B;
+    f.queue = { queueId: 'q', current, upcoming: [C] };
+    f.session.refresh();
+    await settle();
+    const cue = f.player;
+    if (start === 'late play') {
+      f.media.paused = false;
+      f.emit('play');
+    }
+    assert.equal(f.media.muted, true, start);
+    assert.equal(f.media.pauses, 0);
+    f.clock.tick(200);
+    const plays = ['playing', 'late album', 'late play'].includes(start);
+    if (plays) { await f.media.play(); f.emit('playing'); }
+    if (start === 'skip') f.clickTransport();
+    if (start === 'seek') {
+      f.doc.dispatchEvent(new Event('pointerdown'));
+      f.media.currentTime = 50;
+      f.emit('seeking');
+    }
+    if (start === 'close') f.session.stop();
+    if (start === 'deadline') f.clock.tick(450);
+    cue.signal('ready');
+    const handedOff = plays || start === 'deadline';
+    assert.equal(cue.plays, Number(handedOff), start);
+    assert.equal(f.media.paused, handedOff, start);
+    assert.equal(f.media.muted, false, start);
+    f.session.stop();
+    assert.equal(f.clock.timers.size, 0);
+  }
+});
+
 test('a hidden cue survives Plex replacing the outgoing audio after selecting the next song', async () => {
   for (const reuse of [true, false]) {
     const f = fixture();
