@@ -28,7 +28,7 @@ Use **Pass**, **Fail**, **Blocked** or **Unrun** for each row. Record reproducib
 | Check | Expected behavior | Result and notes |
 | --- | --- | --- |
 | PiP lifecycle | A user click opens one window. A second click focuses it. Try the extension's close control and the native window close button separately. Reopen and check saved preferences. | Unrun |
-| Layout and input | Resize to the native minimum. Try Auto, Minimal, Hide controls and controller-only mode. Restore lyrics and expanded size. Check pointer, keyboard and touch if available. | Unrun |
+| Layout and input | Resize to the native minimum. Try Auto, Minimal, Hidden and controller-only mode. Restore lyrics and expanded size. Check pointer, keyboard and touch if available. | Unrun |
 | Playback | Pause, resume, seek, change volume, mute, unmute and change tracks from PiP. Confirm each on Plex. | Unrun |
 | Lyrics | Check late arrival, timed sync, plain text and missing lyrics. Seek from a timed line and confirm the half-second lead. Change songs while scrolling and check the new song starts at the top. | Unrun |
 | Browsing | Browse Plex for ten seconds with its lyrics closed. Verify playback still updates. Focus PiP or leave the Plex tab to resume lyrics. | Unrun |
@@ -52,13 +52,14 @@ Proceed only with permission to load third-party content. Check destinations aga
 
 | Check | Expected behavior | Result and notes |
 | --- | --- | --- |
-| Firefox and Zen permission | Deny sharing and verify lyrics still work. Grant with the toolbar button. Confirm granting alone sends nothing. Revoke during a later video test and check Plex resumes. | Unrun |
+| Remembered choice | Check a new profile starts with **Play saved videos** off. Review **Privacy & terms**, enable playback and close PiP. Verify the embedded player stops. Reload Plex and reopen PiP. Check the choice is on again. Turn it off, reopen and confirm no YouTube requests. | Unrun |
+| Firefox and Zen permission | Deny sharing and verify lyrics still work. Grant with the toolbar button. Confirm granting alone sends nothing. Revoke during playback and check Plex resumes. Grant again and reopen PiP. Verify videos remain off until enabled. | Unrun |
 | Link and network | Enable videos on a queue of unlinked songs. No search or player loads. Save a link for later, seek, then turn videos off and back on. The song stays with Plex. Select a new occurrence and verify the linked video plays. | Unrun |
-| Local lookup | Start a fresh session on an unlinked song with a linked successor. Enable videos. Verify Up next marks the link and no YouTube request occurs until Plex confirms the linked selection. | Unrun |
+| Local lookup | Reopen PiP with videos enabled on an unlinked song with a linked successor. Verify Up next marks the link and no YouTube request occurs until Plex confirms the linked selection. | Unrun |
 | Player isolation | Check that only the opaque frame loads the API from `www.youtube.com`. Confirm one nested `www.youtube-nocookie.com` player receives the selected ID, a Plex origin referrer, `origin=null` and the Plex Web origin as `widget_referrer`. Verify the real API connects. Record any browser policy block, timeout or error 153. | Unrun |
 | Play now | During local playback, paste a short link or ID and choose **Play now**. Check that the start is near the same fraction of the video, or at the beginning if either duration is unknown. Check that automatic playback starts at the beginning. Test blocked autoplay, sound, controls and attribution. **Return to Plex** restores the held position. | Unrun |
 | Editing | Use **Change video**, **Only this album** and **Remove**. Confirm a general link still applies to other albums. Change an upcoming link from the library while a video is visible. Current playback continues and only the new link can take over on selection. | Unrun |
 | Queue order | Play consecutive linked tracks, then an unlinked song. Check that only one player exists and no upcoming ID reaches YouTube. The unlinked song plays in Plex. Confirm a denied embed leaves playback in Plex and a completed video advances at most once. | Unrun |
-| Cancellation | Test a small window, a reordered queue, a user seek, disabling videos and closing PiP during separate handoffs. Check output ownership and ensure no late player appears. Reopen PiP with videos off. | Unrun |
+| Cancellation | Test a small window, a reordered queue, a user seek, disabling videos and closing PiP during separate handoffs. Check output ownership and ensure no late player appears. Confirm the last explicit playback choice survives reopening. | Unrun |
 
 Remove the temporary extension and discard private test downloads when finished. Use the [release checklist](release-checklist.md) for additional distribution checks.

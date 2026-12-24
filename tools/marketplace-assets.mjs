@@ -11,7 +11,7 @@ const scenes = [
   ['timed', 'Go back', 'a line.', 'Choose a timed lyric to jump right to that part of the song.', 380, 615, 1.12],
   ['rating', 'Rate by the', 'half star.', 'Rate the track in your Plex library without changing tabs.', 340, 600, 1.61],
   ['layout', 'Make it', 'fit.', 'Keep a slim player or give the whole window to lyrics.', 380, 382, 1.36],
-  ['videos', 'Switch to', 'video.', 'Opt in for this session. Return to Plex whenever you like.', 362, 600, 1.13],
+  ['videos', 'Switch to', 'video.', 'Turn on saved videos once. PiP remembers your choice.', 362, 600, 1.13],
 ];
 
 // Original text and the local harness's abstract artwork. Supply every line
@@ -73,8 +73,7 @@ async function showFeature(pip, feature) {
     await pip.locator('body[data-controls-mode="minimal"]').waitFor();
   } else if (feature === 'videos') {
     await menu.click();
-    await pip.getByText('Music videos', { exact: true }).click();
-    await pip.locator('[data-action="queuedVideos"]').check();
+    await pip.getByRole('checkbox', { name: 'Play saved videos' }).check();
     await menu.click();
     await pip.getByRole('region', { name: 'Offline video' }).waitFor();
   }

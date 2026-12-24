@@ -6,7 +6,9 @@ This copy covers the development build. Complete the [release checks](#release-c
 
 Keep Plex Web lyrics above your other windows. Open **Lyrics PiP** on app.plex.tv to follow timed lyrics, jump to a line, adjust volume, rate a track or see what’s next. Plain lyrics work too. Plex supplies the lyrics.
 
-Add YouTube links to a local library, one at a time or by importing a list. Enable optional videos each PiP session to play linked videos automatically in place of lyrics. PiP checks the next song locally. YouTube loads only for the current song and receives the video ID, Plex Web origin, IP address and browser information. Songs without a link continue in Plex.
+Add YouTube links to a local library, one at a time or by importing a list. Optional video playback is off by default. Turn on **Play saved videos** to play linked videos automatically in place of lyrics. PiP remembers your choice across Plex accounts in this browser profile.
+
+PiP checks the next song locally. YouTube loads only for the current song and receives the video ID, Plex Web origin, IP address and browser information. Songs without a link continue in Plex.
 
 Plex Lyrics PiP is independent of Plex.
 
@@ -14,7 +16,9 @@ Plex Lyrics PiP is independent of Plex.
 
 Open **Lyrics PiP** in Plex Web to keep lyrics and playback controls in a floating window. Follow a timed line, read plain lyrics or hide them for compact controls. Up next uses the queue Plex has already loaded.
 
-Add your own YouTube links to a local video library. Optional playback requires website content permission and a choice in each PiP session. Linked videos play automatically. PiP checks the next song locally. YouTube loads only for the current song and receives the video ID, Plex Web origin, IP address and browser information. Songs without a link continue in Plex.
+Add your own YouTube links to a local video library. Optional video playback is off by default. Grant website content permission and turn on **Play saved videos** to play linked videos automatically. PiP remembers your choice across Plex accounts in this browser profile.
+
+PiP checks the next song locally. YouTube loads only for the current song and receives the video ID, Plex Web origin, IP address and browser information. Songs without a link continue in Plex.
 
 Plex Lyrics PiP is independent of Plex.
 
@@ -32,7 +36,11 @@ The extension performs no online searches. You can edit, import or export the li
 
 ### Optional videos
 
-Each PiP session starts with videos off. Enabling videos lets PiP play linked videos automatically in place of lyrics. PiP checks the next song’s link locally. It loads YouTube only for the current song, once Plex confirms the selection and PiP finds a saved link. Unlinked songs continue in Plex. Turn off videos or close PiP to stop embedded playback.
+Videos are off by default. In **Display settings → Music videos**, turn on **Play saved videos** to play linked videos automatically in place of lyrics. The extension stores this on/off choice in its own IndexedDB, separate from the links. The choice applies to all Plex accounts in this browser profile.
+
+Closing PiP stops embedded playback and keeps your choice. When you reopen PiP, linked videos can play automatically, even after a browser restart. Turn off **Play saved videos** to stop playback and keep videos off on future opens. Your saved links remain available.
+
+With videos on, PiP checks the next song’s link locally. It loads YouTube only for the current song, once Plex confirms the selection and PiP finds a saved link. Unlinked songs continue in Plex.
 
 PiP loads the YouTube IFrame Player API from `www.youtube.com/iframe_api` in an isolated frame and embeds the privacy-enhanced player from `www.youtube-nocookie.com`. Loading can share the video ID, Plex Web origin, IP address and browser request information with YouTube before playback begins, even if playback fails. **Play now** may include a video start time calculated locally from the current song’s progress. The player may use cookies or similar storage, show ads and report playback information to YouTube.
 
@@ -56,14 +64,15 @@ Start with the [troubleshooting guide](troubleshooting.md). Use [GitHub Issues](
 
 The extension runs only on `https://app.plex.tv/*`. It needs page access to open Document Picture-in-Picture and read Plex’s player, lyrics and loaded queue. No extra host access is requested for videos. Self-hosted Plex URLs are outside its scope.
 
-Firefox and Zen may require enabling **Access your data for https://app.plex.tv**. Separately, Firefox declares `required: ["none"]` and optional `websiteContent` for embedded playback. Use the extension toolbar button on Plex to request it. Revoke it in `about:addons`. Granting permission alone never starts playback. Each browser still requires the choice in PiP.
+Firefox and Zen may require enabling **Access your data for https://app.plex.tv**. Separately, Firefox declares `required: ["none"]` and optional `websiteContent` for embedded playback. Use the extension toolbar button on Plex to request it. Granting permission alone never starts playback. PiP checks the permission again before restoring an enabled setting. Revoking it in `about:addons` stops embedded playback and clears the saved opt-in.
 
 ## Reviewer instructions
 
 1. Use a test Plex account and locally playing music on app.plex.tv. Click **Lyrics PiP**. With videos off, verify lyrics, playback controls and Up next work without catalog or YouTube traffic. The main-world scripts interact with Plex and PiP. The isolated bridge relays individual requests to extension storage.
 2. Choose **Display settings → Music videos → Open video library**. Add a link for a test track with permission to embed it, leaving another track unlinked. Export and reimport a small list. Review the preview before saving. Verify these actions work without loading videos.
-3. On Firefox, decline website content sharing and verify ordinary playback. Grant permission from the toolbar. Play the unlinked song with the linked one next. Enable videos in PiP. Expect no YouTube requests until Plex selects the linked song.
-4. Check the API and embed requests against the policy above. Verify **Return to Plex** restores playback and songs without links play in order. Disable videos and reopen PiP. Verify videos start off and the library retains the saved link. Remove the test entry. Older installations can also export and delete previous checks.
+3. On Firefox, decline website content sharing and verify ordinary playback. Grant permission from the toolbar. Play the unlinked song with the linked one next. Read **Privacy & terms** and turn on **Play saved videos**. Expect no YouTube requests until Plex selects the linked song.
+4. Check the API and embed requests against the policy above. Verify **Return to Plex** restores playback and songs without links play in order. Close PiP, reload Plex and reopen PiP. Verify videos are still enabled. On Firefox, revoke website content permission and confirm videos stop. Grant the permission again and confirm playback still requires opting back in.
+5. Turn off **Play saved videos** and reopen PiP. Verify videos stay off and the library retains the saved link. Remove the test entry. Older installations can also export and delete previous checks.
 
 ## Promotional artwork
 

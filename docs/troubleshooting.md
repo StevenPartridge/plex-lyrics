@@ -16,7 +16,7 @@
 
 ## Some controls or Up next are missing
 
-Choose **Display settings → Auto controls** and make the window taller and wider. Small windows show fewer controls. Check whether the same action works in Plex Web. If you’re casting to a remote player, try playing locally in the Plex tab. Seeking and video handoff need a single identifiable local output.
+Choose **Display settings → Controls → Auto** and make the window taller and wider. Small windows show fewer controls. Check whether the same action works in Plex Web. If you’re casting to a remote player, try playing locally in the Plex tab. Seeking and video handoff need a single identifiable local output.
 
 **Up next** appears only when Plex has already loaded a readable successor. A queue reload or repeat-one mode can leave it blank. The extension won’t open the queue to search for a song.
 
@@ -24,9 +24,10 @@ If a Plex Web update changed the player controls, reload the tab and check again
 
 ## Optional videos won’t start
 
-Play locally with Plex unmuted, show lyrics and make room for the video. Open **Display settings → Music videos**. Review the notice and enable videos for this session. In Firefox or Zen, click the toolbar button on Plex Web to grant website content permission first. Ordinary lyrics and the video library work without this grant.
+Play locally with Plex unmuted, show lyrics and make room for the video. Open **Display settings → Music videos**, review **Privacy & terms** and turn on **Play saved videos**. In Firefox or Zen, click the toolbar button on Plex Web to grant website content permission first. Ordinary lyrics and the video library work without this grant.
 
-- **No link yet.** Choose **Add music video**, paste a YouTube link or 11-character ID and select **Play now**. **Save for later** leaves this play with Plex even after a seek. A video starts at its beginning.
+- **The switch is off again.** Check the browser profile and extension installation. The choice is saved alongside your library. Revoking website content permission also turns videos off. After granting permission again, turn **Play saved videos** back on.
+- **No link yet.** Choose **Add music video**, paste a YouTube link or 11-character ID and select **Play now**. **Save for later** leaves this play with Plex even after a seek.
 - **A saved link doesn’t play.** Check the exact artist and title under **Open video library**. An album-specific entry takes priority, even if its video field is blank. Use **Only this album** for a specific release. If the track or queue is still loading, wait until Plex confirms the selection. Repeat-one mode can prevent a handoff.
 - **The video is silent or unavailable.** Press **Play** or **Unmute** inside the video when prompted. Try enlarging PiP. Browser or embedding restrictions and timeouts can leave playback in Plex. Error 153 means YouTube could not identify the embedding page. If you report it, include the error number.
 - **The video keeps playing.** A live stream may have no fixed end. Use **Return to Plex** to resume the held recording, then **Change video** to choose a recording with a fixed duration.

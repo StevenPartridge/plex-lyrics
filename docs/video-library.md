@@ -1,10 +1,12 @@
 # Your video library
 
-Plex Lyrics PiP plays the YouTube links you choose. An empty library leaves every song in Plex. You can prepare your library with playback off, then enable videos for a PiP session when you want to watch them. PiP checks the next song’s link locally and waits for Plex to select that song before loading its video.
+Plex Lyrics PiP plays the YouTube links you choose. An empty library leaves every song in Plex. You can prepare your library with playback off. PiP checks the next song’s link locally and waits for Plex to select that song before loading its video.
+
+**Play saved videos** is off by default. PiP remembers this setting across Plex accounts in the same browser profile. Closing PiP stops the player. Turn the setting off if you want videos to stay off next time.
 
 ## Add one link
 
-1. Open **Display settings → Music videos** in PiP, read the notice and enable videos. In Firefox or Zen, grant website content permission from the extension toolbar button on Plex Web first.
+1. Open **Display settings → Music videos** in PiP, review **Privacy & terms** and turn on **Play saved videos**. In Firefox or Zen, grant website content permission from the extension toolbar button on Plex Web first.
 2. Choose **Add music video** or **Change video**. Paste a YouTube watch URL, a `youtu.be` link or an 11-character video ID. The library keeps the ID and discards extra parameters such as a start time.
 3. Select **Only this album** when the link belongs to a particular release. The option appears when Plex supplies an album.
 4. **Save for later** keeps the current play in Plex. The link can play when Plex selects the song again. **Play now** saves the link and starts the video once Plex confirms the current queue entry and local playback is available. If you are a quarter of the way through the song, PiP requests a start about a quarter of the way through the video. The two recordings may differ. If either duration is missing, the video starts at the beginning. Automatic playback on future plays starts at the beginning. **Return to Plex** gives the recording back at its held position.

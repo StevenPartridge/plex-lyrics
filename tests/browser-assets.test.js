@@ -10,6 +10,10 @@ test('the marketplace gallery renders six current controller views offline with 
   for await (const { file, png, text } of renderGallery(browser)) {
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1280, 800]);
     assert.match(text, /Plex Lyrics PiP/);
+    if (file === '06-videos.png') {
+      assert.match(text, /remember.*choice/i);
+      assert.doesNotMatch(text, /for this session/i);
+    }
     assert.doesNotMatch(text, /\/Users\/|127\.0\.0\.1|plex\.tv|server|Fixture|Primal Scream|Burning Wheel/i);
     files.push(file);
   }

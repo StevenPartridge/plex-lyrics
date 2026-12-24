@@ -37,7 +37,7 @@ Start at **320 × 600** for the full controller. Smaller windows reduce the cont
 
 | To do this | Use |
 | --- | --- |
-| Change text size or layout | **A−** and **A+**, or **⋯ → Display**. Choose Auto, Minimal or Hide controls. |
+| Change text size or layout | Use **A−** and **A+** for text size. Under **⋯ → Controls**, choose **Auto**, **Minimal** or **Hidden**. |
 | Seek to a timed lyric | Click the line, or Tab to the lyrics and use arrows, Home or End. Enter or Space seeks half a second before the line starts. |
 | Rate a track | Open the star, then tap a half star or move with the arrows and press Enter. Select the current score again to clear it in Plex. |
 | Reach settings quickly | Press **Alt+,** in PiP. Escape dismisses the menu or rating picker. |
@@ -45,7 +45,9 @@ Start at **320 × 600** for the full controller. Smaller windows reduce the cont
 
 ## Add your own music videos
 
-Open **⋯ → Music videos**. You can use **Open video library** to add or import links with playback off. To play linked videos, review the notice and enable them for this PiP session. Firefox and Zen also need website content permission. Request it with the extension toolbar button on Plex Web.
+Open **⋯ → Music videos**. Use **Open video library** to add or import links with playback off. To play linked videos automatically, review **Privacy & terms** and turn on **Play saved videos**. Firefox and Zen also need website content permission. Request it with the extension toolbar button on Plex Web.
+
+Videos are off by default. PiP remembers your choice when you close the window, reload Plex or restart the browser. Turn off **Play saved videos** to keep videos off until you enable them again.
 
 1. Choose **Add music video** and paste a YouTube URL, short link or 11-character video ID. Select **Only this album** to distinguish a particular release.
 2. Choose **Save for later** to keep listening in Plex, or **Play now** to save the link and start the video at about the same percentage of its length when both durations are known. **Return to Plex** resumes the held recording. Use **Change video** to replace a link or **Remove** to delete it.
@@ -57,8 +59,8 @@ There is no automatic video search. Linked songs can play automatically while vi
 
 Ordinary playback uses the lyrics and player state already in Plex Web. Artwork can load from Plex’s image URL. Display preferences stay in Plex site data. The extension leaves the queue panel alone and has no analytics.
 
-- The video library stays in extension storage in this browser profile, shared across Plex accounts. Review exports before sharing. The extension never uploads a list.
-- Videos start off each session. Once enabled, PiP checks the next song’s link locally. YouTube loads only for the current song when Plex confirms it and there’s a saved link. YouTube receives the video ID, Plex Web origin, IP address and browser information before playback. Disable videos or close PiP to stop embedded playback.
+- The video library and playback setting stay in extension storage in this browser profile, shared across Plex accounts. Review exports before sharing. The extension never uploads a list.
+- With videos on, PiP checks the next song’s link locally. YouTube loads only for the current song when Plex confirms it and there’s a saved link. YouTube receives the video ID, Plex Web origin, IP address and browser information before playback. Closing PiP stops embedded playback without changing your setting.
 - This build records no new match history. If records from an earlier build remain, **Previous video checks** lets you export or delete them. Only the latest 500 checks are retained, with expiry after 30 days on PiP open or history access.
 
 Read the [full data and privacy details](docs/marketplace.md#privacy-policy). For support, [report a problem](https://github.com/StevenPartridge/plex-lyrics/issues/new?template=bug_report.yml) without tokens, server addresses or listening history.

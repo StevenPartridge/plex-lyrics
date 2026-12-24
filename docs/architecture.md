@@ -18,7 +18,7 @@ The first content script group in [the manifest](../manifest.json) runs in the P
 10. `plex-queue.js` reads the current occurrence and up to three contiguous, already-loaded successors in Plex order.
 11. `video-history.js` limits, reads and clears checks saved by older builds.
 12. `queued-video-session.js` coordinates saved links, playback and cancellation.
-13. `pip-controller.js` manages the PiP lifecycle and session preferences.
+13. `pip-controller.js` manages the PiP lifecycle, display preferences and video activation.
 14. `pip-page.js` enforces the one-load guard and starts the controller.
 
 An additional isolated content script group loads `video-library.js` and `library-bridge.js` at document start. Firefox has two more groups for permission checks. The [runtime allowlist](../scripts/runtime.mjs) validates all groups, their execution worlds and browser projections.
@@ -29,7 +29,7 @@ While PiP is open, Up next shows the immediate successor from the [loaded queue]
 
 With videos enabled, the session checks saved links for the current song and immediate successor. Album names come from the loaded track’s parent title or, for the confirmed current song, Media Session. A newly available album can change the applicable link on selection. The session rechecks that link before handoff. Missing entries, explicit blanks and storage failures leave playback with Plex.
 
-**Save for later** defers the current queue occurrence even through seeks, refreshes and toggling videos while PiP stays open. **Play now** requests a fresh cue from the start after a successful save and selection check. A library change discards obsolete reads and hidden cues. A visible video continues unless the listener explicitly requests a replacement.
+**Save for later** defers the current queue occurrence even through seeks, refreshes and toggling videos while PiP stays open. **Play now** requests a fresh cue after a successful save and selection check. A library change discards obsolete reads and hidden cues. A visible video continues unless the listener explicitly requests a replacement.
 
 Each queue occurrence has a lookup state and a cancellation signal. The successor lookup stays local. It supplies the Up next indicator and lets the session mute the Plex output for up to 650 ms during a known transition to a linked song. Handoff, cancellation and timeout release the mute.
 
@@ -59,7 +59,7 @@ Timed lyrics require React line text that agrees with the visible rows. A local 
 
 `PlexLyricsPipView.create(pipWindow, source, handlers, preferences)` owns the PiP document, CSS, accessibility, event wiring, presentation state, rating picker, line reconciliation, compact-height measurement, and smooth lyric scrolling. Its Interface is `mount`, `render`, `applyPreferences`, `closeRatingPicker`, `setNextTrack`, `setQueuedVideoState`, `setVideoTrack`, `setLegacyCount`, `measureCompactControllerHeight`, `resize`, `syncVolumeRangeLength`, and `teardown`. `resize` updates the responsive layout, lyric sizing, volume geometry, and active-line position together.
 
-The CSS stays with the document implementation. Display settings groups playback consent, **Open video library** and **Export loaded tracks** under **Music videos**. The editor offers **Add music video** or **Change video** for the current track. Timed lyrics and the open half-star picker each use one Tab stop. Arrow keys, Home and End move focus without activating a line or rating. Active-line scrolling yields during keyboard exploration and resumes when focus leaves the lyrics.
+The CSS stays with the document implementation. Display settings exposes **Play saved videos**, **Open video library** and **Export loaded tracks** under **Music videos**. **Privacy & terms** expands to explain data sharing. The editor offers **Add music video** or **Change video** for the current track. Timed lyrics and the open half-star picker each use one Tab stop. Arrow keys, Home and End move focus without activating a line or rating. Active-line scrolling yields during keyboard exploration and resumes when focus leaves the lyrics.
 
 ### Video library and previous checks
 
@@ -91,7 +91,9 @@ The bridge handles individual track lookups during an enabled PiP session. A sav
 
 The extension runs on `https://app.plex.tv/*`. It reads playback and lyrics from the Plex Host Page, operates Plex’s existing controls and stores window size, lyric font size, lyric visibility and media-control mode in the site’s local storage. The video library uses extension storage shared across Plex accounts in one browser profile. See the [data and privacy details](marketplace.md#privacy-policy).
 
-The [Firefox consent decision](adr/0007-optional-video-consent-and-history.md) still governs permission checks. The shared controller requires the optional website content grant before enabling embedded playback on Firefox. The isolated Firefox bridge reads a boolean from the background and forwards revocation. Only a toolbar action requests a grant. Revocation stops the session. Chrome omits the three Firefox permission scripts.
+The [remembered playback choice](adr/0010-remember-video-playback.md) lives in extension-origin IndexedDB. A trusted opt-in enables **Play saved videos** for this installation across Plex accounts. Closing PiP releases playback. A new PiP window can restore the choice. Turning it off stops the video and clears the opt-in without changing library entries.
+
+The [Firefox consent decision](adr/0007-optional-video-consent-and-history.md) still governs permission checks. Firefox and Zen require website content permission before enabling or restoring video playback. The isolated Firefox bridge reads a boolean from the background and forwards revocation. Only a toolbar action requests a grant. Revocation stops the session and clears the opt-in. Chrome omits the three Firefox permission scripts.
 
 ### YouTube player isolation
 
@@ -131,7 +133,7 @@ The [player tests](../tests/queued-player.test.js) simulate frame connections an
 
 With lyrics open, Auto controls use the full controller at 320 × 560 and above. Narrower or shorter windows use a slim transport bar. Below 220 pixels wide or 180 pixels high, only play/pause and next remain. The smallest supported content viewport is 96 × 96. Browsers may impose a larger native window minimum. Controller-only mode retains full controls at 240 × 212 and above. At shorter heights the existing slim transport keeps its targets clear of the dock. Show lyrics remains available in Display settings.
 
-The display menu also offers Minimal and Hide controls. It remains reachable in every mode, including via Alt+Comma. Hiding controls restores lyrics if necessary, so preferences cannot hide both surfaces. Switching control modes preserves the lyric-visible window size. On devices with a coarse pointer, the open rating picker borrows the dock's width for ten half-star targets. Below 310 px wide it also borrows the volume column until the picker closes.
+The display menu offers **Auto**, **Minimal** and **Hidden** under **Controls**. It remains reachable in every mode, including via Alt+Comma. Hiding controls restores lyrics if necessary, so preferences cannot hide both surfaces. Switching control modes preserves the lyric-visible window size. On devices with a coarse pointer, the open rating picker borrows the dock's width for ten half-star targets. Below 310 px wide it also borrows the volume column until the picker closes.
 
 The View measures lyric text at a common font size and weight, then uses the 95th-percentile width to scale the song consistently as the window narrows. Lyric text has a 12 px minimum and longer lines can wrap. Measurements are cached across active-line changes, and text-size buttons adjust the fitted size. Line spacing scales with the text. Resize cancels the previous scroll animation and follows the active line using its new geometry. When a wrapped line exceeds the viewport height, scrolling keeps the start of the line visible.
 

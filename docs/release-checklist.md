@@ -3,12 +3,13 @@
 ## Video and marketplace review before distribution
 
 - [ ] Use the [maintained listings and privacy policy](marketplace.md) and confirm the public policy URL works. Resolve the [Phase 7 release checks](marketplace.md#release-checks) before distributing embedded playback. Confirm YouTube accepts the opaque origin and Plex referrer, resolve Made for Kids checks and live stream handling, and review the isolated remote API script and consent flow against both stores’ policies. If embedded playback is removed, update the packages and disclosures together.
-- [ ] Test optional website content permission on Firefox and Zen. Verify denial leaves lyrics working. Grant through the toolbar button, then enable videos in PiP. Revoke in `about:addons` and confirm playback returns to Plex and pending requests stop.
-- [ ] Check Display settings while video plays, including Minimal and Hide controls. Nothing may cover the iframe. Check the video privacy policy and external terms links before opting in.
+- [ ] Verify **Play saved videos** defaults to off on a fresh install and on upgrade from session-only playback. Check both on and off survive closing PiP, reloading Plex and restarting the browser with the same extension installation. Confirm closing PiP stops embedded playback.
+- [ ] Test optional website content permission on Firefox and Zen. Verify denial leaves lyrics working. Grant through the toolbar button, then enable videos in PiP. Revoke in `about:addons` and confirm playback returns to Plex and pending requests stop. Grant again and check the opt-in stays off.
+- [ ] Check Display settings while video plays, including Minimal and Hidden modes. Nothing may cover the iframe. Check **Privacy & terms** and external links before opting in.
 
 ## Open polish before the next release
 
-- [ ] Shorten wordy control labels and instructions, especially in the small display menu. Keep the video opt-in and data sharing clear.
+- [ ] Check that display settings fit at compact sizes and explain remembered playback and data sharing.
 - [ ] Review saved links and transitions on real Plex playback in Chrome and Firefox/Zen. Check album-specific entries, audible starts before handoff, slow buffering, blocked autoplay and **Return to Plex**.
 
 ## Preflight
@@ -38,7 +39,7 @@
 - [ ] Compare expanded 320×600 output with the known-good baseline.
 - [ ] Compare compact controller output and restored expanded size.
 - [ ] Resize the harness through 96 × 96, 160 × 160, 240 × 320, 320 × 320, 320 × 600, and 480 × 160. Check transport targets, active-line visibility, and text scaling in each layout.
-- [ ] Use Minimal and Hide controls, then restore Auto. Check A−/A+ in a tiny window and verify the menu remains reachable with controls hidden.
+- [ ] Use Minimal and Hidden, then restore Auto. Check A−/A+ in a tiny window and verify the menu remains reachable with controls hidden.
 - [ ] Close and reopen PiP at a small saved size. Check native minimum dimensions in Chrome and Firefox/Zen separately from the harness.
 - [ ] Check the close leaf, bottom dock, rating-open state, no-lyrics state, and artwork at 240 px wide.
 - [ ] Exercise track reset and continuing active-line scroll.

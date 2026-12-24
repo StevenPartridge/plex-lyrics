@@ -62,6 +62,8 @@ _Avoid_: Star count
 
 A **saved link** associates an artist and title with a YouTube video ID. An album can narrow it to a particular release. A track saved for that album takes priority over a general entry.
 
+**Play saved videos** is the listener’s choice to play linked videos automatically in PiP. It defaults to off. This extension remembers the choice across Plex accounts in the same browser profile. Closing PiP stops playback without changing the choice.
+
 A **queue occurrence** is one position in Plex’s loaded playback order. Two copies of a song can share a saved link and still have separate turns. Queue identifiers stay on the Plex Host Page.
 
 **Previous video checks** are records from older development builds in Plex site data. They are available for export and deletion. Only a reviewed import adds them to the video library.

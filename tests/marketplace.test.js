@@ -32,12 +32,13 @@ test('each store description explains optional embedded playback and the local l
     const copy = section(store);
     assert.ok(copy.includes(manifest.name), store);
     for (const disclosure of [
-      /optional/i, /local/i, /library/i, /session/i, /automatic/i,
+      /optional/i, /local/i, /library/i, /off by default/i, /automatic/i,
+      /remember.*choice/i, /browser profile/i,
       /YouTube.*only for the current song/i, /next song.*locally/i, /video ID/i,
     ]) {
       assert.match(copy, disclosure, store);
     }
-    assert.doesNotMatch(copy, /TheAudioDB|Wikidata|Skip songs without videos|Save match history|no network calls|no data transmission|does not (?:send|transmit) data/i);
+    assert.doesNotMatch(copy, /each PiP session|TheAudioDB|Wikidata|Skip songs without videos|Save match history|no network calls|no data transmission|does not (?:send|transmit) data/i);
   }
 });
 
@@ -49,10 +50,12 @@ test('the policy separates local links and previous checks from data sent to emb
     /three .*ahead/, /500/, /30 days/, /IndexedDB/, /Plex accounts/,
     /Previous video checks/, /Export/, /Delete/, /JSON/, /downloads/i,
     /extension.*storage/i, /Remove track/, /browser profile/i,
+    /off by default/i, /Play saved videos/, /choice.*IndexedDB/i,
+    /closing PiP.*keeps/i, /turn off .*Play saved videos/i,
     /next song.*locally/i, /only for the current song/i, /before playback/i, /video start time/i,
     /www\.youtube\.com\/iframe_api/, /www\.youtube-nocookie\.com/,
   ]) assert.match(policy, disclosure);
-  assert.doesNotMatch(policy, /TheAudioDB|Wikidata|Save match history|stores only the last|does not (?:collect|send|transmit) (?:any )?data/i);
+  assert.doesNotMatch(policy, /each PiP session starts|TheAudioDB|Wikidata|Save match history|stores only the last|does not (?:collect|send|transmit) (?:any )?data/i);
   assert.match(section('Support'), /https:\/\/github\.com\/StevenPartridge\/plex-lyrics\/issues/);
 });
 
@@ -83,7 +86,8 @@ test('troubleshooting leads to a privacy-conscious report with the browser, play
   const guide = readFileSync(path.join(__dirname, '../docs/troubleshooting.md'), 'utf8');
   for (const symptom of [
     'https://app.plex.tv', 'self-hosted', 'Access your data', 'Document Picture-in-Picture',
-    'No lyrics for this song', 'Auto controls', 'remote', 'Plex Web update',
+    'No lyrics for this song', 'Controls → Auto', 'remote', 'Plex Web update',
+    'Play saved videos', 'Privacy & terms',
     'Music videos', 'website content', 'Open video library', 'Only this album', 'Previous video checks',
   ]) assert.ok(guide.includes(symptom), symptom);
 
@@ -109,11 +113,14 @@ test('install help distinguishes marketplace and development builds and keeps pa
   for (const help of [readme, installed]) {
     for (const text of ['Load unpacked', 'Load Temporary Add-on', 'https://app.plex.tv',
       'Document Picture-in-Picture', 'website content', 'Open video library', 'Export loaded tracks',
-      'YouTube', 'Save for later', 'Play now', 'Previous video checks']) {
+      'YouTube', 'Play saved videos', 'Privacy & terms', 'Save for later', 'Play now', 'Previous video checks']) {
       assert.ok(help.includes(text), text);
     }
     assert.match(help, /next song.*locally/i);
     assert.match(help, /YouTube.*only for the current song/i);
+    assert.match(help, /off by default/i);
+    assert.match(help, /remember.*choice/i);
+    assert.doesNotMatch(help, /off each session|for this PiP session/i);
     assert.doesNotMatch(help, /TheAudioDB|Wikidata|Skip songs without videos|Save match history|Video matches/);
   }
   assert.doesNotMatch(installed, /\]\((?!https:\/\/)/, 'no checkout-only links inside a ZIP');
