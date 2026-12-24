@@ -1,73 +1,16 @@
 ((root) => {
-  const PLAYER_ORIGIN = 'https://www.youtube-nocookie.com';
   const MIN_PLAYER_SIZE = 200;
   const CUE_TIMEOUT_MS = 10000;
 
-  // The embedded player runs only in its own origin. Keep the small message
-  // adapter here so the extension never loads YouTube scripts into Plex.
-  function connectPlayer(host, stage, onEvent, queuedVideoId) {
-    const doc = stage.ownerDocument;
-    const frame = doc.createElement('iframe');
-    frame.title = 'Queued YouTube music video';
-    frame.allow = 'autoplay; encrypted-media; fullscreen';
-    frame.allowFullscreen = true;
-    frame.referrerPolicy = 'strict-origin-when-cross-origin';
-    stage.appendChild(frame);
-    const target = frame.contentWindow;
-    function send(message) {
-      target.postMessage(JSON.stringify({ id: 1, channel: 'widget', ...message }), PLAYER_ORIGIN);
-    }
-    function command(func, args = []) {
-      send({ event: 'command', func, args });
-    }
-    let ready = false;
-    function receive(event) {
-      if (event.origin !== PLAYER_ORIGIN || event.source !== target || typeof event.data !== 'string') return;
-      let data;
-      try { data = JSON.parse(event.data); } catch { return; }
-      const delivery = ['initialDelivery', 'infoDelivery'].includes(data?.event);
-      if (!delivery && !['onReady', 'onStateChange', 'onError', 'onAutoplayBlocked'].includes(data?.event)) return;
-      if (data.event === 'onReady') {
-        if (ready) return;
-        ready = true;
-        host.clearInterval(handshake);
-        for (const name of ['onStateChange', 'onError', 'onAutoplayBlocked']) {
-          command('addEventListener', [name]);
-        }
-      }
-      onEvent(data.event, data.info);
-    }
-    const handshake = host.setInterval(() => send({ event: 'listening' }), 250);
-    // YouTube replies to the Plex document that sent the handshake.
-    host.addEventListener('message', receive);
-    // A Document PiP window has an about:blank URL. Starting the navigation
-    // from the Plex document lets the browser supply its real origin referrer.
-    const url = new URL('/embed/' + queuedVideoId, PLAYER_ORIGIN);
-    url.search = new URLSearchParams({
-      enablejsapi: '1', playsinline: '1', origin: host.location.origin, autoplay: '0', controls: '1',
-    });
-    try {
-      target.location.replace(url.href);
-    } catch (error) {
-      destroy();
-      throw error;
-    }
-    function isVisible(pip) {
-      // A cue may be hidden. Before scripted playback, check the real
-      // iframe against the PiP viewport, including clipping on both axes.
-      if (frame.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) return false;
-      const rect = frame.getBoundingClientRect();
-      if (rect.width < MIN_PLAYER_SIZE || rect.height < MIN_PLAYER_SIZE) return false;
-      const width = Math.max(0, Math.min(rect.right, pip.innerWidth) - Math.max(rect.left, 0));
-      const height = Math.max(0, Math.min(rect.bottom, pip.innerHeight) - Math.max(rect.top, 0));
-      return width * height > rect.width * rect.height / 2;
-    }
-    function destroy() {
-      host.clearInterval(handshake);
-      host.removeEventListener('message', receive);
-      frame.remove();
-    }
-    return { command, destroy, isVisible };
+  function isVisible(frame, pip) {
+    // A cue may be hidden. Before scripted playback, check the real
+    // iframe against the PiP viewport, including clipping on both axes.
+    if (frame.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) return false;
+    const rect = frame.getBoundingClientRect();
+    if (rect.width < MIN_PLAYER_SIZE || rect.height < MIN_PLAYER_SIZE) return false;
+    const width = Math.max(0, Math.min(rect.right, pip.innerWidth) - Math.max(rect.left, 0));
+    const height = Math.max(0, Math.min(rect.bottom, pip.innerHeight) - Math.max(rect.top, 0));
+    return width * height > rect.width * rect.height / 2;
   }
 
   function createPanel(doc, back) {
@@ -93,7 +36,7 @@
       const wasVisible = panel.style.visibility === 'visible';
       panel.inert = !visible;
       panel.style.visibility = visible ? 'visible' : 'hidden';
-      // A hidden cue must not reveal the lyrics underneath the active video.
+      // A hidden cue leaves the lyrics visible.
       if (!visible && !wasVisible) return;
       lyrics.inert = visible;
       lyrics.style.visibility = visible ? 'hidden' : '';
@@ -108,12 +51,15 @@
     };
   }
 
-  function createFramePlayer(host, pip, notify) {
+  function createQueuedPlayer(host, pip, callbacks) {
+    function notify(event, video, reason) {
+      callbacks[event]?.(video, reason);
+    }
+
     let panel, player, video, timer;
     let phase = 'idle';
     let connected = false;
     let cued = false;
-    let keepActivation = false;
     let muted, volume, mediaState, lastTime;
     let currentTime = 0, duration = 0;
     let lastCueId;
@@ -134,7 +80,8 @@
       host.clearTimeout(timer);
       // An ended or cued frame is silent and can retain its native user
       // activation. Remove a playing or unresolved frame before releasing Plex.
-      if (phase !== 'ended' && phase !== 'ready' && phase !== 'idle') discardFrame();
+      if (phase === 'ended' || phase === 'ready') player?.command('park');
+      else if (phase !== 'idle') discardFrame();
       panel?.show(false);
       video = null;
       cued = false;
@@ -183,7 +130,7 @@
       if (!video) return false;
       if (pip.document.hidden) exit('error', 'hidden');
       else if (!panel?.fits()) exit('error', 'size');
-      else if (panel.visible && !player?.isVisible(pip)) exit('error', 'hidden');
+      else if (panel.visible && !isVisible(player.frame, pip)) exit('error', 'hidden');
       else return true;
       return false;
     }
@@ -195,89 +142,75 @@
       notify('ready', video);
     }
 
-    function promptForGesture(text) {
-      // A browser may grant sound only to the frame the listener interacted
-      // with. Keep it across natural ends, including a muted autoplay start.
-      keepActivation = true;
-      panel.message(text);
-    }
-
     function receive(event, info) {
-      if (event === 'onReady') {
+      if (event === 'ready') {
         connected = true;
         emitReady();
         return;
       }
-      if (event === 'onError') {
+      if (event === 'error') {
         // Preserve the distinction between embedding restrictions and transient errors.
         exit('error', [100, 101, 150].includes(info) ? 'unplayable' : undefined);
         return;
       }
-      if (event === 'onAutoplayBlocked' && phase === 'starting') {
+      if (event === 'blocked' && phase === 'starting') {
         phase = 'blocked';
         mediaState = lastTime = undefined;
         host.clearTimeout(timer);
-        promptForGesture('Press Play in the YouTube video.');
+        panel.message('Press Play in the YouTube video.');
         if (!checkSize()) return;
         notify('blocked', video);
         return;
       }
       // An anonymous PLAYING event cannot confirm a handoff, but a hidden
       // iframe must never play, even before the upload ID is available.
-      const state = event === 'onStateChange' ? info : info?.playerState;
+      if (event !== 'sample' || !info) return;
+      const state = info.playerState;
+      if (![-1, 0, 1, 2, 3, 5].includes(state)) return;
       if (state === 1 && !panel?.visible) {
         if (video) exit('error', 'hidden');
         else discardFrame();
         return;
       }
-      if (!video || !['initialDelivery', 'infoDelivery'].includes(event) || !info) return;
-      const { video_id: id, isLive } = info.videoData || {};
-      if (id && id !== video.id) {
+      if (!video || (panel.visible && !checkSize())) return;
+      const id = root.PlexLyricsPipVideoLibrary.youtubeId(info.url);
+      if (id !== video.id) {
         // A delayed end from a previous cue has no authority over this turn.
         // Actual playback of another upload must release the held recording.
-        if (state === 1) exit('error');
-        return;
-      }
-      // A user can choose any recording, but a live stream has no reliable end.
-      if (id === video.id && isLive === true) {
-        exit('error', 'livestream');
+        if (id && state === 1) exit('error');
         return;
       }
       if (typeof info.muted === 'boolean') muted = info.muted;
       if (Number.isFinite(info.volume)) volume = info.volume;
       if (Number.isFinite(info.currentTime)) currentTime = info.currentTime;
       if (Number.isFinite(info.duration)) duration = info.duration;
-      if (state !== undefined) {
-        if (id !== video.id) return;
-        if ((state === 3 || state === 1) && state !== mediaState && !checkSize()) return;
-        // A click inside the cross-origin player is observable only when
-        // this upload begins buffering or playing again.
-        if (phase === 'blocked' && (state === 3 || state === 1)) startAttempt();
-        if (phase === 'playing') {
-          // A deliberate pause can last indefinitely. After resume only
-          // clock progress can renew the deadline, even across buffering.
-          if (state === 2) host.clearTimeout(timer);
-          else if (mediaState === 2) deadline(12000);
-        } else if (state !== mediaState) lastTime = undefined;
-        mediaState = state;
-        if (state === 5) {
-          if (phase === 'playing') { exit('error'); return; }
-          cued = true;
-          emitReady();
-          return;
-        }
-        if ((state === 1 || state === 3) &&
-            (phase === 'cueing' || phase === 'ready')) { exit('error'); return; }
-        if (state === 0 && phase === 'playing') {
-          host.clearTimeout(timer);
-          phase = 'ended';
-          panel.show(false);
-          notify('ended', video);
-          return;
-        }
+      // A click inside the cross-origin player is observable only when
+      // this upload begins buffering or playing again.
+      if (phase === 'blocked' && (state === 3 || state === 1)) startAttempt();
+      if (phase === 'playing') {
+        // A deliberate pause can last indefinitely. After resume only
+        // clock progress can renew the deadline, even across buffering.
+        if (state === 2) host.clearTimeout(timer);
+        else if (mediaState === 2) deadline(12000);
+      } else if (state !== mediaState) lastTime = undefined;
+      mediaState = state;
+      if (state === 5) {
+        if (phase === 'playing') { exit('error'); return; }
+        cued = true;
+        emitReady();
+        return;
       }
-      if (phase === 'starting' && mediaState === 1 && muted && (state === 1 || info.muted === true)) {
-        promptForGesture('Unmute the YouTube video for sound.');
+      if ((state === 1 || state === 3) &&
+          (phase === 'cueing' || phase === 'ready')) { exit('error'); return; }
+      if (state === 0 && phase === 'playing') {
+        host.clearTimeout(timer);
+        phase = 'ended';
+        panel.show(false);
+        notify('ended', video);
+        return;
+      }
+      if (phase === 'starting' && mediaState === 1 && muted) {
+        panel.message('Unmute the YouTube video for sound.');
       }
       if (mediaState !== 1 || !Number.isFinite(info.currentTime)) return;
       const previous = lastTime;
@@ -309,14 +242,8 @@
         if (!checkSize()) return;
         deadline(CUE_TIMEOUT_MS, 'cue_timeout');
         if (player) player.command('cueVideoById', [{ videoId: next.id, startSeconds: 0 }]);
-        else player = connectPlayer(host, panel.stage, receive, next.id);
+        else player = root.PlexLyricsYouTubeFrame.connect(pip, panel.stage, next.id, receive);
       } catch { exit('error'); }
-    }
-
-    function promote() {
-      // Speculative loading time must not consume the normal cue budget.
-      if (phase === 'cueing') deadline(CUE_TIMEOUT_MS, 'cue_timeout');
-      else if (phase === 'ready') notify('ready', video);
     }
 
     function play(level) {
@@ -369,63 +296,7 @@
       return true;
     }
 
-    return {
-      cue, promote, play, playback, control, clear, destroy,
-      canPrepare: () => phase === 'playing' && !keepActivation,
-    };
-  }
-
-  function createQueuedPlayer(host, pip, callbacks) {
-    let active = makePlayer();
-    let standby;
-
-    function makePlayer() {
-      const frame = createFramePlayer(host, pip, (event, video, reason) => {
-        if (frame === active) {
-          callbacks[event]?.(video, reason);
-        } else if (standby?.frame === frame && event !== 'ready') {
-          // Preparation is speculative. A failed cue can retry normally at
-          // selection, without reporting a failure or advancing the queue.
-          discardStandby();
-        }
-      });
-      return frame;
-    }
-
-    function discardStandby() {
-      standby?.frame.destroy();
-      standby = null;
-    }
-
-    function prepare(video) {
-      if (standby?.video === video) return;
-      discardStandby();
-      if (!video || !active.canPrepare()) return;
-      standby = { video, frame: makePlayer() };
-      standby.frame.cue(video);
-    }
-
-    function cue(video) {
-      if (!standby || standby.video !== video) {
-        discardStandby();
-        active.cue(video);
-        return;
-      }
-      const { frame } = standby;
-      standby = null;
-      active.destroy();
-      active = frame;
-      active.promote();
-    }
-
-    return {
-      prepare, cue,
-      play: level => active.play(level),
-      playback: () => active.playback(),
-      control: (action, value) => active.control(action, value),
-      clear: () => active.clear(),
-      destroy() { discardStandby(); active.destroy(); },
-    };
+    return { cue, play, playback, control, clear, destroy };
   }
 
   root.PlexLyricsPipVideo = Object.freeze({ createQueuedPlayer });

@@ -10,6 +10,7 @@ test('staging projects only reviewed scripts and preserves the source manifest',
     assert.equal(result.version, source.version);
     assert.deepEqual(result.options_ui, { page: 'library.html', open_in_tab: true });
     assert.deepEqual(result.content_scripts[0].js, runtimeScripts);
+    assert.equal(runtimeScripts[runtimeScripts.indexOf('pip-video.js') - 1], 'youtube-frame.js');
     assert.deepEqual(result.content_scripts.at(-1), {
       matches: ['https://app.plex.tv/*'], world: 'ISOLATED', run_at: 'document_start',
       js: ['video-library.js', 'library-bridge.js'],

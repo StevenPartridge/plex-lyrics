@@ -10,8 +10,62 @@ test.after(async () => browser?.close());
 
 const artwork = 'https://app.plex.tv/local-artwork.svg';
 const videoId = 'MockUpload1';
+const iframeApi = 'https://www.youtube.com/iframe_api';
 const embed = 'https://www.youtube-nocookie.com/embed/' + videoId;
-const player = { contentType: 'text/html', body: '<title>Fake player</title>' };
+
+// Served only at the intercepted API URL. The extension still has to create
+// the embed, load the script, handle its callbacks and read its moving clock.
+function installPlayerApi() {
+  class Player {
+    constructor(frame, { events }) {
+      if (!(frame instanceof HTMLIFrameElement)) throw Error('Expected the existing YouTube iframe');
+      this.frame = frame;
+      this.events = events;
+      frame.addEventListener('fixture-end', () => this.changeState(0));
+      this.videoId = new URL(frame.src).pathname.split('/').at(-1);
+      this.state = 5;
+      this.volume = 100;
+      this.muted = false;
+      this.position = 0;
+      queueMicrotask(() => {
+        events.onReady({ target: this });
+        this.changeState(5);
+      });
+    }
+    changeState(data) {
+      this.state = data;
+      this.events.onStateChange({ target: this, data });
+    }
+    cueVideoById({ videoId }) {
+      // The previous ENDED can still be reported while the next cue loads.
+      this.changeState(0);
+      this.videoId = videoId;
+      this.position = 0;
+      this.changeState(5);
+    }
+    getIframe() { return this.frame; }
+    getVideoUrl() { return 'https://www.youtube.com/watch?v=' + this.videoId; }
+    getPlayerState() { return this.state; }
+    getDuration() { return 180; }
+    getCurrentTime() { return this.position + (this.state === 1 ? (performance.now() - this.start) / 1000 : 0); }
+    getVolume() { return this.volume; }
+    setVolume(level) { this.volume = level; }
+    isMuted() { return this.muted; }
+    mute() { this.muted = true; }
+    unMute() { this.muted = false; }
+    playVideo() { this.start = performance.now(); this.changeState(1); }
+    pauseVideo() { this.position = this.getCurrentTime(); this.changeState(2); }
+    destroy() { this.frame.remove(); }
+  }
+  window.YT = { Player, PlayerState: { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 } };
+  window.onYouTubeIframeAPIReady();
+}
+
+function youtubeResponse(request) {
+  if (request.url() === iframeApi) return { contentType: 'application/javascript', body: '(' + installPlayerApi + ')()' };
+  if (request.url().startsWith(embed + '?')) return { contentType: 'text/html', body: '<title>Fake player</title>' };
+  return null;
+}
 
 async function fixture(t, options) {
   const harness = await openHarness(browser, options);
@@ -43,6 +97,11 @@ async function setQueue(page, upcoming) {
     document.querySelector('[data-testid="playerControlsContainer"]').__reactFiber$fixture = {
       memoizedProps: { store: { getState: () => state } },
     };
+    const audio = document.querySelector('audio');
+    if (!Object.hasOwn(audio, 'currentSrc')) Object.defineProperties(audio, {
+      currentSrc: { get: () => 'blob:fixture-' + navigator.mediaSession.metadata.title },
+      readyState: { value: 4 },
+    });
   }, upcoming);
 }
 
@@ -70,17 +129,17 @@ async function enable(pip, action, enabled = true) {
   await pip.locator('[data-action="' + action + '"]').setChecked(enabled);
 }
 
-async function setupLibrary(page, saved = null) {
+async function setupLibrary(page, ...saved) {
   await page.evaluate(initial => {
-    let row = initial;
+    const rows = new Map(initial.map(row => [row.title, row]));
     window.actions = [];
     window.addEventListener('plex-lyrics-library-request', event => {
       const { id, action, track, youtubeId } = JSON.parse(event.detail);
       window.actions.push({ action, track, youtubeId });
       let result = true;
-      if (action === 'lookup') result = row && row.title === track.title ? row : null;
-      if (action === 'save') row = { ...track, youtubeId };
-      if (action === 'remove') row = null;
+      if (action === 'lookup') result = rows.get(track.title) ?? null;
+      if (action === 'save') rows.set(track.title, { ...track, youtubeId });
+      if (action === 'remove') rows.delete(track.title);
       window.dispatchEvent(new CustomEvent('plex-lyrics-library-response', {
         detail: JSON.stringify({ id, ok: true, result }),
       }));
@@ -115,7 +174,7 @@ test('a template contains only the current and three loaded songs, even with vid
 });
 
 test('saving a link never fetches metadata or interrupts Plex, including after a seek and re-enable', async t => {
-  const { page, pip, requests } = await fixture(t, { onRequest: () => player });
+  const { page, pip, requests } = await fixture(t, { onRequest: youtubeResponse });
   await setQueue(page, ['Second', 'Third']);
   await setupLibrary(page);
   const add = pip.getByText('Add music video', { exact: true });
@@ -145,23 +204,131 @@ test('saving a link never fetches metadata or interrupts Plex, including after a
   assert.equal(await page.locator('audio').evaluate(audio => audio.paused), false);
 
   // A new queue occurrence of the very same song should play its saved video.
-  const response = page.waitForResponse(embed + '?*');
-  await page.evaluate(() => {
-    const controls = document.querySelector('[data-testid="playerControlsContainer"]');
-    const state = controls.__reactFiber$fixture.memoizedProps.store.getState();
-    state.ui.audioVideoPlayer.playQueue.playQueueID = 'another-queue';
-  });
-  await response;
-  assert.equal(requests.length, 1);
-  const [request] = requests;
+  await Promise.all([
+    page.waitForResponse(embed + '?*'),
+    page.waitForResponse(iframeApi),
+    page.evaluate(() => {
+      const controls = document.querySelector('[data-testid="playerControlsContainer"]');
+      const state = controls.__reactFiber$fixture.memoizedProps.store.getState();
+      state.ui.audioVideoPlayer.playQueue.playQueueID = 'another-queue';
+    }),
+  ]);
+  assert.deepEqual(requests.map(r => r.resourceType()).sort(), ['document', 'script']);
+  const script = requests.find(r => r.resourceType() === 'script');
+  assert.equal(script.url(), iframeApi);
+  assert.equal(script.method(), 'GET');
+  assert.match(script.frame().url(), /^data:text\/html/);
+  const request = requests.find(r => r.resourceType() === 'document');
   assert.equal(request.method(), 'GET');
-  assert.equal(request.resourceType(), 'document');
   assert.equal((await request.allHeaders()).referer, 'https://app.plex.tv/');
   assert.deepEqual([...new URL(request.url()).searchParams.entries()].sort(), [
-    ['autoplay', '0'], ['controls', '1'], ['enablejsapi', '1'], ['origin', 'https://app.plex.tv'], ['playsinline', '1'],
+    ['autoplay', '0'], ['controls', '1'], ['enablejsapi', '1'], ['origin', 'null'], ['playsinline', '1'],
+    ['widget_referrer', 'https://app.plex.tv'],
   ]);
   await toggle(pip, false);
   assert.equal(await pip.locator('.plc-video-stage iframe').count(), 0);
+});
+
+test('a linked successor stays local until selected, then plays in an isolated frame controlled by PiP', async t => {
+  const { page, pip, requests } = await fixture(t, { onRequest: youtubeResponse });
+  await setQueue(page, ['Second', 'Third']);
+  await setupLibrary(page,
+    { artist: 'Fixture', title: 'Second', youtubeId: videoId },
+    { artist: 'Fixture', title: 'Third', youtubeId: 'MockUpload2' });
+  const paused = () => page.locator('audio').evaluate(audio => audio.paused);
+  const linked = pip.locator('.plc-up-next[data-video=true]');
+  await toggle(pip);
+  await linked.getByText('Second', { exact: true }).waitFor();
+  assert.equal(await paused(), false);
+  assert.deepEqual(requests, []);
+
+  await page.evaluate(() => {
+    const controls = document.querySelector('[data-testid="playerControlsContainer"]');
+    const { playQueue } = controls.__reactFiber$fixture.memoizedProps.store.getState().ui.audioVideoPlayer;
+    playQueue.currentIndex = 1;
+    playQueue.playQueueSelectedItemID = playQueue.playQueueItems[1];
+    navigator.mediaSession.metadata.title = 'Second';
+  });
+  await linked.getByText('Third', { exact: true }).waitFor();
+  await pip.getByText('Playing Second', { exact: true }).waitFor({ state: 'attached' });
+  assert.equal(await paused(), true);
+  const frame = pip.locator('.plc-video-stage iframe');
+  assert.equal(await frame.count(), 1);
+  const sandbox = await frame.getAttribute('sandbox');
+  assert.match(sandbox, /\ballow-scripts\b/);
+  assert.doesNotMatch(sandbox, /allow-top-navigation/);
+  const child = frame.contentFrame().locator('iframe');
+  // The data document is opaque, while the embed keeps its own YouTube origin.
+  assert.deepEqual(await child.evaluate(() => {
+    const blocked = [window.parent, window.top].every(win => {
+      try { void win.document; return false; } catch (error) { return error.name === 'SecurityError'; }
+    });
+    return { origin: window.origin, blocked, api: typeof window.YT?.Player };
+  }), { origin: 'null', blocked: true, api: 'function' });
+  const bounds = await child.boundingBox();
+  assert.ok(bounds.width >= 200 && bounds.height >= 200);
+  assert.deepEqual(await child.contentFrame().locator('title').evaluate(() => ({
+    origin: window.origin, autoplay: document.featurePolicy.allowsFeature('autoplay'),
+    fullscreen: document.featurePolicy.allowsFeature('fullscreen'),
+  })), { origin: new URL(embed).origin, autoplay: true, fullscreen: true });
+  assert.equal(await page.evaluate(() => [window, document.querySelector('#pip-frame').contentWindow].some(win =>
+    'YT' in win || 'onYouTubeIframeAPIReady' in win ||
+    Array.from(win.document.scripts).some(script => script.src && new URL(script.src).origin !== location.origin))), false);
+  await pip.getByRole('button', { name: 'Pause', exact: true }).click();
+  await pip.getByRole('button', { name: 'Play', exact: true }).waitFor();
+  assert.equal(await paused(), true);
+  await pip.getByRole('button', { name: 'Return to Plex' }).click();
+  await frame.waitFor({ state: 'detached' });
+  assert.equal(await paused(), false);
+  assert.deepEqual(requests.map(r => r.url().split('?')[0]).sort(), [embed, iframeApi].sort());
+});
+
+test('a late end from the previous upload does not stop clock sampling on a reused player', async t => {
+  const { page, pip, requests } = await fixture(t, { onRequest: youtubeResponse });
+  await setQueue(page, ['Second']);
+  await setupLibrary(page,
+    { artist: 'Fixture', title: 'First', youtubeId: videoId },
+    { artist: 'Fixture', title: 'Second', youtubeId: 'MockUpload2' });
+  await page.evaluate(() => {
+    window.nextFixtureTrack = () => {
+      const controls = document.querySelector('[data-testid="playerControlsContainer"]');
+      const { playQueue } = controls.__reactFiber$fixture.memoizedProps.store.getState().ui.audioVideoPlayer;
+      playQueue.currentIndex = 1;
+      playQueue.playQueueSelectedItemID = playQueue.playQueueItems[1];
+      return { title: 'Second', artist: 'Fixture', album: 'Private' };
+    };
+  });
+  await toggle(pip);
+  await pip.getByText('Playing First', { exact: true }).waitFor({ state: 'attached' });
+  const child = pip.frameLocator('.plc-video-stage iframe').locator('iframe');
+  await child.dispatchEvent('fixture-end');
+  await pip.getByText('Playing Second', { exact: true }).waitFor({ state: 'attached' });
+  assert.equal(await page.locator('audio').evaluate(audio => audio.paused), true);
+  assert.deepEqual(requests.map(r => r.url().split('?')[0]).sort(), [embed, iframeApi].sort());
+});
+
+test('turning videos off during an API load removes the frame and gives the recording back to Plex', async t => {
+  const pending = Promise.withResolvers();
+  const { page, pip } = await fixture(t, {
+    async onRequest(request) {
+      if (request.url() === iframeApi) await pending.promise;
+      return youtubeResponse(request);
+    },
+  });
+  await setQueue(page, []);
+  await setupLibrary(page, { artist: 'Fixture', title: 'First', youtubeId: videoId });
+  const audio = page.locator('audio');
+  const frame = pip.locator('.plc-video-stage iframe');
+  try {
+    await Promise.all([page.waitForRequest(iframeApi), toggle(pip)]);
+    assert.equal(await frame.count(), 1);
+    assert.equal(await audio.evaluate(node => node.paused), true);
+    await toggle(pip, false);
+    assert.equal(await frame.count(), 0);
+  } finally {
+    pending.resolve();
+  }
+  assert.deepEqual(await audio.evaluate(node => [node.paused, node.currentTime]), [false, 76]);
 });
 
 test('Play now holds Plex only after the save and Return to Plex permits changing or removing the link', async t => {

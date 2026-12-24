@@ -10,6 +10,7 @@ export const runtimeScripts = [
   'library-client.js',
   'pip-video-editor.js',
   'pip-view.js',
+  'youtube-frame.js',
   'pip-video.js',
   'plex-queue.js',
   'video-history.js',
