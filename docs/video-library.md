@@ -1,6 +1,6 @@
 # Your video library
 
-Plex Lyrics PiP plays the YouTube links you choose. An empty library leaves every song in Plex. You can prepare your library with playback off, then enable videos for a PiP session when you want to watch them.
+Plex Lyrics PiP plays the YouTube links you choose. An empty library leaves every song in Plex. You can prepare your library with playback off, then enable videos for a PiP session when you want to watch them. PiP checks the next song’s link locally and waits for Plex to select that song before loading its video.
 
 ## Add one link
 

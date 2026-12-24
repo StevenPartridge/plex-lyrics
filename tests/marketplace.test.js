@@ -20,6 +20,7 @@ test('the old release packet directs readers to the current copy before any hist
   assert.ok(notice, 'show an archive warning before the old release packet');
   assert.match(notice, /historical|archived/i);
   assert.match(notice, /do not (?:use|reuse|submit)/i);
+  assert.doesNotMatch(notice, /video searches|saved match history/i);
   const link = /href="([^"]+marketplace\.md)"/.exec(notice)?.[1];
   assert.ok(link, 'link to the maintained source in this checkout');
   assert.equal(path.resolve(path.dirname(archive), link), current);
@@ -30,7 +31,10 @@ test('each store description explains optional embedded playback and the local l
   for (const store of ['Chrome Web Store', 'Firefox Add-ons']) {
     const copy = section(store);
     assert.ok(copy.includes(manifest.name), store);
-    for (const disclosure of [/optional/i, /local/i, /library/i, /YouTube/, /session/i, /automatic/i, /next/i]) {
+    for (const disclosure of [
+      /optional/i, /local/i, /library/i, /session/i, /automatic/i,
+      /YouTube.*only for the current song/i, /next song.*locally/i, /video ID/i,
+    ]) {
       assert.match(copy, disclosure, store);
     }
     assert.doesNotMatch(copy, /TheAudioDB|Wikidata|Skip songs without videos|Save match history|no network calls|no data transmission|does not (?:send|transmit) data/i);
@@ -44,7 +48,9 @@ test('the policy separates local links and previous checks from data sent to emb
     /https:\/\/www\.youtube\.com\/t\/terms/, /https:\/\/policies\.google\.com\/privacy/,
     /three .*ahead/, /500/, /30 days/, /IndexedDB/, /Plex accounts/,
     /Previous video checks/, /Export/, /Delete/, /JSON/, /downloads/i,
-    /extension.*storage/i, /Remove track/, /next song/i, /browser profile/i,
+    /extension.*storage/i, /Remove track/, /browser profile/i,
+    /next song.*locally/i, /only for the current song/i, /before playback/i,
+    /www\.youtube\.com\/iframe_api/, /www\.youtube-nocookie\.com/,
   ]) assert.match(policy, disclosure);
   assert.doesNotMatch(policy, /TheAudioDB|Wikidata|Save match history|stores only the last|does not (?:collect|send|transmit) (?:any )?data/i);
   assert.match(section('Support'), /https:\/\/github\.com\/StevenPartridge\/plex-lyrics\/issues/);
@@ -61,11 +67,15 @@ test('permissions, reviewer instructions and open provider checks accompany the 
   assert.match(review, /Lyrics PiP/);
   assert.match(review, /videos off/);
   assert.match(review, /Return to Plex/);
+  assert.match(review, /no YouTube requests/i);
   const checks = section('Release checks');
   assert.doesNotMatch(checks, /theaudiodb|paid subscription/i);
   assert.match(checks, /Phase 7/);
   assert.match(checks, /youtube\/terms\/required-minimum-functionality/);
   assert.match(checks, /youtube\/terms\/developer-policies/);
+  assert.match(checks, /youtube\/iframe_api_reference/);
+  assert.match(checks, /opaque origin/i);
+  assert.match(checks, /live stream/i);
   assert.match(checks, /Made for Kids/);
 });
 
@@ -102,6 +112,8 @@ test('install help distinguishes marketplace and development builds and keeps pa
       'YouTube', 'Save for later', 'Play now', 'Previous video checks']) {
       assert.ok(help.includes(text), text);
     }
+    assert.match(help, /next song.*locally/i);
+    assert.match(help, /YouTube.*only for the current song/i);
     assert.doesNotMatch(help, /TheAudioDB|Wikidata|Skip songs without videos|Save match history|Video matches/);
   }
   assert.doesNotMatch(installed, /\]\((?!https:\/\/)/, 'no checkout-only links inside a ZIP');

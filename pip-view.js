@@ -1164,13 +1164,13 @@
     queueCheckbox.dataset.action = 'queuedVideos';
     queueLabel.append(queueCheckbox, ' Play music videos when available');
     const disclosure = describe(queueCheckbox, 'plc-queue-video-disclosure',
-      'For this session, saved videos play automatically. YouTube may load a player for this song and the next. Songs without a saved video keep playing in Plex.');
+      'For this session, saved videos play automatically. YouTube loads only for the current song. Songs without a link play in Plex.');
     const privacy = pipDocument.createElement('details');
     privacy.className = 'plc-disclosure';
     const policy = pipDocument.createElement('summary');
     policy.textContent = 'Video privacy policy';
     const explanation = pipDocument.createElement('p');
-    explanation.textContent = 'Links are matched locally. The embedded YouTube player receives video IDs, the Plex Web origin and browser and IP information. YouTube may use cookies and report playback.';
+    explanation.textContent = 'PiP checks the next song locally. YouTube receives the current video ID, Plex Web origin, IP address and browser information. YouTube may use cookies and report playback.';
     const choices = pipDocument.createElement('p');
     choices.textContent = 'Turn off videos or close PiP to stop. Saved links stay in the extension in this browser profile across Plex accounts. Open the video library to edit, back up or delete them.';
     function policyLink(label, url) {

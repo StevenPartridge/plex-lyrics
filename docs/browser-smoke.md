@@ -33,7 +33,7 @@ Use **Pass**, **Fail**, **Blocked** or **Unrun** for each row. Record reproducib
 | Lyrics | Check late arrival, timed sync, plain text and missing lyrics. Seek from a timed line and confirm the half-second lead. Change songs while scrolling and check the new song starts at the top. | Unrun |
 | Browsing | Browse Plex for ten seconds with its lyrics closed. Verify playback still updates. Focus PiP or leave the Plex tab to resume lyrics. | Unrun |
 | Rating | Use a test track. Set 0.5, 2.5, 4.5 and 5 stars. Revisit the track to confirm persistence. Select the same rating to clear it. Restore the original rating. | Unrun |
-| Queue and network | Confirm Up next follows loaded shuffle order. Verify the queue panel, focus and scroll stay untouched. Record destinations with videos off. Expect no catalog or embed loads. | Unrun |
+| Queue and network | Confirm Up next follows loaded shuffle order. Verify the queue panel, focus and scroll stay untouched. Record destinations with videos off. Expect no catalog, YouTube API or embed requests. | Unrun |
 
 ## Library checks with playback off
 
@@ -54,9 +54,11 @@ Proceed only with permission to load third-party content. Check destinations aga
 | --- | --- | --- |
 | Firefox and Zen permission | Deny sharing and verify lyrics still work. Grant with the toolbar button. Confirm granting alone sends nothing. Revoke during a later video test and check Plex resumes. | Unrun |
 | Link and network | Enable videos on a queue of unlinked songs. No search or player loads. Save a link for later, seek, then turn videos off and back on. The song stays with Plex. Select a new occurrence and verify the linked video plays. | Unrun |
+| Local lookup | Start a fresh session on an unlinked song with a linked successor. Enable videos. Verify Up next marks the link and no YouTube request occurs until Plex confirms the linked selection. | Unrun |
+| Player isolation | Check that only the opaque frame loads the API from `www.youtube.com`. Confirm one nested `www.youtube-nocookie.com` player receives the selected ID, a Plex origin referrer, `origin=null` and the Plex Web origin as `widget_referrer`. Verify the real API connects. Record any browser policy block, timeout or error 153. | Unrun |
 | Play now | During local playback, paste a short link or ID and choose **Play now**. The video starts from the beginning. Test blocked autoplay, sound, controls and attribution. **Return to Plex** restores the held position. | Unrun |
 | Editing | Use **Change video**, **Only this album** and **Remove**. Confirm a general link still applies to other albums. Change an upcoming link from the library while a video is visible. Current playback continues and only the new link can take over on selection. | Unrun |
-| Queue order | Play two linked tracks separated by an unlinked song. Only the immediate successor can preload. The gap plays in Plex. Confirm a denied embed leaves playback in Plex and a completed video advances at most once. | Unrun |
+| Queue order | Play consecutive linked tracks, then an unlinked song. Check that only one player exists and no upcoming ID reaches YouTube. The unlinked song plays in Plex. Confirm a denied embed leaves playback in Plex and a completed video advances at most once. | Unrun |
 | Cancellation | Test a small window, a reordered queue, a user seek, disabling videos and closing PiP during separate handoffs. Check output ownership and ensure no late player appears. Reopen PiP with videos off. | Unrun |
 
 Remove the temporary extension and discard private test downloads when finished. Use the [release checklist](release-checklist.md) for additional distribution checks.

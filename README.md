@@ -58,7 +58,7 @@ There is no automatic video search. Linked songs can play automatically while vi
 Ordinary playback uses the lyrics and player state already in Plex Web. Artwork can load from Plex’s image URL. Display preferences stay in Plex site data. The extension leaves the queue panel alone and has no analytics.
 
 - The video library stays in extension storage in this browser profile, shared across Plex accounts. Review exports before sharing. The extension never uploads a list.
-- Videos start off each session. Once enabled, the YouTube player can load for the current or next linked song, including a video you never play. YouTube receives the video ID, Plex Web origin and browser request information. Disable videos or close PiP to stop playback.
+- Videos start off each session. Once enabled, PiP checks the next song’s link locally. YouTube loads only for the current song when Plex confirms it and there’s a saved link. YouTube receives the video ID, Plex Web origin, IP address and browser information before playback. Disable videos or close PiP to stop embedded playback.
 - This build records no new match history. If records from an earlier build remain, **Previous video checks** lets you export or delete them. Only the latest 500 checks are retained, with expiry after 30 days on PiP open or history access.
 
 Read the [full data and privacy details](docs/marketplace.md#privacy-policy). For support, [report a problem](https://github.com/StevenPartridge/plex-lyrics/issues/new?template=bug_report.yml) without tokens, server addresses or listening history.

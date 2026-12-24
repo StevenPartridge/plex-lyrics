@@ -13,12 +13,13 @@ The first content script group in [the manifest](../manifest.json) runs in the P
 5. `library-client.js` coordinates one-track requests, template creation, deferral and editing for the active PiP.
 6. `pip-video-editor.js` builds the link editor, library actions and recovery controls for previous checks.
 7. `pip-view.js` creates the PiP document and renders controller and lyric state.
-8. `pip-video.js` manages YouTube frames, player messages, controls and the playback clock.
-9. `plex-queue.js` reads the current occurrence and up to three contiguous, already-loaded successors in Plex order.
-10. `video-history.js` limits, reads and clears checks saved by older builds.
-11. `queued-video-session.js` coordinates saved links, playback and cancellation.
-12. `pip-controller.js` manages the PiP lifecycle and session preferences.
-13. `pip-page.js` enforces the one-load guard and starts the controller.
+8. `youtube-frame.js` isolates the YouTube IFrame Player API and connects the player to PiP.
+9. `pip-video.js` manages the video panel, player state, controls and the playback clock.
+10. `plex-queue.js` reads the current occurrence and up to three contiguous, already-loaded successors in Plex order.
+11. `video-history.js` limits, reads and clears checks saved by older builds.
+12. `queued-video-session.js` coordinates saved links, playback and cancellation.
+13. `pip-controller.js` manages the PiP lifecycle and session preferences.
+14. `pip-page.js` enforces the one-load guard and starts the controller.
 
 An additional isolated content script group loads `video-library.js` and `library-bridge.js` at document start. Firefox has two more groups for permission checks. The [runtime allowlist](../scripts/runtime.mjs) validates all groups, their execution worlds and browser projections.
 
@@ -30,13 +31,15 @@ With videos enabled, the session checks saved links for the current song and imm
 
 **Save for later** defers the current queue occurrence even through seeks, refreshes and toggling videos while PiP stays open. **Play now** requests a fresh cue from the start after a successful save and selection check. A library change discards obsolete reads and hidden cues. A visible video continues unless the listener explicitly requests a replacement.
 
-Each queue occurrence has a lookup state and a cancellation signal. Each prepared video has a distinct cue object, even when two occurrences share an upload. While one video plays, an inert standby player can cue the next match with autoplay off. Only that exact cue object can promote it. A changed prediction discards the standby player. A failed preparation still allows an ordinary cue at selection.
+Each queue occurrence has a lookup state and a cancellation signal. The successor lookup stays local. It supplies the Up next indicator and lets the session mute the Plex output for up to 650 ms during a known transition to a linked song. Handoff, cancellation and timeout release the mute.
+
+Only a confirmed current occurrence with a saved link can load the YouTube API or cue a video. PiP uses one player and gives each occurrence a distinct cue object. It can reuse a silent player after a natural end. Repeating the same upload requires a fresh frame so late events cannot end the new turn.
 
 Plex owns playback until the session pauses an identified local recording. A hold records the queue occurrence, media element, source URL and pause position. Starting a video requires a confirmed selection, a valid hold and a ready cue. A lost selection at readiness releases the unchanged recording. The session rejects out-of-order player events and clears ownership before teardown so a callback cannot finish the same turn twice.
 
 At completion the session dispatches Next once. A pending advance holds the outgoing recording for up to two seconds while Plex takes over. If Plex ignores the click, the session resumes only the unchanged recording. User transport, seeking, a changed selection or a different output cancels recovery. A completed video leaves its recording paused at the confirmed end of a fully loaded, non-repeating queue. An unreadable successor alone cannot establish the end.
 
-An autoplay block waits for the listener to press Play. A retry through PiP or an identified buffering or playing message from the embed starts a new startup deadline. A silent start prompts the listener to unmute the visible player. Either prompt makes the player reuse the activated frame across natural ends. Once audible playback starts, the video clock must advance within 12 seconds even if buffering and playback states alternate. Deliberate pauses suspend this deadline.
+An autoplay block waits for the listener to press Play. A retry through PiP or a buffering or playing event for the selected upload starts a new startup deadline. A silent start prompts the listener to unmute the visible player. Once audible playback starts, the video clock must advance within 12 seconds even if buffering and playback states alternate. Deliberate pauses suspend this deadline.
 
 ## Modules and Interfaces
 
@@ -90,9 +93,17 @@ The extension runs on `https://app.plex.tv/*`. It reads playback and lyrics from
 
 The [Firefox consent decision](adr/0007-optional-video-consent-and-history.md) still governs permission checks. The shared controller requires the optional website content grant before enabling embedded playback on Firefox. The isolated Firefox bridge reads a boolean from the background and forwards revocation. Only a toolbar action requests a grant. Revocation stops the session. Chrome omits the three Firefox permission scripts.
 
-Preparing a linked video loads a privacy-enhanced YouTube player with a video ID and the Plex Web origin. No external search or metadata service is called. Player messages must come from the expected iframe and origin. An unexpected upload playing or a live stream releases playback. An alternate title for the chosen ID is allowed. At a known transition to a linked song the session can mute the player output for up to 650 ms while Plex confirms its selection. Handoff, cancellation and timeout release the mute. The video occupies the lyrics grid cell and supplies playback state to the existing controls.
+### YouTube player isolation
 
-[Phase 7](marketplace.md#release-checks) remains open. Retaining the existing embedded player in development leaves its custom messaging, player behavior, permissions and publication review unresolved.
+For a linked selection, `youtube-frame.js` creates an unprivileged `data:` frame inside the lyrics grid cell. Only that frame loads `https://www.youtube.com/iframe_api`. The `data:` URL gives the frame a unique opaque origin. This keeps the API script separate from Plex and PiP documents and extension APIs while allowing the nested YouTube player to retain its own origin.
+
+PiP checks the frame window and opaque origin before accepting its message port. The frame uses the [IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) for controls, events and clock readings. The extension does not implement YouTube’s internal message protocol.
+
+The Plex Host Page initiates navigation of the nested `www.youtube-nocookie.com` player so the browser can send the Plex Web origin as the HTTP `Referer`. The embed uses `origin=null` for the opaque parent and `widget_referrer=https://app.plex.tv` for the host. YouTube receives the video ID and browser request information, including the IP address, even if playback never starts. No external search, metadata service, API key, extension backend or additional host permission is involved.
+
+The player starts with autoplay off. PiP checks visibility and size before requesting playback. It checks the selected ID against the URL returned by the API. Playback of an unexpected upload releases the held recording. The API has no documented live stream flag, so the player cannot reliably reject streams before playback.
+
+[Phase 7 release checks](marketplace.md#release-checks) remain open for native playback, opaque client identity, Made for Kids checks, consent and store review.
 
 ## Packaging and verification
 
@@ -114,7 +125,7 @@ Verification checks both marketplace and self-hosted Firefox lint with zero erro
 
 ### Interpreting test results
 
-The [player tests](../tests/queued-player.test.js) simulate iframe messages for chosen uploads. The [session tests](../tests/queued-video-session.test.js) check consented handoff, cancellation, saved-link updates and recovery. The old matching experiment and its catalog scoring fixtures have been removed. Browser tests use isolated contexts, local data and intercepted navigation, artwork and embeds. They cannot establish live playback reliability. [Native browser smoke tests](browser-smoke.md) cover real Plex Web, Document Picture-in-Picture, permissions and playback. Record the browser, OS, Plex Web version, source commit and package digest for each manual run. See the [release checklist](release-checklist.md) before distribution.
+The [player tests](../tests/queued-player.test.js) simulate frame connections and playback events for chosen uploads. The [session tests](../tests/queued-video-session.test.js) check consented handoff, cancellation, saved-link updates and recovery. [Browser tests](../tests/browser-network.test.js) intercept the API script and embed requests and simulate the player. They can verify request timing and isolation but cannot establish that YouTube accepts the frame or that playback works on Plex. [Native browser smoke tests](browser-smoke.md) cover real Plex Web, Document Picture-in-Picture, permissions and playback. Record the browser, OS, Plex Web version, source commit and package digest for each manual run. See the [release checklist](release-checklist.md) before distribution.
 
 ## Visual development
 

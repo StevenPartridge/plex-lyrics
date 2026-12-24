@@ -74,7 +74,7 @@ A **queue occurrence** is one position in Plex’s loaded playback order. Two co
 - **Controller-only mode** preserves the **expanded size** for the next lyric-visible session.
 - A displayed half-star maps to one integer step of the **Plex rating value** using the **Visible Rating Surface**.
 - **Save for later** keeps the current queue occurrence with Plex. **Play now** requests a handoff to the chosen video during this occurrence.
-- **Up next** follows the immediate loaded successor, including songs without a saved link.
+- **Up next** follows the immediate loaded successor, including songs without a saved link. With videos enabled, PiP checks that link locally. Only the current queue occurrence confirmed by Plex can load a YouTube player.
 
 ## Example dialogue
 

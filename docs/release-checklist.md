@@ -2,7 +2,7 @@
 
 ## Video and marketplace review before distribution
 
-- [ ] Use the [maintained listings and privacy policy](marketplace.md) and confirm the public policy URL works. Check every item in [Release checks](marketplace.md#release-checks), including the Phase 7 decision on YouTube integration, consent, visibility and Made for Kids checks. If embedded playback is removed, update the packages and disclosures together.
+- [ ] Use the [maintained listings and privacy policy](marketplace.md) and confirm the public policy URL works. Resolve the [Phase 7 release checks](marketplace.md#release-checks) before distributing embedded playback. Confirm YouTube accepts the opaque origin and Plex referrer, resolve Made for Kids checks and live stream handling, and review the isolated remote API script and consent flow against both stores’ policies. If embedded playback is removed, update the packages and disclosures together.
 - [ ] Test optional website content permission on Firefox and Zen. Verify denial leaves lyrics working. Grant through the toolbar button, then enable videos in PiP. Revoke in `about:addons` and confirm playback returns to Plex and pending requests stop.
 - [ ] Check Display settings while video plays, including Minimal and Hide controls. Nothing may cover the iframe. Check the video privacy policy and external terms links before opting in.
 
@@ -57,7 +57,8 @@ Keep a [native compatibility record](browser-smoke.md) for each tested browser a
 - [ ] Confirm ordinary lyrics playback makes no catalog or video requests and leaves Plex’s queue UI alone.
 - [ ] Open the video library with playback off. Add, search, edit and remove a test track. Export a backup, a blank template and a missing-video list. Verify **Export loaded tracks** includes only the current entry and up to three loaded successors, without Plex identifiers.
 - [ ] Preview JSON and spreadsheet imports, including invalid rows, duplicates and a replacement. Apply changes, undo them and check stale writes across tabs. Verify no service receives a list or search request.
-- [ ] Enable videos. Check **Add music video**, **Save for later**, **Play now**, **Only this album**, **Change video** and **Remove**. Check the player only loads saved IDs for the selected song or immediate successor. Reorder or remove a prepared link and verify stale cues cannot play. Unlinked songs and embed failures must keep their place in Plex.
+- [ ] Enable videos on an unlinked song with a linked successor. Confirm Up next checks the link locally and the YouTube API and player load only after Plex selects the linked song. Check consecutive linked songs use one player and only the current ID reaches YouTube.
+- [ ] Check **Add music video**, **Save for later**, **Play now**, **Only this album**, **Change video** and **Remove**. Reorder the queue or remove an upcoming link and verify a stale link cannot play. Unlinked songs and embed failures must keep their place in Plex.
 - [ ] Verify previous checks are absent on a new profile. With older test records, export and delete them in Zen and Chrome. Check only approved suggestions import. Confirm saved library links survive deleting old checks and new playback never writes history.
 
 ## Git handoff

@@ -28,7 +28,8 @@ Play locally with Plex unmuted, show lyrics and make room for the video. Open **
 
 - **No link yet.** Choose **Add music video**, paste a YouTube link or 11-character ID and select **Play now**. **Save for later** leaves this play with Plex even after a seek. A video starts at its beginning.
 - **A saved link doesn’t play.** Check the exact artist and title under **Open video library**. An album-specific entry takes priority, even if its video field is blank. Use **Only this album** for a specific release. If the track or queue is still loading, wait until Plex confirms the selection. Repeat-one mode can prevent a handoff.
-- **The video is silent or unavailable.** Press **Play** or **Unmute** inside the video when prompted. Try enlarging PiP. Live streams, embedding restrictions and timeouts can leave playback in Plex. Use **Return to Plex** to resume the held recording, then **Change video** to try another link.
+- **The video is silent or unavailable.** Press **Play** or **Unmute** inside the video when prompted. Try enlarging PiP. Browser or embedding restrictions and timeouts can leave playback in Plex. Error 153 means YouTube could not identify the embedding page. If you report it, include the error number.
+- **The video keeps playing.** A live stream may have no fixed end. Use **Return to Plex** to resume the held recording, then **Change video** to choose a recording with a fixed duration.
 
 ## I can’t import or find my links
 
