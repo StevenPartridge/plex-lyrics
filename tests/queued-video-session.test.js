@@ -166,6 +166,79 @@ test('Mic Check then Cha Cha advance once each with delayed Plex selections and 
   f.select(D, []); assert.equal(f.media.paused, false); assert.equal(f.cues.length, 2);
 });
 
+test('a hidden cue survives Plex replacing the outgoing audio after selecting the next song', async () => {
+  for (const reuse of [true, false]) {
+    const f = fixture();
+    f.session.start(); await settle();
+    const outgoing = f.media;
+    outgoing.currentTime = 185;
+    f.queue = { queueId: 'q', current: B, upcoming: [C] };
+    f.session.refresh();
+    const cue = f.player;
+    f.clock.tick(200);
+    f.select(B, [C], reuse);
+    f.emit('playing');
+    cue.signal('ready');
+    assert.equal(cue.plays, 1, 'the replacement recording yields to the same video');
+    assert.equal(f.media.paused, true);
+    assert.equal(f.cues.length, 1);
+    assert.equal(outgoing.resumes, 0);
+    cue.signal('returnToPlex');
+    assert.equal(f.media.resumes, 1);
+    assert.deepEqual(f.clicks, []);
+    f.session.stop();
+    assert.equal(f.clock.timers.size, 0);
+  }
+});
+
+test('a ready video waits briefly for Plex to confirm the same selection again', async () => {
+  const f = fixture();
+  f.session.start(); await settle();
+  f.select(B, [C]);
+  const cue = f.player;
+  const selection = f.queue;
+  f.queue = null;
+  cue.signal('ready');
+  f.clock.tick(500);
+  assert.equal(cue.plays, 0);
+  f.queue = selection;
+  f.session.refresh();
+  assert.equal(cue.plays, 1);
+  f.session.stop();
+  assert.equal(f.media.resumes, 1);
+  assert.equal(f.clock.timers.size, 0);
+});
+
+test('replacement audio cannot take over a cue after transport, a seek, another replacement or a late switch', async () => {
+  for (const action of ['transport', 'seek', 'resume', 'late', 'mid-song', 'twice', 'queue']) {
+    const f = fixture();
+    f.session.start(); await settle();
+    f.select(B, [C]);
+    const cue = f.player;
+    if (action === 'transport') f.clickTransport('playButton');
+    if (action === 'seek') {
+      f.media.seeking = true;
+      f.media.dispatchEvent(new Event('seeking'));
+    }
+    if (action === 'resume') await f.media.play();
+    if (action === 'late') f.clock.tick(1500);
+    if (action === 'twice') f.select(B, [C]);
+    if (action === 'queue') f.queue = null;
+    f.media.currentSrc += '-new';
+    f.media.paused = false;
+    f.media.currentTime = action === 'mid-song' ? 45 : 0.05;
+    f.emit('playing');
+    cue.signal('ready');
+    f.clock.tick(2000);
+    f.session.refresh();
+    assert.equal(cue.plays, 0, action);
+    assert.equal(f.media.paused, false, action);
+    assert.equal(cue.clears, 1, action);
+    f.session.stop();
+    assert.equal(f.clock.timers.size, 0);
+  }
+});
+
 test('a known selection waits silently for a late video cue and resumes at its held position', async () => {
   for (const initial of [false, true]) {
     const f = fixture();
@@ -189,6 +262,7 @@ test('a ready cue gives back its held song when the queue is no longer readable'
     assert.equal(f.media.paused, true);
     f.queue = loss === 'loading' ? null : { ...selection, queueId: null };
     cue.signal('ready');
+    f.clock.tick(1500);
     assert.equal(f.media.paused, false, loss);
     assert.equal(cue.clears, 1);
     f.queue = selection; f.session.refresh(); f.clock.tick(60000);

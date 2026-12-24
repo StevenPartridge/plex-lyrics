@@ -2,6 +2,7 @@
   const mediaEvents = ['ended', 'loadstart', 'loadeddata', 'play', 'playing', 'seeking', 'volumechange'];
   const advanceFailed = 'Could not advance · continuing in Plex';
   const boundaryMs = 650;
+  const handoffMs = 1500;
   const nextDeadlineMs = 2000;
 
   // An error or explicit return ends any cue. Other player notifications
@@ -148,6 +149,11 @@
       }
     }
 
+    function endHandoffWindow(t) {
+      host.clearTimeout(t.handoffTimer);
+      t.handoffTimer = null;
+    }
+
     function finish(t, { advance = false, resume = true, reason = '', outcome = 'done' } = {}) {
       if (!t || turn !== t || t.phase === 'finishing') return;
       // Reject re-entry before the iframe teardown or a Plex click can call back.
@@ -156,6 +162,7 @@
       t.phase = 'finishing';
       t.slot.state = outcome;
       try {
+        endHandoffWindow(t);
         t.removeListeners?.();
         player.clear();
         if (!hold || !resume) return;
@@ -207,13 +214,15 @@
         queueMicrotask(refresh);
         return;
       }
-      t.removeListeners = watchPlayback(t.hold, () => finish(t, { resume: false }));
+      t.removeListeners = watchPlayback(t.hold, () => finish(t, { resume: false }), refresh);
     }
 
-    function watchPlayback(hold, cancel) {
+    function watchPlayback(hold, cancel, onReplacement = cancel) {
       const { media } = hold;
-      const userTookOver = () => {
-        if (!stillPaused(hold)) cancel();
+      const userTookOver = event => {
+        if (stillPaused(hold)) return;
+        if (event.type === 'play' && media.currentSrc !== hold.src) onReplacement();
+        else cancel();
       };
       const stopObservingTransport = source.observeTransportClicks(cancel);
       media.addEventListener('play', userTookOver);
@@ -225,10 +234,30 @@
       };
     }
 
+    // Plex can publish a selection before swapping the audio element or URL.
+    // Revalidate the new recording once, only while the cue is still hidden.
+    function checkHold(t) {
+      if (!t.hold || stillPaused(t.hold)) return true;
+      const media = source.getPrimaryMediaElement();
+      if (!t.handoffTimer || (t.hold.media === media && t.hold.src === media.currentSrc) ||
+          t.hold.media.seeking || media?.seeking || media?.currentTime > handoffMs / 1000) {
+        finish(t, { resume: false });
+        return false;
+      }
+      if (!media?.currentSrc || media.readyState < 2 || media.paused || media.ended ||
+          media.muted || !media.volume) return false;
+      t.removeListeners?.();
+      t.removeListeners = null;
+      t.hold = null;
+      endHandoffWindow(t);
+      return true;
+    }
+
     function followSelected(t) {
-      if (t.hold && !stillPaused(t.hold)) { finish(t, { resume: false }); return; }
+      if (!checkHold(t)) return;
       if (!t.hold) holdSelected(t);
       if (turn !== t || !t.hold || t.phase !== 'ready') return;
+      endHandoffWindow(t);
       t.phase = 'starting';
       message('Starting ' + t.video.title);
       const { media, position } = t.hold;
@@ -258,6 +287,12 @@
       // The cue object identifies this occurrence even across duplicate uploads.
       t.video = { ...t.slot.match };
       t.phase = 'loading';
+      if (!t.slot.playNow) {
+        t.handoffTimer = host.setTimeout(() => {
+          t.handoffTimer = null;
+          if (t === turn) refresh();
+        }, handoffMs);
+      }
       message('Preparing ' + t.video.title);
       try { player.cue(t.video); } catch { playerEvent('error', t.video); }
     }
@@ -273,10 +308,12 @@
       if (advancing && !ownsHold(advancing.hold, q)) settleAdvance(advancing);
       if (!q?.queueId) {
         onNext?.(null);
-        if (turn?.hold && !stillPaused(turn.hold)) finish(turn, { resume: false });
-        // Ready cancels the cue deadline. Never wait indefinitely on a
-        // missing selection once a recording is paused for that cue.
-        else if (turn?.hold && turn.phase === 'ready') finish(turn);
+        // Ready cancels the player timeout. Only the short handoff window
+        // can keep a ready cue waiting for a missing Plex selection.
+        if (turn?.hold && !turn.handoffTimer) {
+          if (!stillPaused(turn.hold)) finish(turn, { resume: false });
+          else if (turn.phase === 'ready') finish(turn);
+        }
         return;
       }
       // Repeat-all can put the old selection back in the lookahead immediately.
