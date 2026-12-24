@@ -71,6 +71,7 @@
             // Only the parent knows whether ENDED belongs to the active cue.
             case 'park': clearInterval(interval); break;
             case 'cueVideoById': monitor(); player.cueVideoById(value); break;
+            case 'loadVideoById': player.loadVideoById(value); break;
             case 'setVolume': player.setVolume(value); break;
             case 'playVideo': player.playVideo(); break;
             case 'pauseVideo': player.pauseVideo(); break;

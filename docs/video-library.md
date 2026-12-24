@@ -7,7 +7,7 @@ Plex Lyrics PiP plays the YouTube links you choose. An empty library leaves ever
 1. Open **Display settings → Music videos** in PiP, read the notice and enable videos. In Firefox or Zen, grant website content permission from the extension toolbar button on Plex Web first.
 2. Choose **Add music video** or **Change video**. Paste a YouTube watch URL, a `youtu.be` link or an 11-character video ID. The library keeps the ID and discards extra parameters such as a start time.
 3. Select **Only this album** when the link belongs to a particular release. The option appears when Plex supplies an album.
-4. **Save for later** keeps the current play in Plex. The link can play when Plex selects the song again. **Play now** saves the link and starts the video from the beginning once Plex has confirmed the current queue entry and local playback is available. **Return to Plex** gives the recording back at its held position.
+4. **Save for later** keeps the current play in Plex. The link can play when Plex selects the song again. **Play now** saves the link and starts the video once Plex confirms the current queue entry and local playback is available. If you are a quarter of the way through the song, PiP requests a start about a quarter of the way through the video. The two recordings may differ. If either duration is missing, the video starts at the beginning. Automatic playback on future plays starts at the beginning. **Return to Plex** gives the recording back at its held position.
 
 To remove a link, open **Change video → Remove → Remove video**. If the video is visible, return to Plex first. A failed embed or an unlinked song leaves the recording in Plex. Only the normal completion of a video can take you to the next song automatically.
 

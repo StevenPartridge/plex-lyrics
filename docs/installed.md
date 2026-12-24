@@ -21,7 +21,7 @@ Videos start off each session. In Firefox or Zen, use the toolbar button on Plex
 
 PiP checks the next song’s link locally. YouTube loads only for the current song when Plex confirms it and there’s a saved link. YouTube receives the video ID, Plex Web origin, IP address and browser information before playback. Turn off videos or close PiP to stop embedded playback.
 
-Choose **Add music video** and paste a YouTube link or video ID. **Only this album** limits the link to one release. Choose **Save for later** to keep listening or **Play now** to start the video from the beginning. **Return to Plex** resumes the recording. Use **Change video** to edit a link or **Remove** to delete it.
+Choose **Add music video** and paste a YouTube link or video ID. **Only this album** limits the link to one release. Choose **Save for later** to keep listening or **Play now** to start the video at about the same percentage of its length when both durations are known. **Return to Plex** resumes the recording. Use **Change video** to edit a link or **Remove** to delete it.
 
 No new playback history is recorded. **Previous video checks** appears for records left by older builds. Export or delete them there. All downloads can contain listening data. Review them before sharing.
 

@@ -19,7 +19,7 @@
 
   // A completed turn stays retired until Plex selects it again.
   /** @typedef {'new'|'reading'|'unavailable'|'missing'|'found'|'needsRoom'|'done'} SlotState */
-  /** @typedef {{ queueId: string, entry: {id: string, artist: string, title: string, album?: string}, state: SlotState, lookup: AbortController, match?: object }} QueueSlot */
+  /** @typedef {{ queueId: string, entry: {id: string, artist: string, title: string, album?: string}, state: SlotState, playNow: boolean, lookup: AbortController, match?: object }} QueueSlot */
   /** @typedef {{ slot: QueueSlot, media: HTMLMediaElement, src: string, position: number, silentStart: boolean }} Hold */
 
   function create(host, pip, source, { findVideo, isDeferred, createPlayer, onStatus, onNext, onStop }) {
@@ -231,7 +231,11 @@
       if (turn !== t || !t.hold || t.phase !== 'ready') return;
       t.phase = 'starting';
       message('Starting ' + t.video.title);
-      try { player.play(Math.round(t.hold.media.volume * 100)); }
+      const { media, position } = t.hold;
+      const length = media.duration;
+      const progress = t.slot.playNow && Number.isFinite(length) && position > 0 && position < length
+        ? position / length : 0;
+      try { player.play(Math.round(media.volume * 100), progress); }
       catch { playerEvent('error', t.video); }
     }
 
@@ -263,7 +267,7 @@
       entries = fresh;
     }
 
-    function refresh() {
+    function refresh({ playNow = false } = {}) {
       if (!player || closed || turn?.phase === 'finishing') return;
       const q = read();
       if (advancing && !ownsHold(advancing.hold, q)) settleAdvance(advancing);
@@ -283,7 +287,8 @@
         if (slot && (!index || slot !== entries[0])
           && (slot.entry.album === entry.album || visibleSlot() === slot || slot.state === 'done')) return slot;
         const deferred = !index && isDeferred?.(entry, q.queueId);
-        return { queueId: q.queueId, entry, lookup: new AbortController(), state: deferred ? 'done' : 'new' };
+        return { queueId: q.queueId, entry, lookup: new AbortController(),
+          playNow: index === 0 && playNow, state: deferred ? 'done' : 'new' };
       });
       retainEntries(fresh);
       const [current, next] = entries;
@@ -381,7 +386,7 @@
       if (playNow || !visible) finish(turn);
       retainEntries(keepCurrent ? [current] : []);
       if (!turn) message('Watching the Plex queue');
-      refresh();
+      refresh({ playNow });
     }
 
     function stop() {

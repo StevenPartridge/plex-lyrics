@@ -49,7 +49,7 @@ test('the policy separates local links and previous checks from data sent to emb
     /three .*ahead/, /500/, /30 days/, /IndexedDB/, /Plex accounts/,
     /Previous video checks/, /Export/, /Delete/, /JSON/, /downloads/i,
     /extension.*storage/i, /Remove track/, /browser profile/i,
-    /next song.*locally/i, /only for the current song/i, /before playback/i,
+    /next song.*locally/i, /only for the current song/i, /before playback/i, /video start time/i,
     /www\.youtube\.com\/iframe_api/, /www\.youtube-nocookie\.com/,
   ]) assert.match(policy, disclosure);
   assert.doesNotMatch(policy, /TheAudioDB|Wikidata|Save match history|stores only the last|does not (?:collect|send|transmit) (?:any )?data/i);

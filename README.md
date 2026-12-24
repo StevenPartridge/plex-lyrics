@@ -48,7 +48,7 @@ Start at **320 × 600** for the full controller. Smaller windows reduce the cont
 Open **⋯ → Music videos**. You can use **Open video library** to add or import links with playback off. To play linked videos, review the notice and enable them for this PiP session. Firefox and Zen also need website content permission. Request it with the extension toolbar button on Plex Web.
 
 1. Choose **Add music video** and paste a YouTube URL, short link or 11-character video ID. Select **Only this album** to distinguish a particular release.
-2. Choose **Save for later** to keep listening in Plex, or **Play now** to save the link and start the video from the beginning. **Return to Plex** resumes the held recording. Use **Change video** to replace a link or **Remove** to delete it.
+2. Choose **Save for later** to keep listening in Plex, or **Play now** to save the link and start the video at about the same percentage of its length when both durations are known. **Return to Plex** resumes the held recording. Use **Change video** to replace a link or **Remove** to delete it.
 3. For a batch, choose **Export loaded tracks** in **Music videos**. The JSON template includes the current song and up to three already-loaded successors. Fill in `youtubeId` values and review the import in **Open video library**. The [video library guide](docs/video-library.md) covers spreadsheets, lists prepared by an AI assistant, conflicts and backups.
 
 There is no automatic video search. Linked songs can play automatically while videos are enabled. Songs without links stay in Plex in their original order. Embedded playback remains experimental pending [Phase 7 review](docs/marketplace.md#release-checks).

@@ -101,7 +101,7 @@ PiP checks the frame window and opaque origin before accepting its message port.
 
 The Plex Host Page initiates navigation of the nested `www.youtube-nocookie.com` player so the browser can send the Plex Web origin as the HTTP `Referer`. The embed uses `origin=null` for the opaque parent and `widget_referrer=https://app.plex.tv` for the host. YouTube receives the video ID and browser request information, including the IP address, even if playback never starts. No external search, metadata service, API key, extension backend or additional host permission is involved.
 
-The player starts with autoplay off. PiP checks visibility and size before requesting playback. It checks the selected ID against the URL returned by the API. Playback of an unexpected upload releases the held recording. The API has no documented live stream flag, so the player cannot reliably reject streams before playback.
+The player starts with autoplay off. For an explicit **Play now**, PiP scales the held position to the cued video duration. It passes the start time in whole seconds to `loadVideoById`. Automatic starts and unknown durations use `playVideo` from the beginning. PiP checks visibility and size before requesting playback. It checks the selected ID against the URL returned by the API. Playback of an unexpected upload releases the held recording. The API has no documented live stream flag, so the player cannot reliably reject streams before playback.
 
 [Phase 7 release checks](marketplace.md#release-checks) remain open for native playback, opaque client identity, Made for Kids checks, consent and store review.
 

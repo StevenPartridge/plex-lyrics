@@ -246,13 +246,17 @@
       } catch { exit('error'); }
     }
 
-    function play(level) {
+    function play(level, progress = 0) {
       if (phase !== 'ready') return;
       panel.show(true);
       if (!checkSize()) return;
       startAttempt();
       if (Number.isFinite(level)) player.command('setVolume', [level]);
-      player.command('playVideo');
+      // Start at the approximate song fraction only on an explicit Play now.
+      // A single start avoids mistaking a later seek for audible clock progress.
+      const startSeconds = progress > 0 && progress < 1 ? Math.floor(duration * progress) : 0;
+      if (startSeconds > 0) player.command('loadVideoById', [{ videoId: video.id, startSeconds }]);
+      else player.command('playVideo');
     }
 
     function destroy() {

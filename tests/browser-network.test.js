@@ -43,6 +43,12 @@ function installPlayerApi() {
       this.position = 0;
       this.changeState(5);
     }
+    loadVideoById({ videoId, startSeconds }) {
+      this.videoId = videoId;
+      this.position = startSeconds;
+      this.frame.dataset.startedAt = String(startSeconds);
+      this.playVideo();
+    }
     getIframe() { return this.frame; }
     getVideoUrl() { return 'https://www.youtube.com/watch?v=' + this.videoId; }
     getPlayerState() { return this.state; }
@@ -329,6 +335,21 @@ test('turning videos off during an API load removes the frame and gives the reco
     pending.resolve();
   }
   assert.deepEqual(await audio.evaluate(node => [node.paused, node.currentTime]), [false, 76]);
+});
+
+test('Play now starts at the same fraction of a different-length video and keeps the Plex position', async t => {
+  const { page, pip } = await fixture(t, { onRequest: youtubeResponse, params: { duration: 304 } });
+  await setQueue(page, []);
+  await setupLibrary(page);
+  await toggle(pip);
+  await pip.getByText('Add music video', { exact: true }).click();
+  await pip.getByLabel('YouTube link or video ID').fill(videoId);
+  await pip.getByRole('button', { name: 'Play now' }).click();
+  await pip.getByText('Playing First', { exact: true }).waitFor({ state: 'attached' });
+  const iframe = pip.frameLocator('.plc-video-stage iframe').locator('iframe');
+  assert.equal(await iframe.getAttribute('data-started-at'), '45');
+  await pip.getByRole('button', { name: 'Return to Plex' }).click();
+  assert.deepEqual(await page.locator('audio').evaluate(audio => [audio.currentTime, audio.paused]), [76, false]);
 });
 
 test('Play now holds Plex only after the save and Return to Plex permits changing or removing the link', async t => {

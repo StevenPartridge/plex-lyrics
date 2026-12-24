@@ -12,6 +12,8 @@ The outer document already has an opaque origin. Its sandbox allows scripts and 
 
 A cue requires API readiness, CUED state and an exact video ID from the public video URL. The session must also confirm Plex ownership and player visibility before starting. A moving audible clock confirms playback. Only a confirmed end for that upload can trigger Next. Sampling stops when the session clears the turn, so a late end cannot disable the next clock.
 
+For **Play now** only, use the held recording’s elapsed fraction to request a corresponding video start when both durations are available. Preserve the Plex position on return. Future occurrences still start at the beginning.
+
 ## Consequences
 
 A first cue now includes loading the official library. Successors no longer contact YouTube in advance. This may make transitions slower. If the browser blocks the API, the isolated document or the embed, the session releases the held Plex recording.

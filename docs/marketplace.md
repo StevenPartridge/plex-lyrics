@@ -34,7 +34,7 @@ The extension performs no online searches. You can edit, import or export the li
 
 Each PiP session starts with videos off. Enabling videos lets PiP play linked videos automatically in place of lyrics. PiP checks the next song’s link locally. It loads YouTube only for the current song, once Plex confirms the selection and PiP finds a saved link. Unlinked songs continue in Plex. Turn off videos or close PiP to stop embedded playback.
 
-PiP loads the YouTube IFrame Player API from `www.youtube.com/iframe_api` in an isolated frame and embeds the privacy-enhanced player from `www.youtube-nocookie.com`. Loading can share the video ID, Plex Web origin, IP address and browser request information with YouTube before playback begins, even if playback fails. The player may use cookies or similar storage, show ads and report playback information to YouTube.
+PiP loads the YouTube IFrame Player API from `www.youtube.com/iframe_api` in an isolated frame and embeds the privacy-enhanced player from `www.youtube-nocookie.com`. Loading can share the video ID, Plex Web origin, IP address and browser request information with YouTube before playback begins, even if playback fails. **Play now** may include a video start time calculated locally from the current song’s progress. The player may use cookies or similar storage, show ads and report playback information to YouTube.
 
 The extension uses YouTube API Services. Using videos means you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms). See the [Google Privacy Policy](https://policies.google.com/privacy).
 

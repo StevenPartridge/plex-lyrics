@@ -58,7 +58,11 @@ function fixture({ scheme = 'blob:https://app.plex.tv/', synchronous = false, fi
           cues.push(active);
           if (synchronous) active.signal('ready');
         },
-        play() { active.plays++; if (synchronous) active.signal('playing'); },
+        play(_volume, progress) {
+          active.progress = progress;
+          active.plays++;
+          if (synchronous) active.signal('playing');
+        },
         clear() { active.clears++; active = null; },
         destroy() { destroys++; },
       };
@@ -739,6 +743,29 @@ test('Save for later retires just this occurrence across seeks and library or qu
   f.select({ ...B, id: 'repeat' }, []); await settle();
   assert.equal(f.player.video.id, saved.id);
   assert.equal(f.player.plays, 1);
+});
+
+test('Play now passes the held fraction only for this selection and only for finite lengths', async () => {
+  for (const [duration, expected] of [[240, 0.25], [Infinity, 0], [NaN, 0], [0, 0], [50, 0]]) {
+    let defer = true;
+    const f = fixture({ synchronous: true, isDeferred: () => defer });
+    f.select(B, [C]);
+    f.session.start(); await settle();
+    f.media.currentTime = 60;
+    f.media.duration = duration;
+    defer = false;
+    f.session.libraryChanged({ playNow: true }); await settle();
+    assert.equal(f.player.progress, expected);
+    f.player.signal('returnToPlex');
+    assert.equal(f.media.currentTime, 60);
+    f.select(C, []);
+    f.media.duration = 240;
+    f.media.currentTime = 60;
+    await settle();
+    assert.equal(f.player.video.id, videos.get(C.title).id);
+    assert.equal(f.player.progress, 0);
+    f.session.stop();
+  }
 });
 
 test('only Play now can reactivate a deferred or returned occurrence at the current Plex position', async () => {

@@ -617,3 +617,19 @@ test('the shared controller reads the video clock and targets the active embed f
   assert.equal(h.player.playback(), null);
   h.player.destroy();
 });
+
+test('Play now scales the held fraction to the cued duration and falls back to a normal start', () => {
+  for (const [fraction, duration, startSeconds] of [
+    [0.25, 180, 45], [0.5, 321, 160], [0.25, 0], [0.25, Infinity], [0, 180], [1, 180], [NaN, 180],
+  ]) {
+    const h = fixture();
+    h.player.cue(first);
+    h.message('ready');
+    h.message('sample', { id: first.id, playerState: 5, duration });
+    h.player.play(50, fraction);
+    const commands = h.frames[0].commands;
+    assert.deepEqual(commands.map(c => c.func), ['setVolume', startSeconds ? 'loadVideoById' : 'playVideo']);
+    if (startSeconds) assert.deepEqual(commands.at(-1).args, [{ videoId: first.id, startSeconds }]);
+    h.player.destroy();
+  }
+});
