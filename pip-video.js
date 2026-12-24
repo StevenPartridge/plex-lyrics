@@ -1,6 +1,10 @@
 ((root) => {
   const MIN_PLAYER_SIZE = 200;
-  const CUE_TIMEOUT_MS = 10000;
+  // The first cue includes loading both the isolated API and the embed.
+  const CUE_TIMEOUT_MS = 20000;
+  const FIRST_CHECK_MS = 4000;
+  const START_TIMEOUT_MS = 10000;
+  const BUFFER_TIMEOUT_MS = 15000;
 
   function isVisible(frame, pip) {
     // A cue may be hidden. Before scripted playback, check the real
@@ -111,15 +115,20 @@
     function startAttempt() {
       phase = 'starting';
       panel.message('');
-      schedule(4000, checkStart);
+      schedule(FIRST_CHECK_MS, () => checkStart(FIRST_CHECK_MS));
     }
 
-    function checkStart() {
-      // Zen can spend 11+ seconds buffering a valid upload. Check once so
-      // repeated state messages cannot keep the recording paused forever.
+    function checkStart(elapsed) {
+      // A slow player can remain CUED or UNSTARTED for several seconds
+      // after Play. Give it one more check, without sending Play again.
+      if (elapsed < START_TIMEOUT_MS && [undefined, -1, 5].includes(mediaState)) {
+        schedule(START_TIMEOUT_MS - elapsed, () => checkStart(START_TIMEOUT_MS));
+        return;
+      }
+      // Buffering shares one deadline even if its first event arrived late.
       if (mediaState === 3) {
         panel.message('Buffering…');
-        deadline(11000, 'buffering_timeout');
+        deadline(BUFFER_TIMEOUT_MS - elapsed, 'buffering_timeout');
       } else if (mediaState === 1 && muted === false && volume > 0) {
         // A first frame just before the deadline still needs a second clock sample.
         deadline(1000, 'startup_timeout');

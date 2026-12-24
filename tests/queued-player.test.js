@@ -134,12 +134,32 @@ test('no frame before a cue, only the isolated frame can connect, and cancellati
   assert.equal(h.clock.timers.size, 0);
 });
 
+test('two slow cues can start automatically, including a reused player', () => {
+  const h = fixture();
+  for (const video of [first, second]) {
+    h.player.cue(video);
+    h.clock.tick(13000);
+    if (video === first) h.message('ready');
+    h.state(video, 5);
+    assert.deepEqual(h.events.at(-1), { key: 'ready', video });
+    h.player.play();
+    h.state(video, 1, 0.01);
+    h.message('sample', { currentTime: 0.3 });
+    assert.deepEqual(h.events.at(-1), { key: 'playing', video });
+    assert.equal(h.lyrics.style.visibility, 'hidden');
+    h.state(video, 0);
+  }
+  assert.equal(h.frames.length, 1);
+  h.player.destroy();
+  assert.equal(h.clock.timers.size, 0);
+});
+
 test('pagehide and timeouts during startup ignore a late API handshake', () => {
   for (const during of ['pagehide', 'timeout']) {
     const h = fixture(320, false);
     h.player.cue(first);
     if (during === 'pagehide') h.pip.dispatchEvent(new Event('pagehide'));
-    else h.clock.tick(10000);
+    else h.clock.tick(20000);
     const frame = h.frames[0];
     frame.node.connect();
     assert.equal(frame.url, undefined);
@@ -235,7 +255,7 @@ test('a blocked upload can wait for a gesture but a native or PiP retry has a fr
     ['native', 3, 15000, 'buffering_timeout'],
     ['native', 1, 5000, 'startup_timeout'],
     ['PiP', 3, 15000, 'buffering_timeout'],
-    ['PiP', undefined, 4000, 'startup_timeout'],
+    ['PiP', undefined, 10000, 'startup_timeout'],
   ]) {
     const h = fixture();
     const failures = [];
@@ -292,6 +312,26 @@ test('only confirmed removal or embed restrictions mark a video unplayable', () 
   }
 });
 
+test('a delayed response to Play can still start, with or without a buffering event', () => {
+  for (const buffering of [false, true]) {
+    const h = fixture();
+    h.player.cue(first); h.message('ready'); h.state(first, 5); h.player.play();
+    if (buffering) h.state(first, -1);
+    h.clock.tick(7000);
+    assert.deepEqual(h.events.map(event => event.key), ['ready']);
+    if (buffering) {
+      h.state(first, 3);
+      h.clock.tick(6000);
+    }
+    h.state(first, 1, 0.01);
+    h.message('sample', { currentTime: 0.3 });
+    assert.deepEqual(h.events.at(-1), { key: 'playing', video: first });
+    assert.equal(h.frames[0].commands.filter(cmd => cmd.func === 'playVideo').length, 1);
+    h.player.destroy();
+    assert.equal(h.clock.timers.size, 0);
+  }
+});
+
 test('a buffering upload can start after four seconds and still needs a moving clock', () => {
   const h = fixture();
   h.player.cue(first); h.message('ready'); h.state(first, 5); h.player.play();
@@ -335,10 +375,10 @@ test('unrelated buffering cannot extend startup, but a first frame at the deadli
   h.player.cue(first); h.message('ready'); h.state(first, 5); h.player.play();
   h.state(second, 3);
   h.message('sample', { playerState: 3 });
-  h.clock.tick(4000);
+  h.clock.tick(10000);
   assert.equal(h.events.at(-1).key, 'error');
   h.player.cue(second); h.message('ready'); h.state(second, 5); h.player.play();
-  h.clock.tick(3990);
+  h.clock.tick(9990);
   h.state(second, 1, 0.01);
   h.clock.tick(280);
   h.message('sample', { currentTime: 0.29 });
@@ -370,7 +410,7 @@ test('silent or stalled starts, cue timeouts, and embed errors return control', 
         h.message('sample', { currentTime: 0.3, muted: true });
       }
     }
-    h.clock.tick(11000);
+    h.clock.tick(phase === 'cue' ? 20000 : 11000);
     assert.ok(!h.events.some(e => e.key === 'playing' || e.key === 'ended'));
     assert.equal(h.events.at(-1).key, 'error');
     assert.equal(h.events.at(-1).video, first);
