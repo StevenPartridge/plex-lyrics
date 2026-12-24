@@ -153,13 +153,12 @@
         libraryStatus.textContent = 'Review the track list before sharing.';
       } catch { libraryStatus.textContent = 'Could not export the loaded tracks.'; }
     });
-    const hint = make('p');
-    hint.className = 'plc-disclosure';
-    hint.textContent = 'JSON template with this song and up to three loaded successors.';
+    exportTracks.title = 'JSON template for this song and up to three upcoming tracks';
+    exportTracks.setAttribute('aria-description', exportTracks.title);
 
     const legacy = make('details');
     legacy.hidden = true;
-    legacy.className = 'plc-video-options';
+    legacy.className = 'plc-previous-checks';
     const title = make('summary');
     title.textContent = 'Previous video checks';
     const info = status();
@@ -185,7 +184,7 @@
     legacy.addEventListener('toggle', () => { if (!legacy.open) ask(false); });
     ask(false);
     return {
-      editor, legacy, setTrack, tools: [open, exportTracks, hint, libraryStatus],
+      editor, legacy, setTrack, openLibrary: open, exportTracks, libraryStatus,
       close() { legacy.open = false; ask(false); libraryStatus.textContent = ''; },
       setLegacyCount(count) {
         legacy.hidden = count === 0;

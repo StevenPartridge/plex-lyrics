@@ -129,9 +129,6 @@ test('ordinary playback and Up next load only the artwork already supplied by Pl
 async function enable(pip, action, enabled = true) {
   const menu = pip.getByRole('button', { name: 'Display settings' });
   if (await menu.getAttribute('aria-expanded') === 'false') await menu.click();
-  if (!await pip.locator('[data-action="queuedVideos"]').isVisible()) {
-    await pip.getByText('Music videos', { exact: true }).click();
-  }
   await pip.locator('[data-action="' + action + '"]').setChecked(enabled);
 }
 
@@ -142,7 +139,7 @@ async function setupLibrary(page, ...saved) {
     window.addEventListener('plex-lyrics-library-request', event => {
       const { id, action, track, youtubeId } = JSON.parse(event.detail);
       window.actions.push({ action, track, youtubeId });
-      let result = true;
+      let result = action !== 'videosEnabled';
       if (action === 'lookup') result = rows.get(track.title) ?? null;
       if (action === 'save') rows.set(track.title, { ...track, youtubeId });
       if (action === 'remove') rows.delete(track.title);
@@ -163,7 +160,6 @@ test('a template contains only the current and three loaded songs, even with vid
   await setQueue(page, ['Second', 'Third', 'Fourth', 'Fifth']);
   await setupLibrary(page);
   await pip.getByRole('button', { name: 'Display settings' }).click();
-  await pip.getByText('Music videos', { exact: true }).click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     pip.getByText('Export loaded tracks', { exact: true }).click(),

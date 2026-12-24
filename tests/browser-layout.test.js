@@ -215,8 +215,7 @@ test('the video editor stays inside narrow windows without covering transport or
   t.after(() => context.close());
   const menu = pip.getByRole('button', { name: 'Display settings' });
   await menu.click();
-  await pip.getByText('Music videos', { exact: true }).click();
-  await pip.getByRole('checkbox', { name: 'Play music videos when available' }).check();
+  await pip.getByRole('checkbox', { name: 'Play saved videos' }).check();
   await menu.click();
   const editor = pip.locator('.plc-link-editor');
   await pip.getByText('Add music video', { exact: true }).click();

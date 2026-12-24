@@ -15,7 +15,6 @@ test('the offline queue plays saved links, leaves gaps in Plex and waits for a m
   const menu = pip.getByRole('button', { name: 'Display settings' });
   await menu.click();
   const videos = pip.locator('[data-action="queuedVideos"]');
-  await pip.getByText('Music videos', { exact: true }).click();
   await videos.check();
   assert.equal(await pip.locator('[data-action="videosOnly"]').count(), 0);
   await menu.click();

@@ -569,7 +569,6 @@
         .plc-rating-panel[data-open="true"] { max-width: none; }
         .plc-rating-visuals { padding: 0; }
         .plc-rating-hit { touch-action: manipulation; }
-        .plc-layout-menu :is(.plc-layout-option, summary) { min-height: 34px; }
       }
       @media (any-pointer: coarse) and (max-width: 309px) {
         .plc-bottom-dock[data-rating-open="true"] {
@@ -587,40 +586,117 @@
       }
       .plc-layout-button:hover, .plc-layout-button[aria-expanded="true"] { color: var(--gold-bright); background: #303744; }
       .plc-layout-menu {
-        position: fixed; top: 30px; right: 4px; z-index: 11;
-        width: min(252px, calc(100vw - 8px)); max-height: calc(100% - 34px);
-        overflow-y: auto; padding: 4px; border: 1px solid #46505e; border-radius: 7px;
-        background: #171d27; box-shadow: 0 6px 24px #0009; scrollbar-width: thin;
+        --row-height: 36px;
+        position: fixed; top: 30px; right: 6px; z-index: 11;
+        width: min(282px, calc(100vw - 12px)); max-height: calc(100% - 36px);
+        min-height: 0; min-width: 0; container-type: inline-size;
+        overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+        padding: 10px; border: 1px solid #ffffff24; border-radius: 14px;
+        color: #f4f6fa; background: #191e27; box-shadow: 0 12px 36px #000a, 0 2px 6px #0005;
+        font-size: 13px; line-height: 1.4; overflow-wrap: anywhere;
       }
-      .plc-layout-option {
-        display: block; width: 100%; min-height: 26px; padding: 4px 6px;
-        border: 0; border-radius: 3px; text-align: left; color: #cbd2dd;
-        background: transparent; font-size: 12px; cursor: pointer;
-      }
-      .plc-layout-option:hover { background: #303744; }
-      .plc-layout-option[aria-pressed="true"] { color: var(--gold-bright); background: #efb44318; }
-      .plc-layout-option:disabled { opacity: .45; cursor: default; }
-      .plc-queue-video-status { margin: 0 6px 4px; color: #cbd2dd; font-size: 11px; }
-      .plc-disclosure { display: block; margin: 4px 6px; font-size: 12px; line-height: 1.4; color: #cbd2dd; }
-      .plc-layout-menu { overflow-wrap: anywhere; }
       .plc-layout-heading {
-        margin: 0; padding: 6px; font-size: 12px; color: #f4f6fa; line-height: 1.3;
+        margin: 0 6px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .1em;
+        text-transform: uppercase; color: #aeb9c9;
       }
-      .plc-video-options, .plc-video-options + .plc-layout-heading {
-        border-top: 1px solid #ffffff18; margin-top: 4px;
+      .plc-layout-option, .plc-layout-menu summary {
+        display: flex; align-items: center; gap: 9px; min-width: 0; width: 100%;
+        min-height: var(--row-height); padding: 5px 7px; border-radius: 7px; border: 0;
+        text-align: left; font-weight: 500; color: inherit; background: transparent;
+        cursor: pointer; touch-action: manipulation;
       }
-      .plc-video-options > summary {
-        cursor: pointer; color: var(--gold-bright); font-size: 12px; padding: 7px 6px;
-      }
-      .plc-video-options:has([data-action="queuedVideos"]:checked) > summary::after {
-        content: " · On"; color: #f4f6fa;
-      }
-      .plc-layout-menu a, .plc-disclosure summary { color: var(--gold-bright); cursor: pointer; }
-      .plc-layout-menu a:focus-visible, .plc-layout-menu summary:focus-visible {
+      .plc-layout-menu :is(button, summary, label):hover { background: #ffffff0d; }
+      .plc-layout-menu :is(button, summary, a, input):focus-visible {
         outline: 2px solid var(--gold-bright); outline-offset: 1px;
       }
-      .plc-layout-font { display: flex; border-top: 1px solid #ffffff18; margin-top: 4px; }
-      .plc-layout-font button { text-align: center; }
+      .plc-layout-option:disabled { opacity: .45; cursor: default; }
+      .plc-layout-modes, .plc-layout-font {
+        display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: #0c1017;
+      }
+      .plc-layout-modes button, .plc-layout-font button {
+        justify-content: center; flex: 1 1 0; padding-inline: 2px; font-weight: 600; color: #c4cddd;
+      }
+      .plc-layout-modes button[aria-pressed="true"] { color: var(--ink); background: var(--gold-bright); }
+      .plc-layout-lyrics { display: flex; align-items: center; margin-top: 5px; }
+      .plc-layout-font { flex: none; background: #ffffff0b; padding: 0; border-radius: 7px; }
+      .plc-layout-font button { width: 43px; font-size: 14px; }
+      .plc-layout-font button + button { font-size: 16px; }
+      body[data-lyrics-hidden="true"] .plc-layout-font { display: none; }
+      .plc-video-options, .plc-previous-checks, .plc-menu-next {
+        border-top: 1px solid #ffffff1a; margin: 9px 0 0; padding-top: 10px;
+      }
+      .plc-video-options .plc-layout-heading { margin-bottom: 1px; }
+      .plc-video-choice {
+        display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 1px 6px;
+        padding-block: 6px 8px; font-size: 14px; font-weight: 600;
+      }
+      .plc-video-choice .plc-disclosure {
+        grid-column: 1; margin: 0; font-size: 11.5px; font-weight: 400; text-wrap: balance;
+      }
+      .plc-video-choice input {
+        appearance: none; grid-column: 2; grid-row: 1 / 3; margin: 0; cursor: pointer;
+        height: 22px; width: 38px; background: #535f70; border: 0; padding: 3px;
+        border-radius: 12px; transition: background-color .14s;
+      }
+      .plc-video-choice input::before {
+        display: block; content: ""; width: 16px; height: 16px; border-radius: 50%;
+        background: #fff; box-shadow: 0 1px 2px #0005; transition: transform .14s;
+      }
+      .plc-video-choice input:checked { background: var(--gold-bright); }
+      .plc-video-choice input:checked::before { background: var(--ink); transform: translateX(16px); }
+      .plc-layout-menu svg { flex: none; width: 16px; height: 16px; color: #b1bed0; }
+      .plc-layout-menu :is(button, summary):hover svg { color: var(--gold-bright); }
+      .plc-layout-menu summary { list-style: none; }
+      .plc-layout-menu summary::-webkit-details-marker { display: none; }
+      .plc-layout-menu summary::after {
+        content: ""; margin: -3px 4px 0 auto; width: 6px; height: 6px; flex: none;
+        border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+      }
+      .plc-layout-menu details[open] > summary::after { transform: rotate(225deg); margin-top: 3px; }
+      .plc-layout-menu a { color: var(--gold-bright); }
+      .plc-video-privacy { color: #c5cfdc; }
+      .plc-video-privacy p, .plc-video-privacy > a { display: block; margin: 6px 7px 9px; font-size: 12px; }
+      .plc-previous-checks { padding-top: 4px; margin-top: 4px; }
+      .plc-previous-checks :is([data-action="clearHistory"], [data-action="confirmClear"]) { color: #ffac9f; }
+      .plc-disclosure, .plc-menu-next, .plc-queue-video-status {
+        display: block; margin: 4px 7px; font-size: 12px; line-height: 1.4; color: #b5c0d0;
+      }
+      .plc-queue-video-status { color: var(--gold-bright); }
+      .plc-menu-next { margin: 6px 0 0; padding: 9px 7px 2px; }
+      @media (any-pointer: coarse) { .plc-layout-menu { --row-height: 42px; } }
+      @media (max-height: 300px) {
+        .plc-layout-menu { padding-block: 5px; }
+        .plc-layout-heading { margin-bottom: 3px; }
+        .plc-layout-lyrics { margin-top: 2px; }
+        .plc-video-options { margin-top: 4px; padding-top: 5px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .plc-video-choice input, .plc-video-choice input::before { transition: none; }
+      }
+      @media (forced-colors: active) {
+        .plc-video-choice input { appearance: auto; }
+        .plc-video-choice input::before { display: none; }
+        .plc-layout-modes [aria-pressed="true"] { border: 2px solid Highlight; }
+      }
+      @media (max-width: 239px) {
+        .plc-layout-menu { padding: 5px; border-radius: 9px; right: 4px; width: calc(100vw - 8px); }
+      }
+      @container (width < 201px) {
+        .plc-layout-lyrics { flex-wrap: wrap; }
+        .plc-layout-font { width: 100%; }
+        .plc-video-choice .plc-disclosure { grid-column: 1 / -1; }
+        .plc-video-choice input { grid-row: 1; }
+      }
+      @container (width < 175px) {
+        .plc-layout-modes { flex-direction: column; }
+        .plc-layout-option, .plc-layout-menu summary { font-size: 12px; padding-inline: 4px; gap: 4px; }
+        .plc-layout-menu svg { display: none; }
+      }
+      @container (width < 126px) {
+        .plc-video-choice { display: flex; flex-direction: column; align-items: flex-start; }
+        .plc-layout-font button { width: auto; }
+        .plc-layout-heading { font-size: 10px; letter-spacing: .04em; margin-inline: 2px; }
+      }
       body[data-layout="full"] .plc-volume-value { transform: translateX(-8px); }
 
       /* The controller gives up detail before it takes space from the lyrics. */
@@ -724,7 +800,6 @@
         grid-area: 1 / 1; position: static; max-height: none; width: auto; margin: 2px 30px 2px 4px;
       }
       .plc-video-footer button { flex: none; padding: 4px 7px; color: inherit; background: #222935; border: 0; border-radius: 4px; cursor: pointer; }
-      .plc-menu-next { margin: 4px 6px; font-size: 11px; color: #cbd2dd; }
       .plc-lyrics-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
       .plc-lyrics-viewport { flex: 1; }
       body[data-lyrics-hidden="true"] .plc-lyrics-body,
@@ -751,9 +826,6 @@
       .plc-link-editor button:disabled { opacity: .55; cursor: default; }
       body[data-controls-mode="hidden"] .plc-link-editor summary { padding-right: 26px; }
       .plc-disclosure:empty { display: none; }
-      @media (max-width: 140px) {
-        .plc-layout-option { min-height: 20px; padding: 2px 3px; font-size: 10px; }
-      }
     `;
 
     const shell = pipDocument.createElement('main');
@@ -1094,6 +1166,7 @@
     const layoutMenu = pipDocument.createElement('div');
     layoutMenu.className = 'plc-layout-menu';
     layoutMenu.id = 'plc-layout-menu';
+    layoutMenu.setAttribute('role', 'region');
     layoutMenu.setAttribute('aria-label', 'Display settings');
     layoutMenu.hidden = true;
     function heading(label) {
@@ -1102,14 +1175,30 @@
       title.textContent = label;
       return title;
     }
-    layoutMenu.appendChild(heading('Display'));
-    const videoOptions = pipDocument.createElement('details');
+    function menuIcon(path) {
+      const svg = pipDocument.createElementNS(svgNamespace, 'svg');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      const outline = pipDocument.createElementNS(svgNamespace, 'path');
+      outline.setAttribute('d', path);
+      outline.setAttribute('fill', 'none');
+      outline.setAttribute('stroke', 'currentColor');
+      outline.setAttribute('stroke-width', '1.8');
+      outline.setAttribute('stroke-linecap', 'round');
+      outline.setAttribute('stroke-linejoin', 'round');
+      svg.appendChild(outline);
+      return svg;
+    }
+    const modes = pipDocument.createElement('div');
+    modes.className = 'plc-layout-modes';
+    modes.setAttribute('role', 'group');
+    modes.setAttribute('aria-label', 'Controls');
+    layoutMenu.append(heading('Controls'), modes);
+    const videoOptions = pipDocument.createElement('section');
     videoOptions.className = 'plc-video-options';
-    const videoTitle = pipDocument.createElement('summary');
-    videoTitle.textContent = 'Music videos';
     const closeLayoutMenu = () => {
       layoutMenu.hidden = true;
-      videoOptions.open = privacy.open = false;
+      privacy.open = false;
       videoEditor.close();
       layoutButton.setAttribute('aria-expanded', 'false');
     };
@@ -1122,8 +1211,10 @@
       layoutButton.setAttribute('aria-expanded', String(!layoutMenu.hidden));
       setRatingPickerOpen(pipDocument, false);
     });
-    for (const [mode, label] of [['auto', 'Auto controls'], ['minimal', 'Minimal'], ['hidden', 'Hide controls']]) {
-      const option = createToolButton(pipDocument, mode, label, label);
+    for (const [mode, text, label] of [
+      ['auto', 'Auto', 'Auto controls'], ['minimal', 'Minimal', 'Minimal'], ['hidden', 'Hidden', 'Hide controls'],
+    ]) {
+      const option = createToolButton(pipDocument, mode, text, label);
       option.className = 'plc-layout-option';
       option.dataset.controlsMode = mode;
       option.addEventListener('click', () => {
@@ -1131,7 +1222,7 @@
         closeLayoutMenu();
         layoutButton.focus();
       });
-      layoutMenu.appendChild(option);
+      modes.appendChild(option);
     }
     const menuFonts = pipDocument.createElement('div');
     menuFonts.className = 'plc-layout-font';
@@ -1149,6 +1240,9 @@
       closeLayoutMenu();
       layoutButton.focus();
     });
+    const lyricsRow = pipDocument.createElement('div');
+    lyricsRow.className = 'plc-layout-lyrics';
+    lyricsRow.append(menuLyrics, menuFonts);
     function describe(input, id, text) {
       const note = pipDocument.createElement('span');
       note.className = 'plc-disclosure';
@@ -1158,21 +1252,24 @@
       return note;
     }
     const queueLabel = pipDocument.createElement('label');
-    queueLabel.className = 'plc-layout-option';
+    queueLabel.className = 'plc-layout-option plc-video-choice';
     const queueCheckbox = pipDocument.createElement('input');
     queueCheckbox.type = 'checkbox';
     queueCheckbox.dataset.action = 'queuedVideos';
-    queueLabel.append(queueCheckbox, ' Play music videos when available');
+    queueCheckbox.setAttribute('aria-label', 'Play saved videos');
     const disclosure = describe(queueCheckbox, 'plc-queue-video-disclosure',
-      'For this session, saved videos play automatically. YouTube loads only for the current song. Songs without a link play in Plex.');
+      'Autoplay YouTube every session.');
+    queueLabel.append('Play saved videos', queueCheckbox, disclosure);
     const privacy = pipDocument.createElement('details');
-    privacy.className = 'plc-disclosure';
+    privacy.className = 'plc-video-privacy';
     const policy = pipDocument.createElement('summary');
-    policy.textContent = 'Video privacy policy';
+    policy.append(menuIcon('M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6Z M9 12l2 2 4-4'), 'Privacy & terms');
     const explanation = pipDocument.createElement('p');
-    explanation.textContent = 'PiP checks the next song locally. YouTube receives the current video ID, Plex Web origin, IP address and browser information. YouTube may use cookies and report playback.';
+    explanation.textContent = 'PiP checks the next song locally. Only the current song loads YouTube. Songs without a link stay in Plex.';
+    const sharing = pipDocument.createElement('p');
+    sharing.textContent = 'YouTube receives the video ID, Plex Web origin, IP address and browser information. It may use cookies and record playback.';
     const choices = pipDocument.createElement('p');
-    choices.textContent = 'Turn off videos or close PiP to stop. Saved links stay in the extension in this browser profile across Plex accounts. Open the video library to edit, back up or delete them.';
+    choices.textContent = 'This setting and your links apply to all Plex accounts in this browser profile. Turn videos off here to stop autoplay. Manage links in the video library.';
     function policyLink(label, url) {
       const link = pipDocument.createElement('a');
       link.href = url;
@@ -1181,23 +1278,30 @@
       link.textContent = label;
       return link;
     }
-    privacy.append(policy, explanation, choices, policyLink('Google Privacy Policy', 'https://policies.google.com/privacy'));
+
     const terms = pipDocument.createElement('p');
-    terms.className = 'plc-disclosure';
     terms.append('Enabling videos means you agree to this policy and the ',
       policyLink('YouTube Terms of Service', 'https://www.youtube.com/t/terms'), '.');
+    privacy.append(policy, explanation, sharing, choices, terms, policyLink('Google Privacy Policy', 'https://policies.google.com/privacy'));
     const queueStatus = pipDocument.createElement('p');
     queueStatus.className = 'plc-queue-video-status';
     queueStatus.setAttribute('role', 'status');
     queueStatus.hidden = true;
+    // A synthetic click can produce a trusted change. Cancel its default toggle.
+    queueLabel.addEventListener('click', event => {
+      if (!event.isTrusted) event.preventDefault();
+    });
     queueCheckbox.addEventListener('change', (event) => {
       if (event.isTrusted) handlers.setQueuedVideos(queueCheckbox.checked);
     });
     const menuNext = pipDocument.createElement('p');
     menuNext.className = 'plc-menu-next';
     menuNext.hidden = true;
-    videoOptions.append(videoTitle, disclosure, privacy, terms, queueLabel, queueStatus, ...videoEditor.tools);
-    layoutMenu.append(menuFonts, menuLyrics, menuNext, videoOptions, videoEditor.legacy);
+    const { openLibrary, exportTracks, libraryStatus } = videoEditor;
+    openLibrary.replaceChildren(menuIcon('M4 4v16M9 4v16M14 5l5-1 3 15-5 1z'), openLibrary.textContent);
+    exportTracks.replaceChildren(menuIcon('M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5'), exportTracks.textContent);
+    videoOptions.append(heading('Music videos'), queueLabel, queueStatus, openLibrary, exportTracks, libraryStatus, privacy);
+    layoutMenu.append(lyricsRow, videoOptions, videoEditor.legacy, menuNext);
     pipDocument.addEventListener('pointerdown', (event) => {
       if (!layoutMenu.contains(event.target) && !layoutButton.contains(event.target)) closeLayoutMenu();
     });

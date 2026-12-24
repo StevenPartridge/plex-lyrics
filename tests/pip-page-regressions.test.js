@@ -612,12 +612,12 @@ test('videos require a trusted opt-in with a visible disclosure and no automatic
   const { view, elements } = mountVideoMenu(t, { setQueuedVideos: value => calls.push(value) });
   const action = name => elements.find(e => e.dataset.action === name);
   const videos = action('queuedVideos');
-  assert.equal(videos.parentElement.children[1].trim(), 'Play music videos when available');
+  assert.equal(videos.getAttribute('aria-label'), 'Play saved videos');
   const disclosure = elements.find(e => e.id === videos.getAttribute('aria-describedby'));
-  assert.match(disclosure.textContent, /session.*automatically/);
-  assert.match(disclosure.textContent, /YouTube.*only.*current song/);
+  assert.match(disclosure.textContent, /Autoplay YouTube.*every session/);
+  const scope = elements.find(e => e.textContent?.includes('next song locally'));
+  assert.match(scope.textContent, /Only the current song loads YouTube/);
   const privacy = elements.find(e => e.textContent?.includes('Plex Web origin'));
-  assert.match(privacy.textContent, /next song.*locally/);
   assert.match(privacy.textContent, /YouTube.*video ID.*IP address.*browser/);
   assert.equal(disclosure.hidden, false);
   assert.equal(action('videosOnly'), undefined);
