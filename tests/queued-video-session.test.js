@@ -546,6 +546,35 @@ test('a lookup may span selection of its own occurrence and waits for a fresh qu
   assert.deepEqual(f.clicks, ['next']);
 });
 
+test('a failed Up next read gets exactly one fresh lookup when that song becomes current', async () => {
+  for (const outcome of ['fails early', 'fails during selection', 'still unavailable']) {
+    let reject, reads = 0;
+    const f = fixture({ findVideo(entry) {
+      if (entry !== B) return null;
+      if (++reads === 1) return new Promise((_, fail) => { reject = fail; });
+      if (outcome === 'still unavailable') throw Error('offline');
+      return videos.get(entry.title);
+    } });
+    f.session.start(); await settle();
+    if (outcome === 'fails during selection') f.select(B, []);
+    reject(Error('timeout')); await settle();
+    f.session.refresh(); await settle();
+    if (outcome !== 'fails during selection') {
+      assert.equal(reads, 1);
+      assert.equal(f.cues.length, 0);
+      f.select(B, []); await settle();
+    }
+    f.session.refresh(); await settle();
+    assert.equal(reads, 2, outcome);
+    if (outcome === 'still unavailable') assert.equal(f.media.pauses, 0);
+    else {
+      f.player.signal('ready');
+      assert.equal(f.player.plays, 1);
+    }
+    f.session.stop();
+  }
+});
+
 test('a failed local library read keeps Plex playing and does not repeat on each refresh', async () => {
   let calls = 0;
   const f = fixture({ findVideo: async () => { calls++; throw Error('timeout'); } });

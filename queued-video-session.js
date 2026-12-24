@@ -19,7 +19,7 @@
   }
 
   // A completed turn stays retired until Plex selects it again.
-  /** @typedef {'new'|'reading'|'unavailable'|'missing'|'found'|'needsRoom'|'done'} SlotState */
+  /** @typedef {'new'|'reading'|'retryOnSelection'|'unavailable'|'missing'|'found'|'needsRoom'|'done'} SlotState */
   /** @typedef {{ queueId: string, entry: {id: string, artist: string, title: string, album?: string}, state: SlotState, playNow: boolean, lookup: AbortController, match?: object }} QueueSlot */
   /** @typedef {{ slot: QueueSlot, media: HTMLMediaElement, src: string, position: number, silentStart: boolean }} Hold */
 
@@ -270,6 +270,8 @@
 
     async function readLink(slot) {
       slot.state = 'reading';
+      // The lookup may still be pending when Plex selects this song.
+      const upcoming = slot !== entries[0];
       const { signal } = slot.lookup;
       try {
         const match = await findVideo(slot.entry, signal);
@@ -278,7 +280,7 @@
         slot.state = match ? 'found' : 'missing';
       } catch {
         if (signal.aborted) return;
-        slot.state = 'unavailable';
+        slot.state = upcoming ? 'retryOnSelection' : 'unavailable';
       }
       refresh();
     }
@@ -335,7 +337,7 @@
         // recording is held. Give it back before reading the updated link.
         finish(turn, { resume: selected(turn.slot, q) });
       }
-      if (current.state === 'new') readLink(current);
+      if (current.state === 'new' || current.state === 'retryOnSelection') readLink(current);
       // Look ahead in the local library for Up next and the transition mute.
       // Only the confirmed selection can reach the embedded player.
       if (next?.state === 'new' && current.state !== 'reading') readLink(next);
