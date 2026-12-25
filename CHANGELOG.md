@@ -1,15 +1,16 @@
 # Changelog
 
-## Unreleased
+## 2.29 · 2026-12-25
 
-- Shelve DJ intros and remove the bundled speech engine and voices. The complete 2.28 experiment is preserved on `codex/dj-experiment` at `27cc0fd`.
 - Show Up next from the local queue Plex has already loaded, without opening its queue panel.
-- Pair songs with your own YouTube links in a local video library. Save a link for later, play it now or choose an album-specific version. Videos start off each PiP session. Firefox and Zen also require optional website content permission.
+- Pair songs with your own YouTube links in a local video library. Save a link for later, play it now or choose an album-specific version. Videos are off by default. PiP remembers your choice across sessions and Plex accounts in this browser profile. Firefox and Zen also require optional website content permission.
 - Export a blank template for the current song and up to three loaded successors. Import JSON, CSV or spreadsheet rows, preview conflicts, undo the latest import and download a backup or a list of missing videos.
 - Remove automated catalog searches, automatic skipping and new history recording. Export or delete previous video checks, or import reviewed suggestions from an older export. Existing checks expire after 30 days on PiP open or history access, with a maximum of 500.
-- Keep playback in Plex for unlinked songs, uncertain queue selections and unsupported outputs. Ask for a direct gesture only when video playback needs one.
+- Start **Play now** near the same percentage of the video when both durations are available. Use **Return to Plex** to resume the recording where it paused.
+- Wait for Plex to finish starting the selected song before pausing it. Allow extra time for slow video starts. Keep unlinked songs, uncertain selections and unsupported outputs in Plex.
 - Group display and video settings, enlarge half-star targets on touchscreens, improve narrow lyric readability and support arrow keys for ratings and timed lyrics.
 - Reduce redundant refresh work and add rendered browser, storage, network and packaging checks.
+- Shelve DJ intros and remove the bundled speech engine and voices. The complete 2.28 experiment is preserved on `codex/dj-experiment` at `27cc0fd`.
 
 ## 2.28 · 2026-11-23
 
