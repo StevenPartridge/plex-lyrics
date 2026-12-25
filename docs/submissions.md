@@ -4,6 +4,7 @@ Record one row per actual upload going forward. Earlier submissions have not bee
 
 | Submitted (UTC) | Browser | Version | Source commit | ZIP SHA-256 | Status |
 | --- | --- | --- | --- | --- | --- |
+| 2026-12-25 | Firefox | 2.29 | `993e624542078059403ae1e07622982c9ce84814` | `805392cd577ab85bb0d02fe96d15c48f28015c86674fdfdffb4dd35a6c643882` | Submitted |
 
 After an authorized submission, enter the date as YYYY-MM-DD, Chrome or Firefox, the version from the uploaded manifest, the full 40-character Git commit that produced it and the 64-character digest from the successful build's `SHA256SUMS`. Set the status to Submitted and update it to Published, Rejected or Withdrawn when the store confirms the outcome. Keep previous rows when submitting again.
 
