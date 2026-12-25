@@ -44,6 +44,8 @@ The GitHub Actions workflow uses `npm ci --engine-strict` and runs `npm run veri
 
 Review weekly Dependabot proposals for npm and GitHub Actions. Check repository advisory alerts and run `npm audit` when reviewing updates, including development tools. Record any outstanding advisory, its impact and the next action in a tracking issue. Inspect the lockfile diff and integrity entries, keep actions pinned by commit, and require a green verification matrix before merging.
 
+The [npm overrides](package.json) target specific versions of Cheerio and Multimatch used by `web-ext lint`. When either changes, check `npm ls css-what parse5 minimatch domutils` and remove overrides that upstream has made unnecessary. Forcing `domutils` 4 into Cheerio 1.2.0 breaks HTML scanning because its selector engine still calls `isTag`. Track [Cheerio’s dependency update](https://github.com/cheeriojs/cheerio/issues/5852) for a compatible fix.
+
 ## Change discipline
 
 - Read `CONTEXT.md`, `docs/architecture.md`, and relevant ADRs first.

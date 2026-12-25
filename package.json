@@ -26,5 +26,14 @@
   },
   "engines": {
     "node": "^22.18.0 || >=24"
+  },
+  "overrides": {
+    "cheerio@1.2.0": {
+      "css-what": "^8.1.0",
+      "parse5": "^8.1.1"
+    },
+    "multimatch@8.0.0": {
+      "minimatch": "^11.0.8"
+    }
   }
 }
