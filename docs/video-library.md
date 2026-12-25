@@ -6,16 +6,19 @@ Plex Lyrics PiP plays the YouTube links you choose. An empty library leaves ever
 
 ## Add one link
 
-1. Open **Display settings → Music videos** in PiP, review **Privacy & terms** and turn on **Play saved videos**. In Firefox or Zen, grant website content permission from the extension toolbar button on Plex Web first.
-2. Choose **Add music video** or **Change video**. Paste a YouTube watch URL, a `youtu.be` link or an 11-character video ID. The library keeps the ID and discards extra parameters such as a start time.
-3. Select **Only this album** when the link belongs to a particular release. The option appears when Plex supplies an album.
-4. **Save for later** keeps the current play in Plex. The link can play when Plex selects the song again. **Play now** saves the link and starts the video once Plex confirms the current queue entry and local playback is available. If you are a quarter of the way through the song, PiP requests a start about a quarter of the way through the video. The two recordings may differ. If either duration is missing, the video starts at the beginning. Automatic playback on future plays starts at the beginning. **Return to Plex** gives the recording back at its held position.
+1. Play a song locally in the [Plex Web](https://app.plex.tv/) tab and click **Lyrics PiP**. If you see just the controller, choose **Show Lyrics**. In Firefox or Zen, grant website content permission from the extension toolbar button on Plex Web.
+2. Open **⋯ (Display settings) → Music videos**, review **Privacy & terms** and turn on **Play saved videos**. Close the menu.
+3. Under the progress bar, choose **Add music video** or **Change video**. Paste a YouTube watch URL, a `youtu.be` link or an 11-character video ID. Pick a video with a fixed duration that allows embedding. The library keeps the ID and discards extra parameters such as a start time.
+4. Select **Only this album** when the link belongs to a particular release. The option appears when Plex supplies an album.
+5. Choose **Save for later** to finish this play in Plex. Choose **Play now** to save the link and switch once Plex confirms the track. **Return to Plex** resumes the recording where it paused.
+
+If you choose **Play now** a quarter of the way through a song, PiP requests a start about a quarter of the way through the video. The two recordings may differ. If either duration is missing, the video starts at the beginning. Automatic playback on future plays starts at the beginning.
 
 To remove a link, open **Change video → Remove → Remove video**. If the video is visible, return to Plex first. A failed embed or an unlinked song leaves the recording in Plex. Only the normal completion of a video can take you to the next song automatically.
 
 ## Prepare a list
 
-Open **Display settings → Music videos**. The two actions have different scopes.
+Open **Display settings → Music videos**. You can manage links while playback is off. To pair one song manually, choose **Open video library → Add track**, enter the artist and title as they appear in Plex, paste the link and choose **Save track**.
 
 | Action | What you get |
 | --- | --- |
@@ -68,4 +71,4 @@ Use **Export → Full backup with video IDs → Download JSON** before changing 
 
 Earlier development builds could save video checks in Plex site data. If **Previous video checks** appears in Display settings, choose **Export previous checks**. You can import that file in the library. Review the latest suggestion per song and select only the ones you want. To clear the original records, choose **Delete previous checks** and confirm. Downloads and saved links remain separate.
 
-See the [privacy details](marketplace.md#privacy-policy) and [troubleshooting guide](troubleshooting.md).
+See the [privacy details](../PRIVACY.md) and [troubleshooting guide](troubleshooting.md).

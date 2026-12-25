@@ -1,6 +1,6 @@
 # Plex Lyrics PiP
 
-Keep lyrics above your other windows, jump to a line, and control your music without switching back to Plex Web.
+Keep lyrics above your other windows, jump to a line and control your music without switching back to Plex Web. You can also [pair songs with your own YouTube links](#add-your-own-music-videos).
 
 [Get the Firefox add-on](https://addons.mozilla.org/en-US/firefox/addon/plex-lyrics-pip/) · [Try the development build in Chrome, Firefox or Zen](#load-a-development-build) · [Troubleshooting](docs/troubleshooting.md)
 
@@ -18,7 +18,7 @@ Plex supplies the lyrics. A song can have timed lyrics that follow playback, pla
 
 ## Load a development build
 
-The [development changes](CHANGELOG.md#unreleased) include **Up next** and experimental **Music videos**. The Firefox store version may differ. No Chrome store link has been verified for this project.
+The [2.29 release build](CHANGELOG.md#229--2026-12-25) includes **Up next** and optional **Music videos**. Store listings may still offer an earlier version. Check your extension version if these controls are missing.
 
 Use the pair of packages from a single successful verification. Each timestamped directory contains the browser ZIPs, unpacked directories and `SHA256SUMS`. Development builds can share a version number.
 
@@ -45,15 +45,16 @@ Start at **320 × 600** for the full controller. Smaller windows reduce the cont
 
 ## Add your own music videos
 
-Open **⋯ → Music videos**. Use **Open video library** to add or import links with playback off. To play linked videos automatically, review **Privacy & terms** and turn on **Play saved videos**. Firefox and Zen also need website content permission. Request it with the extension toolbar button on Plex Web.
+Videos are off by default. You supply the links. PiP can play a linked video in place of the lyrics when Plex reaches that song. Songs without links keep playing in Plex in queue order.
 
-Videos are off by default. PiP remembers your choice when you close the window, reload Plex or restart the browser. Turn off **Play saved videos** to keep videos off until you enable them again.
+1. Play music locally in Plex Web and keep lyrics visible in PiP. In Firefox or Zen, click the extension’s toolbar button on Plex Web and allow website content sharing.
+2. Open **⋯ → Music videos**, read **Privacy & terms** and turn on **Play saved videos**. Close the menu.
+3. Under the progress bar, choose **Add music video**. Paste a YouTube URL, short link or 11-character video ID. Select **Only this album** to limit the link to one release.
+4. Choose **Save for later** to keep listening in Plex or **Play now** to save and switch. When both durations are known, **Play now** starts near the same percentage of the video. **Return to Plex** resumes the recording where it paused.
 
-1. Choose **Add music video** and paste a YouTube URL, short link or 11-character video ID. Select **Only this album** to distinguish a particular release.
-2. Choose **Save for later** to keep listening in Plex, or **Play now** to save the link and start the video at about the same percentage of its length when both durations are known. **Return to Plex** resumes the held recording. Use **Change video** to replace a link or **Remove** to delete it.
-3. For a batch, choose **Export loaded tracks** in **Music videos**. The JSON template includes the current song and up to three already-loaded successors. Fill in `youtubeId` values and review the import in **Open video library**. The [video library guide](docs/video-library.md) covers spreadsheets, lists prepared by an AI assistant, conflicts and backups.
+PiP remembers your choice across browser restarts. Turn off **Play saved videos** to stop automatic playback without erasing your links. Use **Change video** to replace a link or **Remove → Remove video** to delete it.
 
-There is no automatic video search. Linked songs can play automatically while videos are enabled. Songs without links stay in Plex in their original order. Embedded playback remains experimental pending [Phase 7 review](docs/marketplace.md#release-checks).
+You can build a library with playback off. Under **Music videos**, choose **Open video library** to add a track or import a list. **Export loaded tracks** creates a blank JSON template for this song and up to three upcoming songs. Fill in `youtubeId` values and preview the import. See the [video library guide](docs/video-library.md) for spreadsheets, conflicts and backups, or [troubleshoot playback](docs/troubleshooting.md#optional-videos-wont-start).
 
 ## Privacy
 
@@ -63,7 +64,7 @@ Ordinary playback uses the lyrics and player state already in Plex Web. Artwork 
 - With videos on, PiP checks the next song’s link locally. YouTube loads only for the current song when Plex confirms it and there’s a saved link. YouTube receives the video ID, Plex Web origin, IP address and browser information before playback. Closing PiP stops embedded playback without changing your setting.
 - This build records no new match history. If records from an earlier build remain, **Previous video checks** lets you export or delete them. Only the latest 500 checks are retained, with expiry after 30 days on PiP open or history access.
 
-Read the [full data and privacy details](docs/marketplace.md#privacy-policy). For support, [report a problem](https://github.com/StevenPartridge/plex-lyrics/issues/new?template=bug_report.yml) without tokens, server addresses or listening history.
+Read the [full data and privacy details](PRIVACY.md). For support, [report a problem](https://github.com/StevenPartridge/plex-lyrics/issues/new?template=bug_report.yml) without tokens, server addresses or listening history.
 
 ## Development
 
@@ -77,6 +78,6 @@ npm run verify
 
 Verification runs static checks, unit tests, harness regressions and offline Chromium tests. It builds both browser packages, checks the ZIP contents and digests, runs both Firefox lint modes and repeats packaging under different file permissions. Find the verified files under `build/marketplace/<UTC timestamp>/`. Use `npm run build` to package without verification. Both commands preserve the version in `manifest.json`.
 
-For a live preview, run `npm run preview` and open the [visual harness](http://127.0.0.1:4173/tests/pip-harness.html?reset) or [offline queue demo](http://127.0.0.1:4173/tests/pip-harness.html?reset&queue). Run `npm run assets` to render [six current promotional views](docs/marketplace.md#promotional-artwork) in `build/marketplace-assets/`.
+For a live preview, run `npm run preview` and open the [visual harness](http://127.0.0.1:4173/tests/pip-harness.html?reset) or [offline queue demo](http://127.0.0.1:4173/tests/pip-harness.html?reset&queue). See [marketplace artwork](docs/marketplace.md#promotional-artwork) for the Firefox and Chrome screenshot commands, captions and promo tiles.
 
 [Contributing](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [Native browser checks](docs/browser-smoke.md) · [Release checklist](docs/release-checklist.md) · [Submission record](docs/submissions.md)

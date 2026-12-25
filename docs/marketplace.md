@@ -1,60 +1,72 @@
 # Plex Lyrics PiP marketplace material
 
-This copy covers the development build. Complete the [release checks](#release-checks) and match the disclosures to the submitted packages before publication.
-
-## Chrome Web Store
-
-Keep Plex Web lyrics above your other windows. Open **Lyrics PiP** on app.plex.tv to follow timed lyrics, jump to a line, adjust volume, rate a track or see what’s next. Plain lyrics work too. Plex supplies the lyrics.
-
-Add YouTube links to a local library, one at a time or by importing a list. Optional video playback is off by default. Turn on **Play saved videos** to play linked videos automatically in place of lyrics. PiP remembers your choice across Plex accounts in this browser profile.
-
-PiP checks the next song locally. YouTube loads only for the current song and receives the video ID, Plex Web origin, IP address and browser information. Songs without a link continue in Plex.
-
-Plex Lyrics PiP is independent of Plex.
+These listings describe the full release with optional music videos. Copy only the fields for the intended browser. Keep [reviewer instructions](#reviewer-instructions) separate from public copy. See [release checks](#release-checks) for outstanding review items.
 
 ## Firefox Add-ons
 
-Open **Lyrics PiP** in Plex Web to keep lyrics and playback controls in a floating window. Follow a timed line, read plain lyrics or hide them for compact controls. Up next uses the queue Plex has already loaded.
+### Summary
 
-Add your own YouTube links to a local video library. Optional video playback is off by default. Grant website content permission and turn on **Play saved videos** to play linked videos automatically. PiP remembers your choice across Plex accounts in this browser profile.
+Keep Plex Web lyrics and controls in a floating window. Click a timed line to replay it, rate a song in half stars or pair it with a YouTube video you choose.
 
-PiP checks the next song locally. YouTube loads only for the current song and receives the video ID, Plex Web origin, IP address and browser information. Songs without a link continue in Plex.
+### Description
 
-Plex Lyrics PiP is independent of Plex.
+Follow the lyrics while you work in another window. Play a song in the Plex Web tab at app.plex.tv and click Lyrics PiP in the player.
+
+- Read timed or plain lyrics supplied by Plex. Click a timed line or use the arrow keys and Enter to hear it again.
+- See what’s up next, adjust volume and rate songs in half stars.
+- Enlarge the text or choose Hide for a compact controller. Show Lyrics brings the words back.
+
+Optional music videos
+
+You choose the YouTube links. Playback is off by default. Songs without a link keep playing in Plex.
+
+1. On Plex Web, click the extension’s toolbar button and allow website content sharing.
+2. In the expanded PiP window, open ⋯ → Music videos. Read Privacy & terms, turn on Play saved videos and close the menu.
+3. Choose Add music video under the progress bar. Paste a YouTube link or video ID. Use Only this album to match one release.
+4. Choose Save for later to keep listening, or Play now to switch. Return to Plex resumes the song where it paused.
+
+Linked videos can play automatically when Plex reaches the song. Turn off Play saved videos to stop autoplay. Open video library lets you add, import or back up links even with playback off.
+
+PiP remembers your choice and shares the local video library across Plex accounts in this browser profile. It checks the next song locally. With playback enabled, YouTube loads only for the current song with a saved link and receives the video ID, Plex Web origin, IP address and browser information before playback.
+
+Requires desktop Firefox 151 or later and local playback at app.plex.tv. Allow access to that site if prompted. Plex Lyrics PiP is independent of Plex.
+
+## Chrome Web Store
+
+### Description
+
+Keep the words in sight without switching tabs. Play a song in the Plex Web tab at app.plex.tv and click Lyrics PiP to open a floating player.
+
+- Click a timed line or use the arrow keys and Enter to hear it again. Plain lyrics from Plex work too.
+- Adjust volume, rate songs in half stars and see what’s up next.
+- Enlarge the text or choose Hide for a compact controller. Show Lyrics brings the words back.
+
+Optional music videos
+
+You choose the YouTube links. Playback is off by default. Songs without a link keep playing in Plex.
+
+1. In the expanded PiP window, open ⋯ → Music videos. Read Privacy & terms, turn on Play saved videos and close the menu.
+2. Choose Add music video under the progress bar. Paste a YouTube link or video ID. Use Only this album to match one release.
+3. Choose Save for later to keep listening, or Play now to switch. Return to Plex resumes the song where it paused.
+
+Linked videos can play automatically when Plex reaches the song. Turn off Play saved videos to stop autoplay. Open video library lets you add, import or back up links even with playback off.
+
+PiP remembers your choice and shares the local video library across Plex accounts in this browser profile. It checks the next song locally. With playback enabled, YouTube loads only for the current song with a saved link and receives the video ID, Plex Web origin, IP address and browser information before playback.
+
+Requires desktop Chrome 116 or later and local playback at app.plex.tv. Plex Lyrics PiP is independent of Plex.
+
+## Store fields
+
+- **Chrome summary** comes from the [manifest description](../manifest.json). Keep it within [132 characters](https://developer.chrome.com/docs/extensions/reference/manifest/description).
+- **Chrome single purpose** — Follow and control the current Plex Web song in a floating player, with lyrics or an optional music video chosen by the listener.
+- **Site access** — The extension needs access to `https://app.plex.tv/*` to add the Lyrics PiP button, read the current player, lyrics and loaded queue, and operate Plex’s controls. It does not run on self-hosted server URLs.
+- **Support URL** — [GitHub Issues](https://github.com/StevenPartridge/plex-lyrics/issues). Check the public links from a signed-out browser before submitting.
+- **Release notes** — See what’s up next without opening the Plex queue. Use the arrow keys and Enter to seek or rate a song. Half stars are easier to tap on touchscreens. You can now pair songs with YouTube links you choose. Open ⋯ → Music videos to manage your local library or turn on Play saved videos. Videos are off by default. PiP remembers your choice across Plex accounts in this browser profile.
+- **Music video help** — The [listener guide](video-library.md) covers the first link, backups and batch imports. Both packages include [standalone instructions](installed.md).
 
 ## Privacy policy
 
-Plex Lyrics PiP reads lyrics, artwork, track details, ratings and playback state from Plex Web to display and control your music. While PiP is open it reads the current song and up to three songs ahead from the queue already loaded in Plex. It never saves lyric text or sends it to a video service. The extension has no analytics, sells no data and sends no listening records to its developer.
-
-Plex Web handles playback and saves any rating you choose. Showing artwork can load the image URL provided by Plex. The extension remembers window size, text size, lyric visibility and control layout in local storage on app.plex.tv.
-
-### Local video library
-
-The extension saves the artist, title, optional album and duration, and a YouTube video ID or empty entry in the extension’s own IndexedDB storage. Links come from your entries or imports. The extension keeps the ID from a pasted link and discards other URL details. All Plex accounts using this extension in the same browser profile share the library. Entries survive closing PiP and remain until you edit or remove them or the browser clears extension storage. In **Open video library**, choose **Edit → Remove track** and confirm to delete an entry.
-
-The extension performs no online searches. You can edit, import or export the library without enabling playback. With videos enabled, individual lookups and edits pass through the Plex page, where other scripts on that page can observe the song and its associated video ID. The full library and bulk imports stay in the extension’s own page.
-
-### Optional videos
-
-Videos are off by default. In **Display settings → Music videos**, turn on **Play saved videos** to play linked videos automatically in place of lyrics. The extension stores this on/off choice in its own IndexedDB, separate from the links. The choice applies to all Plex accounts in this browser profile.
-
-Closing PiP stops embedded playback and keeps your choice. When you reopen PiP, linked videos can play automatically, even after a browser restart. Turn off **Play saved videos** to stop playback and keep videos off on future opens. Your saved links remain available.
-
-With videos on, PiP checks the next song’s link locally. It loads YouTube only for the current song, once Plex confirms the selection and PiP finds a saved link. Unlinked songs continue in Plex.
-
-PiP loads the YouTube IFrame Player API from `www.youtube.com/iframe_api` in an isolated frame and embeds the privacy-enhanced player from `www.youtube-nocookie.com`. Loading can share the video ID, Plex Web origin, IP address and browser request information with YouTube before playback begins, even if playback fails. **Play now** may include a video start time calculated locally from the current song’s progress. The player may use cookies or similar storage, show ads and report playback information to YouTube.
-
-The extension uses YouTube API Services. Using videos means you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms). See the [Google Privacy Policy](https://policies.google.com/privacy).
-
-### Previous video checks
-
-This build records no new checks or playback history. If an older development build saved checks, **Previous video checks** lets you choose **Export previous checks** or **Delete previous checks** even with videos off. These records can include song details, timestamps, past searches, provider identifiers, video links and playback outcomes. They remain separate from the library in IndexedDB on app.plex.tv. Other Plex accounts in this profile and code on that site can access them.
-
-Opening PiP or accessing the records removes checks aged 30 days or more and keeps at most 500. Older records can remain until then. Clearing site data for app.plex.tv also removes those records and display preferences. Deleting previous checks leaves the extension library intact.
-
-### Downloads and sharing
-
-**Export loaded tracks** creates a JSON template for the current song and up to three loaded successors. The library’s **Export** and **Previous video checks → Export previous checks** create separate downloads. Review files before sharing them, including with an AI service. The extension does not upload these files. Deletion in the extension cannot erase downloads, copies you shared or activity held by YouTube.
+Publish the [standalone privacy policy](../PRIVACY.md) for the matching build. Verify the text while signed out before entering its URL in either dashboard.
 
 ## Support
 
@@ -68,34 +80,41 @@ Firefox and Zen may require enabling **Access your data for https://app.plex.tv*
 
 ## Reviewer instructions
 
-1. Use a test Plex account and locally playing music on app.plex.tv. Click **Lyrics PiP**. With videos off, verify lyrics, playback controls and Up next work without catalog or YouTube traffic. The main-world scripts interact with Plex and PiP. The isolated bridge relays individual requests to extension storage.
+Provide dedicated test credentials privately to [Mozilla reviewers](https://extensionworkshop.com/documentation/publish/add-on-policies/) and in [Chrome test instructions](https://developer.chrome.com/docs/webstore/cws-dashboard-test-instructions). Give the account access to a small test library with timed lyrics, a playable queue and a cleared video example if applicable. Keep credentials out of public copy, source and ZIPs.
+
+**Player review note** — Users supply links individually or by import. The extension stores video IDs in local IndexedDB. After opt-in, a confirmed current song with a saved link can load the YouTube IFrame Player API from www.youtube.com/iframe_api in an opaque, sandboxed frame. The frame has no extension APIs or access to the Plex document. It controls a nested youtube-nocookie.com player and exchanges commands and playback state with the packaged controller over a message port. Upcoming links stay local. This version has no catalog search, backend or YouTube Data API lookup, including for Made for Kids status.
+
+1. Sign in at app.plex.tv, reload the tab after installation and play the test queue locally. Click **Lyrics PiP** in the player. With videos off, verify a timed lyric seeks, a half-star rating saves and Up next follows the queue without catalog or YouTube traffic. The main-world scripts interact with Plex and PiP. The isolated bridge relays individual requests to extension storage.
 2. Choose **Display settings → Music videos → Open video library**. Add a link for a test track with permission to embed it, leaving another track unlinked. Export and reimport a small list. Review the preview before saving. Verify these actions work without loading videos.
 3. On Firefox, decline website content sharing and verify ordinary playback. Grant permission from the toolbar. Play the unlinked song with the linked one next. Read **Privacy & terms** and turn on **Play saved videos**. Expect no YouTube requests until Plex selects the linked song.
-4. Check the API and embed requests against the policy above. Verify **Return to Plex** restores playback and songs without links play in order. Close PiP, reload Plex and reopen PiP. Verify videos are still enabled. On Firefox, revoke website content permission and confirm videos stop. Grant the permission again and confirm playback still requires opting back in.
-5. Turn off **Play saved videos** and reopen PiP. Verify videos stay off and the library retains the saved link. Remove the test entry. Older installations can also export and delete previous checks.
+4. Check the API and embed requests against the [privacy policy](../PRIVACY.md). Verify **Return to Plex** restores playback and songs without links play in order. Close PiP, reload Plex and reopen PiP. Verify videos are still enabled. On Firefox, revoke website content permission during a video and confirm playback returns to Plex. Grant the permission again, verify the switch stays off, then enable it.
+5. With videos enabled, play the unlinked track locally, show lyrics and close the settings menu. Choose **Add music video** below the progress bar. Paste the test link and choose **Save for later**. Verify Plex continues. Open **Change video → Play now**, then **Return to Plex**. Use **Change video → Remove → Remove video** to clear the test link.
+6. Turn off **Play saved videos** and reopen PiP. Verify videos stay off and the library retains the other saved link. Remove the test entry. Older installations can also export and delete previous checks.
 
 ## Promotional artwork
 
-Run `npm run assets` after installing the Chromium test shell. It renders six 1280 × 800 PNGs in `build/marketplace-assets/`. The gallery uses the current controller, original fixture text and abstract artwork, with all external requests blocked. Older captures in `images/` and the archived release packet are historical references.
+Run `npx playwright-core install --only-shell chromium firefox`, then `npm run assets -- firefox` and `npm run assets -- chrome`. Use the five named 1280 × 800 PNGs below from each browser’s subdirectory in `build/marketplace-assets/`. The harness uses fictional song data, original text and abstract artwork. It blocks external requests and opens the empty link editor without loading a video.
 
-| File | What the listener sees |
+[Mozilla recommends](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/) separate captions. Use the numbered files in `firefox/` in this order.
+
+| Screenshot | Firefox caption |
 | --- | --- |
-| 01-lyrics.png | A full controller and the highlighted lyric |
-| 02-compact.png | The same song with lyrics hidden |
-| 03-timed.png | Keyboard focus on a line just before the current one |
-| 04-rating.png | An open picker previewing three and a half stars |
-| 05-layout.png | Minimal transport above the lyrics |
-| 06-videos.png | The labeled offline video simulation and Up next |
+| 01-lyrics.png | Follow the highlighted line and see which song is up next. |
+| 02-compact.png | Hide lyrics to keep just the controls. Choose Show Lyrics to bring them back. |
+| 03-timed.png | Move to a timed line with the arrow keys and press Enter to hear it again. |
+| 04-rating.png | Preview a three-and-a-half-star rating before saving it in Plex. |
+| 05-videos.png | Paste a YouTube link for this song. Play it now or save it for next time. |
 
-The [floating lyrics window](../images/lyrics-window.svg) is a proposed promotional mark. Keep the installed icon and extension name unchanged pending a branding review. Check the gallery against the final native build before submission. The video simulation includes test controls. Use it only as a labeled demonstration, and obtain cleared footage for any live player capture.
+For [Chrome’s five screenshot slots](https://developer.chrome.com/docs/webstore/cws-dashboard-listing), use the numbered files in `chrome/`. The optional small and marquee promo tiles are `promo-440x280.png` and `promo-1400x560.png`. Keep the packaged 128 px store icon. The [floating lyrics mark](../images/lyrics-window.svg) is promotional artwork.
+
+Compare the final native build with the gallery before uploading. Leave out the historical captures, the archived release packet and the simulated player with test-only controls.
 
 ## Release checks
 
-Before submitting a build with videos, resolve and record these checks in the [release checklist](release-checklist.md).
+Phase 7 uses the official IFrame Player API. Both packages include the player with videos off by default. Packaging verifies the files and offline behavior. Track these separate distribution questions in the [release checklist](release-checklist.md).
 
-Phase 7 uses the documented IFrame Player API in the development build. Store submission remains on hold until the following checks are resolved or embedded playback is removed.
-
-- **Client identity.** Confirm that YouTube supports the API frame’s opaque origin (`origin=null`) with the Plex Web origin as `widget_referrer`. Verify the browser supplies the Plex Web origin in the embed’s HTTP `Referer` header and the real player responds in each browser. Check [YouTube’s minimum requirements](https://developers.google.com/youtube/terms/required-minimum-functionality) and [player parameters](https://developers.google.com/youtube/player_parameters). An offline test cannot establish acceptance.
-- **Video eligibility.** The build does not perform the [Made for Kids lookup](https://developers.google.com/youtube/data/guides/made_for_kids_status) required by the [developer policies](https://developers.google.com/youtube/terms/developer-policies) for each embed. Resolve this before distribution. A new API request requires explicit approval. The [IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) has no documented flag for a live stream. Review how to handle videos with no predictable end.
-- **Player behavior.** In native PiP, check that a single player has a viewport of at least 200 × 200 pixels, with controls and attribution unobstructed. More than half the player must be visible before automatic playback. Confirm upcoming links stay local.
-- **Stores.** Review the isolated remote script against [Chrome’s Manifest V3 rules](https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements) and [Mozilla’s add-on policies](https://extensionworkshop.com/documentation/publish/add-on-policies/). Publish the [privacy policy](#privacy-policy) at a public URL. Check consent, retention in inactive profiles, both listings and permission prompts against the final packages and [Chrome privacy](https://developer.chrome.com/docs/webstore/program-policies/privacy), [Chrome disclosure](https://developer.chrome.com/docs/webstore/program-policies/disclosure-requirements) and [Firefox data consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) requirements.
+- **Both stores** — The build lacks the [Made for Kids lookup](https://developers.google.com/youtube/data/guides/made_for_kids_status) required by [YouTube’s developer policies](https://developers.google.com/youtube/terms/developer-policies) for each embed. A new API request requires explicit approval. The [IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) has no documented flag for a live stream. Decide how to handle videos with no predictable end.
+- **Firefox** — [Mozilla requires self-contained add-ons](https://extensionworkshop.com/documentation/publish/add-on-policies/). [youtube-frame.js](../youtube-frame.js) loads a remote script from `www.youtube.com/iframe_api` in an isolated document. Resolve this with Mozilla or remove the loader before submission. Check [Firefox data consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/), including permission denial and revocation.
+- **Chrome** — [Manifest V3](https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements) allows remote code in contexts isolated from extension APIs, subject to reviewability and data policies. Explain the frame and message boundary in the review notes. Match the [privacy practices form](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy) to actual use, including website content and optional sharing. Verify the [public policy](https://developer.chrome.com/docs/webstore/program-policies/privacy) and [in-product disclosures](https://developer.chrome.com/docs/webstore/program-policies/disclosure-requirements).
+- **Consent** — [ADR 0010](adr/0010-remember-video-playback.md) and the current code restore a saved opt-in across sessions. [Repository instructions](../AGENTS.md) require session opt-in for embeds. Resolve the difference before releasing videos and align the prompts, docs and tests with the chosen behavior.
+- **Native playback** — Verify [YouTube’s client identity and player requirements](https://developers.google.com/youtube/terms/required-minimum-functionality). Confirm the opaque origin (`origin=null`), Plex origin in the HTTP `Referer` and `widget_referrer`, a working player and unobstructed controls. Confirm a viewport of at least 200 × 200 pixels and more than half the player visible before automatic playback. Test on real Plex in both browsers and record [native results](browser-smoke.md). Offline checks cannot establish acceptance.

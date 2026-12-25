@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Plex Lyrics PiP",
   "version": "2.28",
-  "description": "A touch-first Plex Web lyrics, artwork, and media controller in Picture-in-Picture.",
+  "description": "Keep Plex Web lyrics in a floating window. Jump to a timed line, rate songs or play music videos from your own YouTube links.",
   "minimum_chrome_version": "116",
   "content_scripts": [
     {

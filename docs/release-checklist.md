@@ -2,13 +2,16 @@
 
 ## Video and marketplace review before distribution
 
-- [ ] Use the [maintained listings and privacy policy](marketplace.md) and confirm the public policy URL works. Resolve the [Phase 7 release checks](marketplace.md#release-checks) before distributing embedded playback. Confirm YouTube accepts the opaque origin and Plex referrer, resolve Made for Kids checks and live stream handling, and review the isolated remote API script and consent flow against both stores’ policies. If embedded playback is removed, update the packages and disclosures together.
+- [ ] Check the [listings](marketplace.md) against the final features and publish the [privacy policy](../PRIVACY.md). Open its public URL while signed out. Confirm the Chrome privacy form and Firefox data declarations match the published policy.
+- [ ] Resolve the [Phase 7 release checks](marketplace.md#release-checks) before distributing embedded playback. Confirm YouTube accepts the opaque origin and Plex referrer, resolve Made for Kids checks and live stream handling, and review the isolated remote API script and consent flow against both stores’ policies. Reconcile the session opt-in guardrail with the remembered choice in ADR 0010. If embedded playback is removed, update the packages and disclosures together.
+- [ ] Compare the [store galleries](marketplace.md#promotional-artwork) to native PiP. Prepare a working test account, accessible music library and [reviewer instructions](marketplace.md#reviewer-instructions) in the private submission fields.
 - [ ] Verify **Play saved videos** defaults to off on a fresh install and on upgrade from session-only playback. Check both on and off survive closing PiP, reloading Plex and restarting the browser with the same extension installation. Confirm closing PiP stops embedded playback.
 - [ ] Test optional website content permission on Firefox and Zen. Verify denial leaves lyrics working. Grant through the toolbar button, then enable videos in PiP. Revoke in `about:addons` and confirm playback returns to Plex and pending requests stop. Grant again and check the opt-in stays off.
 - [ ] Check Display settings while video plays, including Minimal and Hidden modes. Nothing may cover the iframe. Check **Privacy & terms** and external links before opting in.
 
 ## Open polish before the next release
 
+- [ ] Verify the **Browsing** and **Rating focus** rows in [native Firefox](browser-smoke.md#compatibility-record) even if videos are omitted. With offline test data in Firefox 151, clicking Pause after browsing left lyrics suspended. Pressing Enter after clicking a half star cleared the saved score while its picker was closed. Confirm both on real Plex.
 - [ ] Check that display settings fit at compact sizes and explain remembered playback and data sharing.
 - [ ] Review saved links and transitions on real Plex playback in Chrome and Firefox/Zen. Check album-specific entries, audible starts before handoff, slow buffering, blocked autoplay and **Return to Plex**.
 

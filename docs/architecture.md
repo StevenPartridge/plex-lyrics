@@ -91,7 +91,7 @@ The bridge handles individual track lookups during an enabled PiP session. A sav
 
 ## Data and permission scope
 
-The extension runs on `https://app.plex.tv/*`. It reads playback and lyrics from the Plex Host Page, operates Plex’s existing controls and stores window size, lyric font size, lyric visibility and media-control mode in the site’s local storage. The video library uses extension storage shared across Plex accounts in one browser profile. See the [data and privacy details](marketplace.md#privacy-policy).
+The extension runs on `https://app.plex.tv/*`. It reads playback and lyrics from the Plex Host Page, operates Plex’s existing controls and stores window size, lyric font size, lyric visibility and media-control mode in the site’s local storage. The video library uses extension storage shared across Plex accounts in one browser profile. See the [data and privacy details](../PRIVACY.md).
 
 The [remembered playback choice](adr/0010-remember-video-playback.md) lives in extension-origin IndexedDB. A trusted opt-in enables **Play saved videos** for this installation across Plex accounts. Closing PiP releases playback. A new PiP window can restore the choice. Turning it off stops the video and clears the opt-in without changing library entries.
 

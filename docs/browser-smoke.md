@@ -31,8 +31,9 @@ Use **Pass**, **Fail**, **Blocked** or **Unrun** for each row. Record reproducib
 | Layout and input | Resize to the native minimum. Try Auto, Minimal, Hidden and controller-only mode. Restore lyrics and expanded size. Check pointer, keyboard and touch if available. | Unrun |
 | Playback | Pause, resume, seek, change volume, mute, unmute and change tracks from PiP. Confirm each on Plex. | Unrun |
 | Lyrics | Check late arrival, timed sync, plain text and missing lyrics. Seek from a timed line and confirm the half-second lead. Change songs while scrolling and check the new song starts at the top. | Unrun |
-| Browsing | Browse Plex for ten seconds with its lyrics closed. Verify playback still updates. Focus PiP or leave the Plex tab to resume lyrics. | Unrun |
+| Browsing | Browse Plex for ten seconds with its lyrics closed. Click Pause in PiP. Confirm playback pauses and lyrics return. Repeat by leaving the Plex tab instead. Check each path separately. | Unrun |
 | Rating | Use a test track. Set 0.5, 2.5, 4.5 and 5 stars. Revisit the track to confirm persistence. Select the same rating to clear it. Restore the original rating. | Unrun |
+| Rating focus | Click a new half-star score. After the picker closes, press Enter once. Expect the picker to reopen and the score to remain unchanged. Press Escape and check focus returns to the star. | Unrun |
 | Queue and network | Confirm Up next follows loaded shuffle order. Verify the queue panel, focus and scroll stay untouched. Record destinations with videos off. Expect no catalog, YouTube API or embed requests. | Unrun |
 
 ## Library checks with playback off
@@ -48,7 +49,7 @@ Use only test data. The library is shared across Plex accounts using this extens
 
 ## Optional video checks
 
-Proceed only with permission to load third-party content. Check destinations against the [privacy policy](marketplace.md#privacy-policy). Start each run with playback off in PiP.
+Proceed only with permission to load third-party content. Check destinations against the [privacy policy](../PRIVACY.md). Start each run with playback off in PiP.
 
 | Check | Expected behavior | Result and notes |
 | --- | --- | --- |

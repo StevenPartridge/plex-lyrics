@@ -35,15 +35,34 @@ test('each store description explains optional embedded playback and the local l
       /optional/i, /local/i, /library/i, /off by default/i, /automatic/i,
       /remember.*choice/i, /browser profile/i,
       /YouTube.*only for the current song/i, /next song.*locally/i, /video ID/i,
+      /Play saved videos/, /Add music video/, /Only this album/, /Save for later/,
+      /Play now/, /Return to Plex/, /Open video library/, /Privacy & terms/,
     ]) {
       assert.match(copy, disclosure, store);
     }
+    if (store === 'Firefox Add-ons') assert.match(copy, /toolbar button.*website content/i);
+    else assert.doesNotMatch(copy, /Firefox|website content permission/i);
     assert.doesNotMatch(copy, /each PiP session|TheAudioDB|Wikidata|Skip songs without videos|Save match history|no network calls|no data transmission|does not (?:send|transmit) data/i);
   }
 });
 
+test('store summaries fit their fields and explain timed lyrics without relying on the long copy', () => {
+  const summary = section('Firefox Add-ons').split('### Summary\n')[1].split('### Description')[0].trim();
+  for (const [text, limit] of [[summary, 250], [manifest.description, 132]]) {
+    assert.ok(text.length <= limit);
+    assert.match(text, /Plex Web/);
+    assert.match(text, /floating window/);
+    assert.match(text, /timed line/);
+    assert.match(text, /YouTube/);
+  }
+  const gallery = section('Promotional artwork');
+  assert.equal(gallery.match(/^\| \d\d-\w+\.png \|/gm).length, 5);
+  assert.match(gallery, /05-videos\.png .*YouTube/);
+});
+
 test('the policy separates local links and previous checks from data sent to embedded players', () => {
-  const policy = section('Privacy policy');
+  assert.match(section('Privacy policy'), /\(\.\.\/PRIVACY\.md\)/);
+  const policy = readFileSync(path.join(__dirname, '../PRIVACY.md'), 'utf8');
   for (const disclosure of [
     /video ID/i, /Plex Web origin/i, /IP address/, /YouTube API Services/,
     /https:\/\/www\.youtube\.com\/t\/terms/, /https:\/\/policies\.google\.com\/privacy/,
@@ -54,6 +73,7 @@ test('the policy separates local links and previous checks from data sent to emb
     /closing PiP.*keeps/i, /turn off .*Play saved videos/i,
     /next song.*locally/i, /only for the current song/i, /before playback/i, /video start time/i,
     /www\.youtube\.com\/iframe_api/, /www\.youtube-nocookie\.com/,
+    /website content permission/, /about:addons/, /github\.com\/StevenPartridge\/plex-lyrics\/issues/,
   ]) assert.match(policy, disclosure);
   assert.doesNotMatch(policy, /each PiP session starts|TheAudioDB|Wikidata|Save match history|stores only the last|does not (?:collect|send|transmit) (?:any )?data/i);
   assert.match(section('Support'), /https:\/\/github\.com\/StevenPartridge\/plex-lyrics\/issues/);
@@ -113,7 +133,8 @@ test('install help distinguishes marketplace and development builds and keeps pa
   for (const help of [readme, installed]) {
     for (const text of ['Load unpacked', 'Load Temporary Add-on', 'https://app.plex.tv',
       'Document Picture-in-Picture', 'website content', 'Open video library', 'Export loaded tracks',
-      'YouTube', 'Play saved videos', 'Privacy & terms', 'Save for later', 'Play now', 'Previous video checks']) {
+      'YouTube', 'Play saved videos', 'Privacy & terms', 'Add music video', 'Only this album',
+      'Save for later', 'Play now', 'Return to Plex', 'Change video', 'Remove video', 'Previous video checks']) {
       assert.ok(help.includes(text), text);
     }
     assert.match(help, /next song.*locally/i);
