@@ -76,7 +76,9 @@ npx playwright-core install --only-shell chromium
 npm run verify
 ```
 
-Verification runs static checks, unit tests, harness regressions and offline Chromium tests. It builds both browser packages, checks the ZIP contents and digests, runs both Firefox lint modes and repeats packaging under different file permissions. Find the verified files under `build/marketplace/<UTC timestamp>/`. Use `npm run build` to package without verification. Both commands preserve the version in `manifest.json`.
+The checked-in `manifest.json` is the Firefox manifest and the version source for both browsers. Use `npm run build:firefox` to ZIP the extension files unchanged. Use `npm run build:chrome` to generate the Chrome manifest and package Chrome, or `npm run build` for both.
+
+Verification runs static checks, unit tests, harness regressions and offline Chromium tests. It checks both ZIPs against the source files, runs both Firefox lint modes and repeats packaging under different file permissions. Find the verified files under `build/marketplace/<UTC timestamp>/`. These development commands preserve the manifest version.
 
 For a live preview, run `npm run preview` and open the [visual harness](http://127.0.0.1:4173/tests/pip-harness.html?reset) or [offline queue demo](http://127.0.0.1:4173/tests/pip-harness.html?reset&queue). See [marketplace artwork](docs/marketplace.md#promotional-artwork) for the Firefox and Chrome screenshot commands, captions and promo tiles.
 

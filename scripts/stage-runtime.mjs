@@ -11,9 +11,14 @@ const files = new Set([
   ...(manifest.background?.scripts || []),
   ...manifest.content_scripts.flatMap(entry => entry.js),
 ]);
+if (browser === 'chrome') {
+  fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+} else {
+  files.add('manifest.json');
+}
+
 for (const file of files) {
   const input = path.join(root, file);
   if (!fs.lstatSync(input).isFile()) throw new Error('Expected a regular runtime file at ' + input);
   fs.copyFileSync(input, path.join(output, file));
 }
-fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');

@@ -111,7 +111,9 @@ The player starts with autoplay off. For an explicit **Play now**, PiP scales th
 
 ## Packaging and verification
 
-The source manifest matches only `https://app.plex.tv/*` and defines the extension version. [The runtime allowlist](../scripts/runtime.mjs) independently checks script order, execution worlds, host scope and permissions. Staging copies the scripts from the validated browser projection. Chrome uses `library-background.js` as a service worker and excludes the Firefox permission scripts and Gecko fields. Firefox loads the library, store, background handler and permission handler as classic background scripts and excludes the Chrome minimum version. The harness checks shared script order against the manifest.
+The checked-in Firefox manifest matches only `https://app.plex.tv/*` and defines the extension version. [The runtime allowlist](../scripts/runtime.mjs) independently checks script order, execution worlds, host scope and permissions. The harness checks shared script order against the manifest.
+
+Firefox packaging copies the manifest and all other files unchanged, including the classic background scripts. Both ZIPs use `docs/installed.md` as `README.md`. Only Chrome packaging generates a manifest. It sets the Chrome minimum to 116, uses `library-background.js` as a service worker and omits the Firefox permission scripts and Gecko settings. Verification compares every ZIP entry byte for byte with its source file or, for the Chrome manifest, the validated staging copy.
 
 Development uses Node 22.18 or later in the 22 series, or Node 24+. Install with `npm ci` and `npx playwright-core install --only-shell chromium`. CI installs with strict engine checks and runs `npm run verify` on the minimum supported version and Node 24.
 

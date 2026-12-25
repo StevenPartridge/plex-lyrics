@@ -34,6 +34,7 @@
 - [ ] Run `npm run release -- <new-version>` with no errors, Firefox warnings, or notices. It rejects reused versions, bumps the manifest, and runs the complete `verify` workflow. If verification fails, it restores the manifest when no concurrent edit occurred; fix the failure and retry the same command.
 - [ ] Record the reported timestamped build directory.
 - [ ] Confirm both ZIP filenames use the manifest version.
+- [ ] For [Mozilla source submission](https://extensionworkshop.com/documentation/publish/source-code-submission/), confirm that the Firefox ZIP still contains the readable source unchanged, including `manifest.json`. Reassess the need for a separate source archive if packaging starts transforming files or Mozilla requests one.
 - [ ] Confirm `unzip -p <firefox-zip> manifest.json` contains the new version. Hand off the Firefox ZIP for Mozilla, its version, and the successful build directory. Only archives from the successful release run are publishable.
 - [ ] Confirm the two builds match under file creation masks 022 and 077. Check the two ZIPs against `SHA256SUMS` in the reported build directory with `shasum -a 256 -c SHA256SUMS`.
 

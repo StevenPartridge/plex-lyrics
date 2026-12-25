@@ -34,7 +34,7 @@ export function validateSource(source) {
     { matches, js: ['video-library.js', 'library-bridge.js'], run_at: 'document_start', world: 'ISOLATED' },
   ], 'Review content script scope and order in scripts/runtime.mjs');
   for (const field of ['permissions', 'optional_permissions', 'host_permissions', 'optional_host_permissions',
-    'web_accessible_resources', 'content_security_policy']) {
+    'web_accessible_resources', 'content_security_policy', 'minimum_chrome_version']) {
     assert.equal(source[field], undefined, 'Unexpected manifest field ' + field);
   }
 }
@@ -42,15 +42,13 @@ export function validateSource(source) {
 /** @param {'chrome' | 'firefox'} browser */
 export function projectManifest(source, browser) {
   validateSource(source);
+  if (browser === 'firefox') return source;
+  if (browser !== 'chrome') throw new Error('Unknown browser ' + browser);
+
   const manifest = structuredClone(source);
-  if (browser === 'chrome') {
-    delete manifest.browser_specific_settings;
-    manifest.background = { service_worker: 'library-background.js' };
-    manifest.content_scripts = [manifest.content_scripts[0], manifest.content_scripts.at(-1)];
-  } else if (browser === 'firefox') {
-    delete manifest.minimum_chrome_version;
-  } else {
-    throw new Error('Unknown browser ' + browser);
-  }
+  delete manifest.browser_specific_settings;
+  manifest.minimum_chrome_version = '116';
+  manifest.background = { service_worker: 'library-background.js' };
+  manifest.content_scripts = [manifest.content_scripts[0], manifest.content_scripts.at(-1)];
   return manifest;
 }

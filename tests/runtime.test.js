@@ -1,12 +1,30 @@
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const test = require('node:test');
 const source = require('../manifest.json');
+
+test('Firefox staging copies the checked-in manifest byte for byte', t => {
+  const output = fs.mkdtempSync(path.join(os.tmpdir(), 'plex-lyrics-firefox-'));
+  t.after(() => fs.rmSync(output, { recursive: true, force: true }));
+  execFileSync(process.execPath, [require.resolve('../scripts/stage-runtime.mjs'), 'firefox', output]);
+  assert.equal(fs.readFileSync(path.join(output, 'manifest.json'), 'utf8'),
+    fs.readFileSync(require.resolve('../manifest.json'), 'utf8'));
+});
 
 test('staging projects only reviewed scripts and preserves the source manifest', async () => {
   const { projectManifest, runtimeScripts, firefoxScripts } = await import('../scripts/runtime.mjs');
   const original = structuredClone(source);
+  assert.equal(source.minimum_chrome_version, undefined);
   for (const browser of ['chrome', 'firefox']) {
     const result = projectManifest(source, browser);
+    if (browser === 'firefox') assert.deepEqual(result, source);
+    else {
+      assert.equal(result.minimum_chrome_version, '116');
+      assert.equal(result.browser_specific_settings, undefined);
+    }
     assert.equal(result.version, source.version);
     assert.deepEqual(result.options_ui, { page: 'library.html', open_in_tab: true });
     assert.deepEqual(result.content_scripts[0].js, runtimeScripts);
@@ -26,9 +44,10 @@ test('staging projects only reviewed scripts and preserves the source manifest',
   assert.throws(() => projectManifest(source, 'typo'));
 });
 
-test('staging rejects out-of-order scripts, private paths and broader host scope', async () => {
+test('staging rejects Chrome-only fields, out-of-order scripts, private paths and broader host scope', async () => {
   const { projectManifest } = await import('../scripts/runtime.mjs');
   for (const change of [
+    input => { input.minimum_chrome_version = '116'; },
     input => input.content_scripts[0].js.reverse(),
     input => input.content_scripts[0].js.push('../debug.js'),
     input => input.content_scripts[1].js.push('video-match.js'),

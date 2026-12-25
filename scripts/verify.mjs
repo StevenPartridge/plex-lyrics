@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runtimeScripts, libraryFiles, libraryScripts, firefoxScripts } from './runtime.mjs';
 
@@ -105,8 +105,12 @@ function assertPackage(browser, buildRoot, zipPath, sourceVersion) {
     .filter((entry) => entry && !entry.endsWith('/'))
     .sort();
   assert.deepEqual(archiveFiles, intendedFiles);
-  assert.equal(run('unzip', ['-p', zipPath, 'README.md'], { capture: true }),
-    fs.readFileSync(path.join(root, 'docs/installed.md'), 'utf8'), 'self-contained ZIP instructions');
+  for (const file of intendedFiles) {
+    const input = file === 'README.md' ? 'docs/installed.md' : file;
+    const base = browser === 'chrome' && file === 'manifest.json' ? sourceDir : root;
+    const archived = execFileSync('unzip', ['-p', zipPath, file]);
+    assert.ok(archived.equals(fs.readFileSync(path.join(base, input))), `${browser} ZIP changed ${file}`);
+  }
   run('unzip', ['-t', zipPath]);
 
   const scripts = [...runtimeScripts, ...libraryScripts, ...extra];

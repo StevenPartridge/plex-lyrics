@@ -4,7 +4,7 @@ Make one private copy of the record below per browser and build. Use an isolated
 
 ## Before testing
 
-1. Start with one successful `npm run verify` directory. Read the version in its projected manifest and the digest in `SHA256SUMS`. Record `git rev-parse HEAD` from the matching checkout and note any local edits included at build time.
+1. Start with one successful `npm run verify` directory. Read the version in the packaged manifest and the digest in `SHA256SUMS`. Record `git rev-parse HEAD` from the matching checkout and note any local edits included at build time.
 2. In Chrome, open `chrome://extensions`, enable Developer mode and load the unpacked `chrome/` directory. For Firefox or Zen, use **Load Temporary Add-on** in `about:debugging` with the Firefox ZIP. Check site access to `https://app.plex.tv` and reload Plex Web. Keep optional video permissions off initially.
 3. Start local music playback on [Plex Web](https://app.plex.tv/). Choose a short queue with timed, plain and missing lyrics. Open the browser's network monitor before clicking **Lyrics PiP**. Distinguish ordinary Plex traffic and artwork from extension-initiated requests.
 
