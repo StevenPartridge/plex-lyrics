@@ -22,7 +22,7 @@
     "eslint": "10.17.0",
     "globals": "17.15.0",
     "playwright-core": "1.61.1",
-    "web-ext": "10.4.0"
+    "web-ext": "10.10.0"
   },
   "engines": {
     "node": "^22.18.0 || >=24"
