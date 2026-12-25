@@ -238,15 +238,20 @@
       updateRatingThumbPosition();
     });
     updateRatingThumbPosition();
-    const mockPipWindow = pipFrame.contentWindow;
-    const mockChromeWidth = Math.max(0, mockPipWindow.outerWidth - mockPipWindow.innerWidth);
-    const mockChromeHeight = Math.max(0, mockPipWindow.outerHeight - mockPipWindow.innerHeight);
-    mockPipWindow.resizeTo = (outerWidth, outerHeight) => {
-      pipFrame.style.width = `${Math.max(96, outerWidth - mockChromeWidth)}px`;
-      pipFrame.style.height = `${Math.max(96, outerHeight - mockChromeHeight)}px`;
-    };
+    async function requestWindow() {
+      // Match the controller's measurement at open. During page load the
+      // iframe can still report the parent viewport's dimensions.
+      const mockPipWindow = pipFrame.contentWindow;
+      const mockChromeWidth = Math.max(0, mockPipWindow.outerWidth - mockPipWindow.innerWidth);
+      const mockChromeHeight = Math.max(0, mockPipWindow.outerHeight - mockPipWindow.innerHeight);
+      mockPipWindow.resizeTo = (outerWidth, outerHeight) => {
+        pipFrame.style.width = `${Math.max(96, outerWidth - mockChromeWidth)}px`;
+        pipFrame.style.height = `${Math.max(96, outerHeight - mockChromeHeight)}px`;
+      };
+      return mockPipWindow;
+    }
     Object.defineProperty(window, 'documentPictureInPicture', {
-      value: { requestWindow: async () => mockPipWindow },
+      value: { requestWindow },
     });
   </script>
   <script src="../lyrics-status.js?harness"></script>

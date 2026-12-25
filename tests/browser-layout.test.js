@@ -90,6 +90,20 @@ test('transport and settings receive pointer hits at supported sizes with and wi
   assert.deepEqual(await pip.locator('body').evaluate(() => [innerWidth, innerHeight]), [320, 600]);
 });
 
+test('the harness measures the frame at PiP open even if its size changed since page load', async t => {
+  const { page, pip } = await fixture(t, { width: 1280, height: 720 }, 'reduce');
+  await page.locator('#pip-frame').evaluate(frame => {
+    frame.contentWindow.dispatchEvent(new Event('pagehide'));
+  });
+  await resize(page, [320, 600]);
+  await page.locator('#plex-lyrics-pip-button').click();
+  await pip.getByRole('button', { name: /^Hide lyrics and/ }).click();
+  const dimensions = () => pip.locator('body').evaluate(() => [innerWidth, innerHeight]);
+  assert.equal((await dimensions())[0], 320, 'compact mode keeps the frame width');
+  await pip.getByRole('button', { name: 'Show lyrics in PiP' }).click();
+  assert.deepEqual(await dimensions(), [320, 600]);
+});
+
 test('the smallest window keeps display settings reachable in Minimal and Hide controls', async t => {
   const { page, pip } = await fixture(t, { width: 96, height: 96 });
   const menu = pip.getByRole('button', { name: 'Display settings' });
