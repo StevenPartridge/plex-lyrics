@@ -8,7 +8,11 @@ const scripts = manifest.content_scripts.find(script => script.world === 'MAIN')
 // Everything, including the initial navigation, is fulfilled locally. No
 // server, user browser profile, external network or injected runtime hooks.
 async function openHarness(browser, { artwork, onRequest, hasTouch, params = {}, reducedMotion, origin = 'https://app.plex.tv' } = {}) {
-  const context = await browser.newContext({ offline: true, hasTouch, serviceWorkers: 'block', reducedMotion });
+  // Firefox rejects offline navigations before route.fulfill can serve the
+  // fixture. Keep the same route allowlist and a dead loopback proxy there.
+  const network = browser.browserType().name() === 'firefox'
+    ? { proxy: { server: 'http://127.0.0.1:1' } } : { offline: true };
+  const context = await browser.newContext({ ...network, hasTouch, serviceWorkers: 'block', reducedMotion });
   context.setDefaultTimeout(5000);
   const url = new URL('/tests/pip-harness.html?title=First&artist=Fixture&album=Private', origin);
   for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
