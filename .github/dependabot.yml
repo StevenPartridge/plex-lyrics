@@ -1,13 +1,17 @@
 version: 2
+
+# Batch routine version updates. GitHub manages security alerts separately.
+multi-ecosystem-groups:
+  tooling:
+    schedule:
+      interval: weekly
+
 updates:
   - package-ecosystem: npm
     directory: "/"
-    schedule:
-      interval: weekly
-    groups:
-      eslint:
-        patterns: ["eslint", "@eslint/*", "globals"]
+    patterns: ["*"]
+    multi-ecosystem-group: tooling
   - package-ecosystem: github-actions
     directory: "/"
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: tooling
